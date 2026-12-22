@@ -1,0 +1,8 @@
+STARFALL 12.15.2 BUILD RESULTS
+
+Node syntax checks: PASS (engine.js, turn.js, expansion.js, server.js, telemetry.js, public/play.js)
+Focused regression suite: pending.
+Live browser / Android TV visual validation: not performed in this environment.
+Android and Android TV packaged builds: preserved unchanged.
+
+Rules implemented: one on-map unit per hex; one building/installation per hex. Embarked units are carried inside the transport and do not occupy a separate hex.

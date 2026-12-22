@@ -1,0 +1,11 @@
+STARFALL 10.6.2 BUILD RESULTS
+
+JavaScript syntax check: PASS (node --check public/play.js)
+Automated test suite: PASS (180 passed, 0 failed)
+Long-range navigation regression tests: PASS
+Hex/icon guide regression tests: PASS
+Larger hex / zoom regression tests: PASS
+
+Not performed: live browser session, Docker image build, live multiplayer test, Android APK build, physical Android phone test, NVIDIA Shield test.
+
+Persistent Alert / Patrol / Auto Explore unit stances are explicitly deferred; they require server-side order persistence and turn-resolution implementation.

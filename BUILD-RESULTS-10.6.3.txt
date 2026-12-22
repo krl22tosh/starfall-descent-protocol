@@ -1,0 +1,7 @@
+STARFALL 10.6.3 BUILD RESULTS
+
+- JavaScript syntax checks: passed (server.js, engine.js, turn.js, public/play.js, public/tv.js)
+- Automated tests: 184 passed, 0 failed
+- ZIP integrity: verified after packaging
+- Docker/live browser/Android/NVIDIA Shield: not tested in this build environment
+- Existing `.env` and `data/` are not included in the release ZIP; preserve both during upgrade

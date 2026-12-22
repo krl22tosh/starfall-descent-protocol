@@ -1,0 +1,19 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect STARFALL",
+        "description": "Enter the URL of your STARFALL game server. No STARFALL administrator token is required.",
+        "data": {
+          "url": "STARFALL server URL"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the STARFALL server API."
+    },
+    "abort": {
+      "already_configured": "This STARFALL server is already configured."
+    }
+  }
+}

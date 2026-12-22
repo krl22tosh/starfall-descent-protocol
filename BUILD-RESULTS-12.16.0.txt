@@ -1,0 +1,7 @@
+STARFALL 12.16.0 BUILD RESULTS
+
+Node syntax checks: PASS (engine.js, turn.js, expansion.js, economy.js, galactic.js, server.js, telemetry.js, public/play.js, public/tv.js).
+Focused regression suite: PASS (67 tests across shared-map, settler, city economy, research, unit orders, exploration, Browser TV, Android-client preservation, player dashboard and release metadata).
+Full all-tests run: attempted, but the complete suite exceeded the available 300-second execution window; it is not claimed as a full-suite pass.
+Live browser / physical Android TV visual validation: not performed in this environment.
+Android and Android TV source/build/APK files: byte-identical to the 12.15.2 input package.

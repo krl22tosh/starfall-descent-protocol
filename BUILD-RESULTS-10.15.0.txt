@@ -1,0 +1,23 @@
+STARFALL 10.15.0 — MOBILE BROWSER & BROWSER TV
+
+Automated verification
+- Full Node test suite: 242 passed, 0 failed.
+- Dedicated multi-surface route regression tests: 3 passed.
+- JavaScript syntax checks: server.js, public/play.js, public/tv.js and public/shared.js passed.
+- ZIP integrity is checked after packaging.
+
+Implemented
+- GET /mobile serves the player control client with its own mobile-browser surface marker and stylesheet.
+- GET /browsertv serves a separate TV browser shell and stylesheet while retaining the shared real-time TV renderer.
+- Player join QR and /api/join-url now direct phones to /mobile.
+- Android app QR remains routed to /app; Android TV remains /tv.
+- Desktop browser /play and Game Master /gm remain available.
+- Server, Android and Android TV release metadata updated to 10.15.0.
+
+Not performed
+- No Docker deployment or server installation.
+- No live browser visual test on physical hardware.
+- No Android or Android TV APK compilation/signing.
+- No physical phone, television-browser or NVIDIA Shield certification.
+
+Campaign data and .env are not included in this source archive. Keep the existing persistent data volume and .env during deployment.

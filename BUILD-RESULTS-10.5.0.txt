@@ -1,0 +1,17 @@
+STARFALL 10.5.0 — BUILD AND VERIFICATION
+
+Implemented shared WebGL 3D scene rendering for the browser player, Android phone WebView, and Android TV/NVIDIA Shield WebView.
+
+Verified in this build environment:
+- Node test suite: 161 passed, 0 failed.
+- `node --check` passed for server.js, public/starfall3d.js, public/play.js, and public/tv.js.
+- Static release wiring checks passed for both web clients, `/tv` route, and Android hardware-accelerated manifests.
+- ZIP integrity checked after packaging.
+
+Not verified here:
+- Actual WebGL rendering on physical Android phones or NVIDIA Shield hardware.
+- Android APK assembly/signing.
+- Docker image build or live server deployment.
+- Hardware-specific frame rate and thermal behavior.
+
+The 2D renderer remains the automatic fallback if WebGL cannot initialize or its context is lost. Existing campaign data and `.env` are not modified by this release.

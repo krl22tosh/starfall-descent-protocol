@@ -1,0 +1,15 @@
+STARFALL 10.0.0 AUTOMATED TEST SUMMARY
+
+Command: node --test test/*.test.js
+Tests: 157
+Passed: 157
+Failed: 0
+Skipped: 0
+
+Additional checks:
+- JavaScript syntax: passed.
+- Inline HTML JavaScript syntax: passed.
+- Home Assistant Python integration compileall: passed.
+- ZIP archive integrity: passed.
+
+Hardware and deployment validation are documented separately in BUILD-RESULTS-10.0.0.txt.

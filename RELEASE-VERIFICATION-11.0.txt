@@ -1,0 +1,14 @@
+STARFALL 11.0.0 — Release verification
+
+Automated test suite: 247 passed, 0 failed.
+JavaScript syntax checks: passed for server.js, living_worlds.js, chronicle.js, public/play.js, public/tv.js and public/starfall3d.js.
+New regression coverage: deterministic planetary profiles; owner-checked planetary policies; persistent chronicle milestones and signal unlock; separate visual class silhouettes; four interface routes.
+
+Runtime HTTP smoke test: NOT RUN successfully in this packaging environment because the source archive has no installed node_modules and Express was unavailable. The application must be started through the existing Docker Compose workflow with dependencies installed.
+Physical browser/Android phone/Shield testing: not performed.
+APK build: not performed; native project version metadata was updated only.
+Docker deployment: not performed.
+
+Campaign data and .env are intentionally excluded. Back them up and preserve them during upgrade.
+
+Multiplayer campaign integration: shared act progression, per-civilization story state, persistent frontier assignments and late-join briefing covered by three additional Node tests. Full suite result for this campaign update: 250 passed, 0 failed. HTTP runtime smoke test and physical device/Docker deployment remain unverified in this packaging environment.

@@ -1,0 +1,38 @@
+services:
+  starfall:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM node:22-alpine
+        WORKDIR /app
+        COPY package*.json ./
+        RUN npm ci --omit=dev
+        COPY . .
+        ENV PORT=8080
+        EXPOSE 8080
+        CMD ["npm","start"]
+    container_name: starfall
+    restart: unless-stopped
+    ports:
+      - "8090:8080"
+    environment:
+      PORT: 8080
+      DATA_DIR: /app/data
+      # Optional OpenAI-compatible endpoint (Ollama, etc.)
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      # Set if phones reach the server by a different address than the TV does
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      # Strategic cycles run automatically in real time; TURN_SECONDS is no longer used.
+      # Optional local text-to-speech (OpenAI-compatible /v1/audio/speech, e.g. Kokoro-FastAPI)
+      TTS_URL: ${TTS_URL:-}
+      TTS_MODEL: ${TTS_MODEL:-kokoro}
+      TTS_VOICE: ${TTS_VOICE:-bm_george}
+      TTS_API_KEY: ${TTS_API_KEY:-}
+      # Optional Home Assistant light show (can also be set in the /gm screen)
+      HA_URL: ${HA_URL:-}
+      HA_TOKEN: ${HA_TOKEN:-}
+      HA_LIGHTS: ${HA_LIGHTS:-}
+    volumes:
+      - ./data:/app/data

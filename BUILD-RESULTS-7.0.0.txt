@@ -1,0 +1,13 @@
+STARFALL 7.0.0 — Build validation
+
+Automated tests: 105 passed, 0 failed
+JavaScript syntax checks: PASS (server.js, engine.js, turn.js, public/play.js)
+Campaign migration tests: PASS
+Turn resolution and action-point reset tests: PASS
+Player navigation and accessibility checks: PASS
+Miner logistics turn integration: PASS
+ZIP integrity: checked after packaging
+Android APK compilation: NOT RUN
+Live Home Assistant/browser validation: NOT RUN
+Runtime HTTP smoke test: NOT RUN — runtime dependencies are not installed in this build workspace.
+Campaign data: existing /app/data volume and admin token are preserved by the release.

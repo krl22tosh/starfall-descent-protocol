@@ -1,0 +1,26 @@
+STARFALL 12.7.1 — VISUAL IMPLEMENTATION BUILD RESULTS
+
+Implemented:
+- Living Cosmos player console in Intel, shared by desktop browser and /mobile.
+- Stellar atlas with stellar-stage visual treatments, stability and age.
+- Leviathan contact board with temperament and confirmed/unconfirmed discovery status.
+- Umbral gateway panel with authenticated research and stabilizer construction actions.
+- Devouring/Radiance influence meters and study actions.
+- Campaign act and convergence progress display.
+- Crew manifest with support/challenge relationship actions.
+- Galactic Chronicle timeline and resource spectrum.
+- Compact read-only cosmic telemetry on /tv (Shield TV) and /browsertv.
+- Release metadata updated to 12.7.1; no save reset or migration added.
+
+Verification:
+- JavaScript syntax checks: passed (server.js, universe.js, public/play.js, public/tv.js).
+- Focused 12.7 Living Cosmos + visual implementation tests: 9/9 passed.
+- Historical metadata/UI regression subset: 32/32 passed.
+- Full serial test runner: 190 tests reported passed before the runner stalled before completion; full-suite completion is unverified.
+- Separate legacy upgrade.test.js: 72 passed, 5 failed. Failures concern existing commander initialization/flagship selection and phase-cloaking expectations; they are not visual-console tests and were not changed in this release.
+- Browser, Android APK, Android TV APK and Docker deployment/device testing: not performed.
+
+Upgrade safety:
+- Preserve existing data/ and .env.
+- Replace application files and rebuild/recreate using the existing Docker Compose workflow.
+- Do not run npm manually on the host; dependencies are managed by the Docker image.

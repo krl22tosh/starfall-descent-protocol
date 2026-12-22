@@ -1,0 +1,9 @@
+STARFALL 5.7.0 automated validation
+
+- npm test: 72 passed, 0 failed.
+- node --check public/play.js: passed.
+- node --check server.js: passed.
+- Python compileall custom_components/starfall: passed.
+- JSON manifest/package metadata: validated.
+- Android and Android TV APKs: not built; no SDK build was requested as part of this browser-first update.
+- Live Home Assistant runtime: not available in this environment.

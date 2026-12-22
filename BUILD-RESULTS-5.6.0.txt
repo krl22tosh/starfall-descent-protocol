@@ -1,0 +1,3 @@
+STARFALL 5.6.0 build notes
+
+This is a web application and Home Assistant integration update. No APK compilation was attempted in this release; Android and Android TV version metadata is set to 5.6.0 (versionCode 560). The prior environment could not download Gradle or install the Android SDK, so APKs remain excluded.

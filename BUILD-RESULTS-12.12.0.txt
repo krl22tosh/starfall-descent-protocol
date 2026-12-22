@@ -1,0 +1,19 @@
+STARFALL 12.12.0
+
+Scope: server gameplay logic and browser UI only.
+
+Changes:
+- Rare pity: 4 caches
+- Epic pity: 15 caches
+- Legendary pity: 40 caches
+- Unique tier: weighted ultra-rare drop; guaranteed within 80 caches
+- Unique units: Aegis Prime, Void Revenant, Last Sentinel (once each per civilization)
+- Exploration directive progress is player-owned, not based on global galaxy exploration.
+
+Validation:
+- node --check directives.js: PASS
+- node --check engine.js: PASS
+- node --check public/play.js: PASS
+- test/12-10-0-audit-fixes.test.js: 22 passed, 0 failed
+- Android and Android TV source/build files: NOT MODIFIED
+- Full test suite: NOT RUN

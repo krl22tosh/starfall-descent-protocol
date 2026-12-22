@@ -1,0 +1,22 @@
+STARFALL 10.9.0 BUILD RESULTS
+============================
+Base: STARFALL 10.8.0 source archive
+
+Implemented:
+- City-first construction UI and server action (no dreadnought/fleet/AP requirement)
+- City-specific territorial placement validation and green highlighted placement hexes
+- Persistent building/wonder locations on map tiles
+- Building upgrades from level 1 to level 5 with scaled economic, repair, sensor and defensive effects
+- City development tiers: Outpost, Settlement, City, Metropolis, Megalopolis, Ecumenopolis
+- Population capacity, territorial radius, production and durability scaling from city tiers
+- Existing save migration for city tier and building-level metadata
+- Player map and TV map placed-building markers and larger city skylines
+
+Verification:
+- Automated tests: 204 passed, 0 failed
+- JavaScript syntax checks: passed
+- ZIP integrity: passed
+- SHA-256: passed
+- Live Docker/browser/Android/NVIDIA Shield testing: not performed
+
+Preserve existing `.env` and `data/` when upgrading. The release archive includes only an empty data/.gitkeep placeholder, not a live campaign save.

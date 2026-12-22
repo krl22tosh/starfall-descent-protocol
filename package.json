@@ -1,0 +1,19 @@
+{
+  "name": "starfall-descent-protocol",
+  "version": "12.16.2",
+  "private": true,
+  "description": "STARFALL 12.16.1 — shared-map clarity, settlement, mining, research and autonomous orders.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "playtest": "node scripts/playtest.js 3 40 2",
+    "fuzz": "node scripts/fuzz.js . 6 40",
+    "release": "bash scripts/release.sh"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1",
+    "qrcode": "^1.5.4"
+  }
+}

@@ -1,0 +1,23 @@
+STARFALL 12.14.0 BUILD RESULTS
+
+Automated checks (all run by scripts/release.sh)
+- npm test: 357 tests, 357 pass, 0 fail. Includes standing bot-playtest and fuzz checks, save/reload round-trip, TV quality-manager logic (vm sandbox) and, when jsdom is installed, rendering of the TV loop card and phone panels with real clicks.
+- Bot playtest (4 games x 45 cycles x 3 bots): 0 invariant violations, average cycle 137 ms, 0 slow cycles.
+- Live server smoke test over sockets (two captains): all new state present, reroll, offer error path, cache error path, end turn, telemetry endpoint, dashboard page, TV page controls, health version.
+- APKs: phone and TV compiled and signature-verified (v1/v2/v3), versionCode 12140.
+
+Bot baseline (NOT human data; bots do not chase directives deliberately)
+- Directive completion 24-55% (completed / issued), best streak 1-3, ~1.3 idle assets per captain per cycle.
+- Crew goals: 1-2 completed and 2-3 lapsed per 45-cycle game with 2-3 passive bots.
+- Cache mix across 12 captain-games: common ~50%, rare ~30%, epic ~12%, legendary ~3%, unique 0 (unique odds grow with campaign age).
+Use /telemetry.html on a live server to replace these with real numbers before tuning.
+
+Not verified
+- The APKs were not installed on a device or emulator.
+- No real browser or TV was used: the TV and phone additions (quality manager logic, loop card, panels) were exercised in simulated pages, not rendered. Layout, legibility on a real TV, animation feel, letterbox bars and large-text mode are unreviewed.
+- Adaptive graphics thresholds (38 fps down, 56 fps up) are reasoned defaults, not measured on a Shield.
+- One full-suite run once showed an intermittent failure in the 45-cycle autoplay test that I could not reproduce in about 25 further runs (14 isolated loops plus 3 full suites plus targeted reruns). The test now prints captured phase errors on failure to help diagnose it.
+
+Known limits
+- Era events reward and reveal; they do not spawn extra enemies. Escalating hostile pressure is not implemented.
+- No readability/silhouette/art-direction pass on the big map.

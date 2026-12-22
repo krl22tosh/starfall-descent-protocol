@@ -1,0 +1,14 @@
+STARFALL 8.0.0 BUILD RESULTS
+
+Source: STARFALL 7.2.0 Library ZIP.
+Version: 8.0.0 (rulesVersion 800).
+
+Validation completed:
+- Node syntax checks passed for engine.js, turn.js, server.js, public/play.js and public/tv.js.
+- npm test: 122 tests passed, 0 failed.
+- AI rival-start, colony founding, DAP, defensive technology, cloak/counter-cloak, anomaly reward, automated extractor, mystery progression, cooperative tactical microgame and no-spawn-in-player-territory tests included.
+- Browser live-play test not performed.
+- Server boot smoke test not completed because npm dependency installation timed out in this environment.
+- Android APKs were not compiled; Android and Android TV source version metadata is 8.0.0 / versionCode 800.
+
+Campaign data was not included in this source package. Existing /app/data must remain mounted separately.

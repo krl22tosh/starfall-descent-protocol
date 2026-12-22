@@ -1,0 +1,3 @@
+STARFALL 10.7.0 AUTOMATED TEST RESULTS
+190 tests passed; 0 failed.
+Coverage includes expanded technology-gated unit roster, species/government-exclusive production gates, advisor recommendation generation and non-mutation, public state availability, global Leviathan visibility, advisor UI wiring and TV live-position broadcast, plus all prior regression tests.

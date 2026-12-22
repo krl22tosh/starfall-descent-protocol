@@ -1,0 +1,18 @@
+STARFALL 12.8.6 BUILD RESULTS
+
+Changes
+- Opening-campaign fleet protection through cycle 12, with reduced incoming damage and a minimum 1 HP floor. Protection is explicitly disabled from cycle 13 onward.
+- Replaced click-answer Academy mini-games with interactive play experiences. Quantum Run remains; Starfighter Skirmish added with real-time movement, weapons, enemy waves and shields.
+- Added keyboard and touch controls for Starfighter Skirmish.
+
+Validation
+- node --check engine.js: PASS
+- node --check turn.js: PASS
+- node --check public/play.js: PASS
+- Targeted regression tests: 3 passed, 0 failed.
+- Full npm test: execution timed out after test 212; three stale release-version assertions were identified and updated. A complete full-suite pass is not claimed.
+- Physical Shield/Android/browser-device testing: NOT PERFORMED.
+- Android APK binaries were not rebuilt; Gradle version metadata is updated only.
+
+Upgrade safety
+- Keep existing .env and data/ directories. Back up campaign saves before upgrading.

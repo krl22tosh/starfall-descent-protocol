@@ -1,0 +1,18 @@
+STARFALL 12.9.1 BUILD RESULTS
+
+Implemented:
+- Exactly one Captain Ship per civilization; no replacement Captain is spawned on destruction.
+- Captain Ship and its captain can be revived at the capital after three cycles.
+- Multiple Commander Ships / Commander Cruisers are supported; each commander and hull can be revived independently.
+- Removed the former three-active-commander cap. Command Academy and Strategic Command Networks requirements remain.
+- Legacy duplicate Captain Ship hulls are preserved as Commander Ships.
+- Legacy destroyed Captain Ships are recognized during migration and are not duplicated.
+- Recovery panel differentiates Captain Ship and Commander Ship revivals, costs and labels.
+- Release metadata updated to 12.9.1, Android versionCode 12091.
+
+Verification:
+- Targeted flagship, recovery, save migration, discovery/camera/combat and settlement tests: 19 passed, 0 failed.
+- Release metadata checks: 25 passed, 0 failed.
+- Upgrade regression suite: 77 passed, 0 failed.
+- Full npm test suite was attempted but exceeded the 300-second execution limit; it did not complete. A few unrelated legacy test failures were observed in espionage and city-construction tests and are not claimed as passing.
+- Android / Android TV APK binaries were not rebuilt in this environment. Native Gradle version metadata and APK build script target 12.9.1 (versionCode 12091).

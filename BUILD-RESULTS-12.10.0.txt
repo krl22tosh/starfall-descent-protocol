@@ -1,0 +1,6 @@
+STARFALL 12.10.0 BUILD RESULTS
+Full npm test suite: 316 tests, 316 pass, 0 fail (run to completion).
+Headless fuzz: 12 seeds x 50 turns (590 turns) of random valid and garbage actions: no unexpected exceptions.
+Live server smoke test: join, research queue, end turn, turn advanced, 0 faults.
+APKs compiled and signature-verified (v1, v2, v3): phone and TV, versionCode 12100.
+Not verified: the APKs were not installed on a physical device or emulator; UI changes were syntax-checked and live-served but not viewed in a browser.

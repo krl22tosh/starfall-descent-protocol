@@ -1,0 +1,26 @@
+STARFALL 10.0.0 — BUILD AND VERIFICATION RESULTS
+
+Implemented:
+- Deep-space starfield on the player command map.
+- Animated, owner-colored active trade lanes and distinct inactive-route styling.
+- Trade lanes render below settlements and tactical entities.
+- Subtle orbital halos around player colonies.
+- Persistent FX ON/OFF control with reduced-motion preference support.
+- Trade-lane legend and accessible map-effects control.
+- Existing TV bridge cinematic renderer and animated route effects retained.
+- Server, package, lockfile, Android phone and Android TV metadata updated to 10.0.0.
+- Existing campaign data schema retained; no save migration or campaign reset required.
+
+Verification performed:
+- node --test test/*.test.js: 157 passed, 0 failed, 0 skipped.
+- node --check on all root and public JavaScript files: passed.
+- Inline JavaScript extracted from public HTML files: passed.
+- Python compileall for Home Assistant integration: passed.
+- package.json/package-lock.json version consistency: passed.
+- ZIP integrity: verified after packaging.
+
+Not performed:
+- Docker build: Docker CLI is not installed in this build environment.
+- Live Ollama inference against the user's Core i5 / 8 GB server.
+- Android APK builds or device installation.
+- Live NVIDIA Shield, phone browser, or Home Assistant runtime testing.

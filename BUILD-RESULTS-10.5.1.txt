@@ -1,0 +1,9 @@
+STARFALL 10.5.1 — BUILD / REGRESSION RESULTS
+
+Automated Node test suite: 164 passed, 0 failed.
+JavaScript syntax: server.js, public/play.js, public/tv.js, public/starfall3d.js and Home Assistant panel scripts passed.
+GM inline JavaScript: 2 script blocks passed node --check.
+Home Assistant Python integration: compileall passed.
+ZIP integrity: verified after packaging.
+
+Runtime limitations: this environment does not have the Node dependencies installed (`express` is unavailable), so a live HTTP/socket smoke test could not be run. Docker image build, Home Assistant live reload, and browser/Android device interaction were not performed.

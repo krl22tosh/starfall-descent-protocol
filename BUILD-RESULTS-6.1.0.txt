@@ -1,0 +1,18 @@
+STARFALL 6.1.0 BUILD RESULTS
+
+Automated validation
+- npm test: 81 passed, 0 failed
+- node --check server.js: passed
+- node --check turn.js: passed
+- node --check public/play.js: passed
+- node --check custom_components/starfall/www/starfall-player-panel.js: passed
+- python3 -m compileall -q custom_components/starfall: passed
+- Hostile AI simulation smoke test: Choir hunt movement and Syndicate raid movement confirmed
+- Captain UI static regression tests: End Turn control absent; live badge present
+- Mobile map layout regression test: dedicated non-collapsing canvas row present
+- HA player panel viewport regression test: full-height iframe rules present
+
+Runtime limitations
+- No live Home Assistant instance or browser rendering session was available in this build environment.
+- Android and Android TV source metadata updated to version 6.1.0 / versionCode 610; APK binaries were not rebuilt.
+- Existing /app/data must be preserved when upgrading.

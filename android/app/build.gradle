@@ -1,0 +1,13 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.starfalldescent.app'
+    compileSdk 37
+    defaultConfig {
+        applicationId 'com.starfalldescent.app'
+        minSdk 23
+        targetSdk 35
+        versionCode 12091
+        versionName '12.14.0'
+    }
+}

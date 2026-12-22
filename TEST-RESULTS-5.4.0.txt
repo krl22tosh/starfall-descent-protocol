@@ -1,0 +1,398 @@
+
+> starfall-descent-protocol@5.4.0 test
+> node --test
+
+TAP version 13
+# Subtest: new campaigns receive a shared dynamic operation
+ok 1 - new campaigns receive a shared dynamic operation
+  ---
+  duration_ms: 27.730667
+  type: 'test'
+  ...
+# Subtest: 2.7.6-style saves migrate without replacing existing galaxy/player data
+ok 2 - 2.7.6-style saves migrate without replacing existing galaxy/player data
+  ---
+  duration_ms: 24.348747
+  type: 'test'
+  ...
+# Subtest: campaign operation progress completes and pays rewards
+ok 3 - campaign operation progress completes and pays rewards
+  ---
+  duration_ms: 10.623996
+  type: 'test'
+  ...
+# Subtest: tactical encounter is shared and server-resolved
+ok 4 - tactical encounter is shared and server-resolved
+  ---
+  duration_ms: 12.351615
+  type: 'test'
+  ...
+# Subtest: multi-captain tactical round waits for every participating captain
+ok 5 - multi-captain tactical round waits for every participating captain
+  ---
+  duration_ms: 13.522258
+  type: 'test'
+  ...
+# Subtest: completed operation schedules a different next operation for following cycle
+ok 6 - completed operation schedules a different next operation for following cycle
+  ---
+  duration_ms: 8.615834
+  type: 'test'
+  ...
+# Subtest: tactical kills update strategic kill statistics and operation counters
+ok 7 - tactical kills update strategic kill statistics and operation counters
+  ---
+  duration_ms: 7.735009
+  type: 'test'
+  ...
+# Subtest: 3.1 campaign director selects from expanded objective pool and tracks optional goals
+ok 8 - 3.1 campaign director selects from expanded objective pool and tracks optional goals
+  ---
+  duration_ms: 8.430835
+  type: 'test'
+  ...
+# Subtest: campaign chapter advances every four completed operations and exposes reputation
+ok 9 - campaign chapter advances every four completed operations and exposes reputation
+  ---
+  duration_ms: 12.213939
+  type: 'test'
+  ...
+# Subtest: 3.2 tactical battlefield exposes obstacles, cover and hazardous terrain
+ok 10 - 3.2 tactical battlefield exposes obstacles, cover and hazardous terrain
+  ---
+  duration_ms: 7.730472
+  type: 'test'
+  ...
+# Subtest: 3.3 specialization prerequisites, skill points, crafting and equipment persist
+ok 11 - 3.3 specialization prerequisites, skill points, crafting and equipment persist
+  ---
+  duration_ms: 8.803177
+  type: 'test'
+  ...
+# Subtest: 4.0 saga exposes four-act finale and tracks Leviathan phase progress
+ok 12 - 4.0 saga exposes four-act finale and tracks Leviathan phase progress
+  ---
+  duration_ms: 7.66905
+  type: 'test'
+  ...
+# Subtest: Leviathan tactical battle advances through a persistent second phase
+ok 13 - Leviathan tactical battle advances through a persistent second phase
+  ---
+  duration_ms: 7.414166
+  type: 'test'
+  ...
+# Subtest: captain tactical ability spends energy and applies its class effect
+ok 14 - captain tactical ability spends energy and applies its class effect
+  ---
+  duration_ms: 8.185948
+  type: 'test'
+  ...
+# Subtest: tactical entry control is bound in the visible engagement branch
+ok 15 - tactical entry control is bound in the visible engagement branch
+  ---
+  duration_ms: 0.761396
+  type: 'test'
+  ...
+# Subtest: each captain can found colonies for their own civilization
+ok 16 - each captain can found colonies for their own civilization
+  ---
+  duration_ms: 9.192822
+  type: 'test'
+  ...
+# Subtest: cities grow beyond population five but frontier territory requires communications beacons
+ok 17 - cities grow beyond population five but frontier territory requires communications beacons
+  ---
+  duration_ms: 19.295204
+  type: 'test'
+  ...
+# Subtest: technology is never auto-selected after a production cycle
+ok 18 - technology is never auto-selected after a production cycle
+  ---
+  duration_ms: 10.450686
+  type: 'test'
+  ...
+# Subtest: technology discoveries belong to the researching captain civilization only
+ok 19 - technology discoveries belong to the researching captain civilization only
+  ---
+  duration_ms: 14.916095
+  type: 'test'
+  ...
+# Subtest: captains cannot develop or trade with neutral civilizations
+ok 20 - captains cannot develop or trade with neutral civilizations
+  ---
+  duration_ms: 9.684472
+  type: 'test'
+  ...
+# Subtest: alliance is optional, proposed and accepted, and only then permits trade
+ok 21 - alliance is optional, proposed and accepted, and only then permits trade
+  ---
+  duration_ms: 9.343229
+  type: 'test'
+  ...
+# Subtest: city production queues, government and civic policy persist
+ok 22 - city production queues, government and civic policy persist
+  ---
+  duration_ms: 14.91351
+  type: 'test'
+  ...
+# Subtest: rival civilizations colonize, research and build independently
+ok 23 - rival civilizations colonize, research and build independently
+  ---
+  duration_ms: 11.996262
+  type: 'test'
+  ...
+# Subtest: player civilizations can fight tactically only after declaring war
+ok 24 - player civilizations can fight tactically only after declaring war
+  ---
+  duration_ms: 9.798444
+  type: 'test'
+  ...
+# Subtest: late-joining captain receives a new home instead of capturing an AI capital
+ok 25 - late-joining captain receives a new home instead of capturing an AI capital
+  ---
+  duration_ms: 10.119537
+  type: 'test'
+  ...
+# Subtest: strategic deposits require the matching industrial district to generate supply-chain bonuses
+ok 26 - strategic deposits require the matching industrial district to generate supply-chain bonuses
+  ---
+  duration_ms: 10.624783
+  type: 'test'
+  ...
+# Subtest: trade lanes suspend immediately when the alliance is broken
+ok 27 - trade lanes suspend immediately when the alliance is broken
+  ---
+  duration_ms: 18.463718
+  type: 'test'
+  ...
+# Subtest: phone UI exposes compact no-scroll research and city selectors
+ok 28 - phone UI exposes compact no-scroll research and city selectors
+  ---
+  duration_ms: 0.876639
+  type: 'test'
+  ...
+# Subtest: each captain has an independent resource treasury
+ok 29 - each captain has an independent resource treasury
+  ---
+  duration_ms: 9.046289
+  type: 'test'
+  ...
+# Subtest: civilization supremacy, not Descent research alone, is the game victory
+ok 30 - civilization supremacy, not Descent research alone, is the game victory
+  ---
+  duration_ms: 14.68996
+  type: 'test'
+  ...
+# Subtest: save migration preserves rival civilization city ownership on every restart
+ok 31 - save migration preserves rival civilization city ownership on every restart
+  ---
+  duration_ms: 15.671317
+  type: 'test'
+  ...
+# Subtest: legacy shared discoveries migrate forward but new saves keep research independent
+ok 32 - legacy shared discoveries migrate forward but new saves keep research independent
+  ---
+  duration_ms: 31.503125
+  type: 'test'
+  ...
+# Subtest: war permits colonization of a rival-held border system
+ok 33 - war permits colonization of a rival-held border system
+  ---
+  duration_ms: 11.306671
+  type: 'test'
+  ...
+# Subtest: 5.0 civilization eras advance only when technology, cities, population and territory qualify
+ok 34 - 5.0 civilization eras advance only when technology, cities, population and territory qualify
+  ---
+  duration_ms: 8.77343
+  type: 'test'
+  ...
+# Subtest: 5.0 civilization edicts spend influence, apply for a limited duration and appear on the phone state
+ok 35 - 5.0 civilization edicts spend influence, apply for a limited duration and appear on the phone state
+  ---
+  duration_ms: 10.993459
+  type: 'test'
+  ...
+# Subtest: 5.0 city specialization and advanced districts alter civilization production
+ok 36 - 5.0 city specialization and advanced districts alter civilization production
+  ---
+  duration_ms: 11.707623
+  type: 'test'
+  ...
+# Subtest: 5.0 advanced city districts and specialization increase real per-cycle output
+ok 37 - 5.0 advanced city districts and specialization increase real per-cycle output
+  ---
+  duration_ms: 10.039213
+  type: 'test'
+  ...
+# Subtest: 5.0 player UI exposes civilization era, edicts and city specialization without adding page scrolling
+ok 38 - 5.0 player UI exposes civilization era, edicts and city specialization without adding page scrolling
+  ---
+  duration_ms: 0.705731
+  type: 'test'
+  ...
+# Subtest: 5.1 galaxy expands to a large map with a dense frontier
+ok 39 - 5.1 galaxy expands to a large map with a dense frontier
+  ---
+  duration_ms: 8.769523
+  type: 'test'
+  ...
+# Subtest: 5.1 cities can queue and commission multiple unit classes from production
+ok 40 - 5.1 cities can queue and commission multiple unit classes from production
+  ---
+  duration_ms: 10.346506
+  type: 'test'
+  ...
+# Subtest: 5.1 advanced units remain locked until their technology is researched
+ok 41 - 5.1 advanced units remain locked until their technology is researched
+  ---
+  duration_ms: 8.635171
+  type: 'test'
+  ...
+# Subtest: 5.1 Settlers are separate units, can be selected and consumed to found cities
+ok 42 - 5.1 Settlers are separate units, can be selected and consumed to found cities
+  ---
+  duration_ms: 10.843043
+  type: 'test'
+  ...
+# Subtest: 5.1 legacy save migration preserves old map and expands outer sectors with a starter settler
+ok 43 - 5.1 legacy save migration preserves old map and expands outer sectors with a starter settler
+  ---
+  duration_ms: 15.251455
+  type: 'test'
+  ...
+# Subtest: 5.1 produced units move independently and can be selected without replacing the captain ship
+ok 44 - 5.1 produced units move independently and can be selected without replacing the captain ship
+  ---
+  duration_ms: 7.88345
+  type: 'test'
+  ...
+# Subtest: 5.1 compact unit selection and production controls remain in the viewport UI
+ok 45 - 5.1 compact unit selection and production controls remain in the viewport UI
+  ---
+  duration_ms: 0.635006
+  type: 'test'
+  ...
+# Subtest: 5.1 rival civilizations commission independent fleets as they expand
+ok 46 - 5.1 rival civilizations commission independent fleets as they expand
+  ---
+  duration_ms: 9.682537
+  type: 'test'
+  ...
+# Subtest: 5.2 commanders are scarce command vessels with persistent XP and upgradeable abilities
+ok 47 - 5.2 commanders are scarce command vessels with persistent XP and upgradeable abilities
+  ---
+  duration_ms: 7.641045
+  type: 'test'
+  ...
+# Subtest: 5.2 mining units build persistent extraction facilities only on deposits inside controlled territory
+ok 48 - 5.2 mining units build persistent extraction facilities only on deposits inside controlled territory
+  ---
+  duration_ms: 10.586918
+  type: 'test'
+  ...
+# Subtest: 5.2 beacon tenders extend territorial control and cannot deploy near uncleared hostiles
+ok 49 - 5.2 beacon tenders extend territorial control and cannot deploy near uncleared hostiles
+  ---
+  duration_ms: 10.703734
+  type: 'test'
+  ...
+# Subtest: 5.2 defense engineers construct persistent armed frontier installations
+ok 50 - 5.2 defense engineers construct persistent armed frontier installations
+  ---
+  duration_ms: 8.237954
+  type: 'test'
+  ...
+# Subtest: 5.2 frontier explorers earn discovery rewards and recurring world events can awaken hostile stations
+ok 51 - 5.2 frontier explorers earn discovery rewards and recurring world events can awaken hostile stations
+  ---
+  duration_ms: 12.959898
+  type: 'test'
+  ...
+# Subtest: 5.2 browser and TV interfaces expose commander progression and frontier infrastructure controls
+ok 52 - 5.2 browser and TV interfaces expose commander progression and frontier infrastructure controls
+  ---
+  duration_ms: 0.885922
+  type: 'test'
+  ...
+# Subtest: 5.2 save migration initializes beacon networks and restores the original flagship commander
+ok 53 - 5.2 save migration initializes beacon networks and restores the original flagship commander
+  ---
+  duration_ms: 18.760123
+  type: 'test'
+  ...
+# Subtest: 5.3 player bridge and TV strategic pulse expose live command intelligence
+ok 54 - 5.3 player bridge and TV strategic pulse expose live command intelligence
+  ---
+  duration_ms: 0.992393
+  type: 'test'
+  ...
+# Subtest: 5.4 rotating galactic contracts can be claimed, progress, pay rewards and track optional objectives
+ok 55 - 5.4 rotating galactic contracts can be claimed, progress, pay rewards and track optional objectives
+  ---
+  duration_ms: 14.054855
+  type: 'test'
+  ...
+# Subtest: 5.4 archaeological expeditions advance through multiple stages and unlock rare ship blueprints
+ok 56 - 5.4 archaeological expeditions advance through multiple stages and unlock rare ship blueprints
+  ---
+  duration_ms: 17.400779
+  type: 'test'
+  ...
+# Subtest: 5.4 supply convoys are independently commissioned and automatically deliver relief
+ok 57 - 5.4 supply convoys are independently commissioned and automatically deliver relief
+  ---
+  duration_ms: 14.206242
+  type: 'test'
+  ...
+# Subtest: 5.4 commander biographies retain personality, commendations and battle scars
+ok 58 - 5.4 commander biographies retain personality, commendations and battle scars
+  ---
+  duration_ms: 11.519771
+  type: 'test'
+  ...
+# Subtest: 5.4 player Intel and TV operations ticker expose contracts, expeditions, convoys and director pressure
+ok 59 - 5.4 player Intel and TV operations ticker expose contracts, expeditions, convoys and director pressure
+  ---
+  duration_ms: 0.811021
+  type: 'test'
+  ...
+# Subtest: 5.4 rival civilizations compete for rotating contracts and win strategic rewards
+ok 60 - 5.4 rival civilizations compete for rotating contracts and win strategic rewards
+  ---
+  duration_ms: 14.872886
+  type: 'test'
+  ...
+# Subtest: 5.4 refugee distress calls create visible noncombatant convoys that players can rescue
+ok 61 - 5.4 refugee distress calls create visible noncombatant convoys that players can rescue
+  ---
+  duration_ms: 11.687574
+  type: 'test'
+  ...
+# Subtest: 5.4 legendary commander protocol unlocks a powerful signature ability at level eight
+ok 62 - 5.4 legendary commander protocol unlocks a powerful signature ability at level eight
+  ---
+  duration_ms: 7.388556
+  type: 'test'
+  ...
+# Subtest: 5.4 precursor archive and interceptor blueprints remain locked until an expedition recovers them
+ok 63 - 5.4 precursor archive and interceptor blueprints remain locked until an expedition recovers them
+  ---
+  duration_ms: 7.080402
+  type: 'test'
+  ...
+# Subtest: 5.4 unattended hostile orbital stations complete defensive refits over time
+ok 64 - 5.4 unattended hostile orbital stations complete defensive refits over time
+  ---
+  duration_ms: 9.591901
+  type: 'test'
+  ...
+1..64
+# tests 64
+# suites 0
+# pass 64
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 806.144068

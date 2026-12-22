@@ -1,0 +1,7 @@
+STARFALL 12.8.4 BUILD RESULTS
+
+Change: FOUND CITY is now omitted entirely from the unit command panel unless the selected unit is a Settler Convoy. The map radial menu was already convoy-only. Server-side colonization validation remains restricted to the explicit operational Settler Convoy ID.
+
+Validation: node syntax check and automated regression suite results are recorded with this release. Android APK binaries are not rebuilt by this source-only update; Gradle version metadata is updated.
+
+12.8.4 full suite: 282 passed, 0 failed.

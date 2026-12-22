@@ -1,0 +1,10 @@
+STARFALL 10.5.0 AUTOMATED TEST SUMMARY
+
+Node built-in test runner: 161 tests passed, 0 failed.
+
+Additional checks:
+- JavaScript syntax: server.js, public/starfall3d.js, public/play.js and public/tv.js passed `node --check`.
+- Mock WebGL integration test: renderer initialization, mesh generation, label overlay and draw call passed.
+- Static integration checks: browser player, TV bridge, Android phone and Android TV wiring passed.
+
+A physical GPU/WebGL runtime, Android APK assembly, Docker image build and deployment test were not available in this build environment.

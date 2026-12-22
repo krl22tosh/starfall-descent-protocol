@@ -1,0 +1,8 @@
+STARFALL 12.11.0 BUILD RESULTS
+Full npm test suite: 329 tests, 329 pass, 0 fail (run to completion).
+12.9.2 merged by patch; one stale 12.9.2 assertion corrected (10.6.3).
+Directives UI: rendered against real engine state in jsdom (cards, streak, shield, pity line, cache reveal, completion toast).
+Live server smoke test over sockets: join, directives present, openCache error path, end turn, directives refreshed.
+Auto-explore (merged Expansion path) benchmark: 10 explorers x 15 turns in 650 ms, no faults.
+APKs compiled and signature-verified (v1, v2, v3): phone and TV, versionCode 12110.
+Not verified: APKs were not installed on a device or emulator; the UI was exercised in jsdom, not a real browser, so visual layout and animation are unreviewed.

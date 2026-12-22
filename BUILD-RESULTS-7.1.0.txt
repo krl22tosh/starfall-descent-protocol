@@ -1,0 +1,12 @@
+STARFALL 7.1.0 build results
+
+Changes: explicit main-tab activation and scroll-container-based Empire shortcuts; unique vector map silhouettes for every produced ship and ground unit.
+
+Validation:
+- npm test: 107 passed, 0 failed.
+- node --check public/play.js: passed.
+- node --check server.js: passed.
+- node --check engine.js: passed.
+- Browser visual / live server validation: not performed.
+- Android APKs: not compiled.
+- Home Assistant integration code unchanged.

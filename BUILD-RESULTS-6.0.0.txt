@@ -1,0 +1,11 @@
+STARFALL 6.0.0 build
+
+Release: real-time strategy conversion
+Version: 6.0.0
+Home Assistant integration: 1.2.0
+Tests: 75 passed, 0 failed
+Syntax: JavaScript and Python compile checks passed
+Archive contents: complete server/browser/TV/Android source, tests, documentation, and Home Assistant integration.
+Data: user campaign data and admin token are not included; preserve the existing data volume.
+APK: not built.
+Runtime smoke test: blocked because npm dependency installation timed out in this environment.

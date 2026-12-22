@@ -1,0 +1,25 @@
+STARFALL 12.9.0 BUILD RESULTS
+
+Implemented
+- Starting expedition now has Captain Ship, Commander Ship and Settler Convoy. Existing campaign saves are migrated in place: old opening Frigates are converted and missing Commander Ships are added without resetting colonies or exploration.
+- Captain Ship: 2-unit hangar, 4 base movement, 96 hull, 42 shields, 6 sensors; upgradeable hull, shields, engines, hangar and sensors.
+- Commander Ship: 4-unit hangar, 3 base movement, 132 hull, 64 shields, 5 sensors; same flagship upgrade categories. Nearby allied ships receive a small command-support combat bonus.
+- Dedicated Frontier Explorer movement remains faster than both flagships.
+- Auto-Explorer stops and clears its order at the first undiscovered special tile; emits a camera event and retains a clear resume point in its status.
+- Camera event cues follow hostile movement in owned territory, attacks against player ships, special discoveries, colony founding, wonders, commander promotions, technology unlocks and major threats.
+- Combat reports show attacker, weapon, target, critical hit, shield loss, hull loss, remaining shield/hull and a retreat recommendation. Missed shots also create zero-damage reports.
+- Fleet tracker includes controls for flagship upgrades.
+
+Validation
+- node --check engine.js: PASS
+- node --check expansion.js: PASS
+- node --check public/play.js: PASS
+- Targeted regression suite: 27 passed, 0 failed.
+- Full historical test suite: NOT RUN TO COMPLETION; prior release suite is long-running and was not used to claim a full pass.
+- Android/Android TV APK binaries: NOT REBUILT in this environment. Gradle version metadata and the APK build script now target 12.9.0 (versionCode 12090). Existing bundled APK binaries remain from 12.8.2.
+- Physical browser, Android and NVIDIA Shield verification: NOT PERFORMED.
+
+Upgrade safety
+- Preserve the existing .env and data/ directories.
+- Back up campaign saves before replacing application files.
+- Rebuild and restart the Docker service using the existing Compose deployment.

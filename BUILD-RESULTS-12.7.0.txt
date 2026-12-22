@@ -1,0 +1,7 @@
+STARFALL 12.7.0 BUILD VERIFICATION
+
+- Node syntax checks: universe.js, server.js, turn.js — PASS
+- Focused 12.7 integration tests — 5/5 PASS
+- Tests cover additive migration, persistent star/crew seeding, living tick, Umbral research and gateway costs, force alignment, crew consequences, and invalid action rejection.
+- Full historical test suite: not run in this build pass.
+- Docker deployment, browser UI, Android APK and NVIDIA Shield runtime: not tested in this environment.

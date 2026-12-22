@@ -1,0 +1,18 @@
+STARFALL 8.1.0 BUILD RESULTS
+
+Version: 8.1.0 (rulesVersion 801).
+Base: STARFALL 8.0.0.
+
+Regression fixes:
+- Owned fleet public state now includes actual AP and MP values; enemy fleet AP/MP remain hidden.
+- Empire and Intel render on navigation and are protected by panel-level error handling.
+- Intel live operations, academy lessons, expeditions, convoys, mysteries and commander details are refreshed.
+- Legacy/incomplete Intel data is handled defensively.
+
+Validation:
+- `node --check engine.js` passed.
+- `node --check public/play.js` passed.
+- `npm test`: 124 tests passed, 0 failed.
+- Android / Android TV APKs not compiled in this environment; source metadata bumped to versionCode 801 / versionName 8.1.0.
+
+Existing `/app/data` saves are compatible and must be preserved.

@@ -1,0 +1,24 @@
+STARFALL 10.10.0 — BUILD RESULTS
+
+Source: STARFALL 10.9.0 City Planner release.
+
+Implemented:
+- Persistent, visible Bridge Unit Command dock with Alert, Patrol, Auto Explore, Fortify and Stop.
+- Patrol destination selection and route visualization on captain and TV maps.
+- Auto Explore frontier search beyond currently revealed sensor radius.
+- Fortify standing order and passive field medic support.
+- Seven additional common ground-force unit types.
+- Fleet Carrier (6-unit capacity) and Assault Transport Cruiser (4-unit capacity), including embarkation, transport movement, persistent cargo manifest and adjacent-hex deployment.
+- Larger captain-map hexes and expanded zoom ceiling; modestly closer TV framing.
+- Distinct city-building tile silhouettes and animated defensive turret barrels/firing lines.
+
+Validation:
+- Automated tests: 210 passed, 0 failed.
+- Node syntax checks: passed for all JavaScript source and test files.
+- Transport runtime integration test: passed (embark, move with carrier, deploy, fortify).
+- ZIP integrity: checked after packaging.
+- SHA-256: generated and verified after packaging.
+
+Not performed: live browser playtest, Docker image build, Android APK build, physical Android device test, NVIDIA Shield test. These results are not claimed.
+
+Upgrade safety: Preserve the existing .env and data/ directory. The release archive contains an empty data/.gitkeep and does not include a live campaign save or deployment secrets.

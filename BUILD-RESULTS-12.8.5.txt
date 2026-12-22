@@ -1,0 +1,13 @@
+STARFALL 12.8.5 BUILD RESULTS
+
+Changes: communal display views, no-scroll browser TV presentation, city construction progress, visible per-hex building completion, technology progress, and autonomous movement repair.
+
+Validation:
+- node --check engine.js: PASS
+- node --check turn.js: PASS
+- node --check public/tv.js: PASS
+- Targeted settlement, movement, and communal-display regression tests: PASS
+- Full npm test: NOT YET COMPLETE; the initial full-suite run exceeded the 300-second execution window after reporting a legacy Auto Explore source assertion mismatch. The assertion was updated to the new frontier range and a focused regression suite passed. A further full-suite run is required.
+- Physical Android / Android TV / NVIDIA Shield testing: NOT PERFORMED.
+- Live server deployment: NOT PERFORMED.
+- APK binaries are unchanged and are not rebuilt by this source release.

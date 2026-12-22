@@ -1,0 +1,8 @@
+STARFALL 7.2.0 BUILD RESULTS
+
+Release source: complete.
+Campaign save migration: not required.
+Turn-based rules: unchanged.
+Home Assistant API: unchanged.
+Android APKs: not compiled.
+Browser/live-server testing: pending runtime dependency installation and browser availability.

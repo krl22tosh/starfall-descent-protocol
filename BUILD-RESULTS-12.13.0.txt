@@ -1,0 +1,5 @@
+STARFALL 12.13.0 build notes
+- Progressive pity thresholds: verified at turns 0, 20 and 80.
+- Unique salvage roster: 33 individually claimable special units.
+- Android and Android TV source/build files: not modified.
+- Full test suite status: see test run accompanying this package.

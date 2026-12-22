@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#02050d">
+<title>STARFALL | Descent Protocol</title>
+<link rel="stylesheet" href="/tv.css">
+<link rel="stylesheet" href="/tv-ui.css">
+<script>if(location.hash==='#player')location.replace('/play');else if(location.hash==='#gm')location.replace('/gm');</script>
+</head>
+<body>
+<canvas id="spacefx" aria-hidden="true"></canvas>
+<canvas id="stage"></canvas><canvas id="stage3d" aria-hidden="true"></canvas>
+<div id="shake"></div>
+<audio id="subwaveAudio" preload="none" playsinline></audio>
+
+<header id="topbar">
+  <div class="logo"><span class="sigil">✦</span><div><b>STARFALL</b><small>GALACTIC COMMAND NETWORK</small></div></div>
+  <div id="turnbox"><small>CYCLE</small><b id="turn">01</b></div>
+  <div id="resources"></div>
+  <div id="doom"><small id="doomLabel">THE SIGNAL AWAKENS</small><div class="doombar"><i id="doomFill"></i></div><b id="doomNum">20</b></div>
+</header>
+
+<aside id="side">
+  <section class="card" id="campaignCard"><h3>ACTIVE OPERATIONS <span id="battleStatus">STRATEGIC OPERATIONS</span></h3><div id="campaign"></div><div id="strategicPulse" aria-label="Galactic strategic status"></div><div id="galacticTicker" aria-label="Live galactic operations"></div></section>
+  <section class="card" id="researchCard"><h3>RESEARCH</h3><div id="research"></div></section>
+  <section class="card"><h3>POWERS OF THE REACH</h3><div id="factions"></div></section>
+  <section class="card cosmos-tv-card"><h3>THE LIVING COSMOS <span id="cosmosTvCycle">12.7</span></h3><div id="cosmosTv"></div></section>
+  <section class="card"><h3>CREW <span id="readyCount"></span></h3><div id="crew"></div><div id="civRank"></div></section>
+  <section class="card" id="loopCard"><h3>COMMAND LOOP</h3><div id="loopBody"></div></section>
+  <section class="card grow"><h3>TRANSMISSIONS</h3><div id="comms"></div></section>
+</aside>
+
+<footer id="bottom">
+  <div id="narration"><small id="headline">STARFALL</small><p id="story"></p></div>
+  <div id="ticker"></div>
+</footer>
+
+<div id="joinPanel"><img id="qr" alt="Join QR" src="/api/join-qr"><div><small>SCAN WITH YOUR PHONE</small><b>JOIN THE CREW</b><span id="joinUrl"></span><em id="slots"></em></div></div>
+<div id="appPanel"><img alt="STARFALL Android app QR" src="/api/app-qr"><div><small>ANDROID APP</small><b>PLAYER + GM</b><span>One place for player controls and mission control.</span></div></div>
+
+<div id="banner"><div class="b-sub" id="bSub"></div><div class="b-text" id="bText"></div></div>
+<div id="techToast"><small>TECHNOLOGY UNLOCKED</small><b id="ttName"></b><span id="ttDesc"></span></div>
+<div id="subtitle"><small id="subWho">NARRATOR</small><p id="subText"></p></div>
+<div id="council"><small>COUNCIL DECISION · VOTE ON YOUR PHONES</small><h4 id="cTitle"></h4><p id="cText"></p><div id="cOpts"></div></div>
+<div id="achToast"><span class="trophy">🏆</span><div><small>ACHIEVEMENT</small><b id="atName"></b><span id="atDesc"></span></div></div>
+<div id="sweep"></div>
+<div id="surgeTv"><div class="sg-box"><small id="sgKind"></small><h2 id="sgTitle"></h2><p id="sgDesc"></p><div id="sgCount"></div><div class="sgmeter"><i id="sgFill"></i><span id="sgPct"></span></div><div id="sgBeats"></div><div id="sgPlayers"></div><div id="sgResult"></div></div></div>
+<div id="recap"><small>CYCLE REPORT</small><h3 id="rcTitle"></h3><div id="rcMvp"></div><ul id="rcLines"></ul><div id="rcInc"></div></div>
+<div id="badges"><span id="quickTag"></span><span id="traitorTag"></span><span id="haTag"></span></div>
+<div id="soundGate"><div class="sound-gate-card"><b>🔊 ENABLE STARFALL AUDIO</b><span>Press OK on your remote to hear the narrator, music and effects.</span><button id="enableSound" type="button">PRESS OK · ENABLE AUDIO</button></div></div>
+<div id="thinking"><div class="scan"></div><b>THE AI DIRECTOR IS PLOTTING</b><span>The galaxy takes its turn…</span></div>
+<div id="victory"><div><small id="vSmall"></small><h1 id="vTitle"></h1><p id="vText"></p><div id="vStats"></div><div id="vReveal"></div><span id="vHint">The host can restart from the GM console.</span></div></div>
+<div id="paused">PAUSED</div>
+<button id="dispBtn" type="button" aria-label="Display settings" title="Display settings (G graphics, P palette, T text, M map view)">⚙</button>
+<div id="dispPanel" role="group" aria-label="Display settings"><small id="dispState"></small><div><button id="dispGfx" type="button">GRAPHICS</button><button id="dispPal" type="button">PALETTE</button><button id="dispTxt" type="button">TEXT SIZE</button><button id="dispView" type="button">VIEW</button></div></div>
+<div id="lobby"><div class="lobbybox"><small>STARFALL · DESCENT PROTOCOL</small><h1>THE REACH AWAITS</h1><p>Browser play: scan the first code. Android app: scan the second.</p><div class="lobbyqrs"><div><img src="/api/join-qr" alt="Join in browser QR"><b>PLAY IN BROWSER</b></div><div><img src="/api/app-qr" alt="Android app QR"><b>ANDROID · PLAYER + GM</b></div></div><b id="lobbyUrl"></b></div></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/shared.js"></script>
+<script src="/sfx.js"></script>
+<script src="/spacefx.js"></script>
+<script src="/starfall3d.js"></script>
+<script src="/tv.js"></script>
+</body>
+</html>

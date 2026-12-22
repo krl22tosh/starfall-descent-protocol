@@ -1,0 +1,23 @@
+STARFALL 12.8.3 — SETTLER CITY FOUNDING FIX
+
+Root cause:
+The colonize action relied on the generic active fleet reference. If the active unit had switched back to the flagship (or client focus was stale), the server evaluated the wrong unit and the Settler Convoy could not found its city.
+
+Fix:
+- Player controls now submit the exact selected Settler Convoy unit ID.
+- Server resolves and validates that owned, living, unembarked Settler Convoy independently of the generic active fleet.
+- The server validates the convoy's action points and its own star-system tile.
+- The city is created at the convoy's coordinates.
+- The convoy is removed from authoritative fleet state after founding.
+- Selection returns to the surviving flagship, or another surviving owned unit if needed.
+- The UI action now reads FOUND CITY and explicitly states that the convoy disappears.
+
+Validation:
+- Full Node test suite: 281 passed, 0 failed.
+- JavaScript syntax checks: passed.
+- Targeted stale-selection, convoy-consumption, city-creation and legacy founding tests: passed.
+- Android / Android TV Gradle source version metadata: 12.8.3. Prebuilt APK binaries are not rebuilt by this patch and retain their prior binary version until rebuilt.
+- Not installed on the user's live server; not physically tested on Shield or Android hardware.
+
+Upgrade safety:
+Preserve the live .env and data/ campaign saves. Back them up before replacing application files. The ZIP does not include live campaign saves or environment secrets.

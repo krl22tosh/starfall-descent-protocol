@@ -1,0 +1,40 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const E = require('../engine');
+const Battle = require('../battle');
+
+test('12.8.2 a hostile that destroys a player ship in a tactical round does not crash the round', () => {
+  const g = E.createGame(128101, [{ name: 'Battle Captain', class: 'Vanguard' }]);
+  const p = g.players[0];
+  const lead = g.fleets.find(f => f.owner === 'terran' && f.playerId === p.id);
+  const foe = { ...lead, id: 'test-hostile', owner: 'choir', playerId: null, name: 'Choir Raider', q: lead.q + 1, r: lead.r, hp: 80, maxHp: 80, shield: 0, maxShield: 0, atk: 20 };
+  g.fleets.push(foe);
+  const b = Battle.start(g, p.id, lead.id);
+  const crew = b.units.find(u => u.side === 'crew' && u.ownerPid === p.id);
+  b.units = b.units.filter(u => u.side !== 'crew' || u === crew); // isolate one ship so its loss ends the encounter
+  const hostile = b.units.find(u => u.side === 'hostile');
+  crew.hp = 1; crew.shield = 0; crew.armor = 0; crew.x = 5; crew.y = 5; hostile.x = 6; hostile.y = 5; hostile.atk = 30; hostile.range = 3;
+  b.terrain = [];
+  assert.doesNotThrow(() => Battle.command(g, p.id, { type: 'brace' }));
+  assert.equal(crew.hp, 0, 'the player ship should be destroyed by return fire');
+  assert.equal(b.status, 'complete');
+  assert.equal(b.result, 'defeat');
+});
+
+test('12.8.2 both signed Android APKs are bundled and the server can hand them out', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const root = path.join(__dirname, '..');
+  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(server, /get-android-app/);
+  assert.match(server, /get-android-tv-app/);
+  for (const f of ['public/starfall-android.apk', 'public/starfall-android-tv.apk', 'dist/STARFALL-Android-12.14.0.apk', 'dist/STARFALL-AndroidTV-12.14.0.apk']) {
+    const buf = fs.readFileSync(path.join(root, f));
+    assert.equal(buf.slice(0, 2).toString(), 'PK', `${f} must be a zip/APK`);
+    assert.ok(buf.includes(Buffer.from('classes.dex')), `${f} must contain compiled code`);
+    assert.ok(buf.length > 10000, `${f} looks truncated`);
+  }
+  const tvSrc = fs.readFileSync(path.join(root, 'androidtv/app/src/main/java/com/starfalldescent/tv/MainActivity.java'), 'utf8');
+  assert.doesNotMatch(tvSrc, /androidx\.media3/, 'TV app must build without third-party downloads');
+  assert.match(tvSrc, /if \(showing\) showSetup\(\); else super\.onBackPressed\(\)/, 'Back on the setup screen must exit the app');
+});

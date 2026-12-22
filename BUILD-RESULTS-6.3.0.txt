@@ -1,0 +1,19 @@
+STARFALL 6.3.0 BUILD RESULTS
+
+Player Bridge redesigned as a map-first command interface.
+- Center galaxy map fills the available player viewport.
+- Persistent left command/status rail and right selection/orders rail on desktop and landscape tablet.
+- Narrow-screen touch layout uses edge-to-edge map with side-drawer command and order panels.
+- Home Assistant Player panel shell/iframe use bounded full-size flex sizing to prevent overflow and gray lower viewport.
+- GM panel and game API are unchanged.
+
+Validation:
+- npm test: 24 passed, 0 failed
+- node --check public/play.js: passed
+- node --check custom_components/starfall/www/starfall-player-panel.js: passed
+- Python compileall custom_components/starfall: passed
+- JSON manifest validation: passed
+- ZIP integrity: passed
+
+No APKs compiled. No live Home Assistant browser session was available.
+No campaign data or administrator token is included or changed.

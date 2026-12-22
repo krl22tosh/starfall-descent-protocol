@@ -1,0 +1,62 @@
+/* STARFALL 10.13 — dedicated Android TV / shared-screen command theatre. */
+html,body{width:100%;height:100%;overflow:hidden}
+#topbar{height:clamp(64px,7.2vh,94px);gap:clamp(12px,1.4vw,28px);padding-inline:clamp(18px,2vw,42px)}
+.logo{min-width:clamp(190px,17vw,330px)}
+#resources{gap:clamp(6px,.65vw,14px);min-width:0}
+.res{min-width:clamp(76px,6.1vw,118px);padding:clamp(5px,.55vw,11px) clamp(8px,.8vw,16px);border-radius:12px}
+#side{top:calc(clamp(64px,7.2vh,94px) + 12px);right:clamp(12px,1.4vw,28px);bottom:clamp(130px,16vh,190px);width:clamp(300px,25vw,470px);gap:clamp(8px,.8vw,16px)}
+.card{border-radius:16px;padding:clamp(12px,.95vw,19px)}
+#bottom{left:clamp(16px,1.8vw,36px);right:calc(clamp(300px,25vw,470px) + clamp(28px,3vw,58px));bottom:clamp(14px,1.8vh,24px);gap:clamp(12px,1.2vw,24px)}
+#narration,#ticker{min-height:clamp(84px,10vh,124px)}
+#narration{border-radius:14px;padding:clamp(12px,1vw,20px)}
+#narration p{font-size:clamp(16px,1.05vw,22px);max-height:5.2em}
+#ticker{font-size:clamp(12px,.8vw,16px)}
+#subtitle{left:50%;bottom:clamp(145px,17vh,205px);width:min(72vw,1280px);max-width:none}
+#subtitle p{font-size:clamp(22px,1.75vw,36px);line-height:1.35;padding:14px 28px;border:1px solid #42627c;border-radius:14px;background:#061423ed;box-shadow:0 12px 32px #0009}
+#subtitle small{font-size:clamp(11px,.7vw,15px);letter-spacing:.18em}
+#soundGate{pointer-events:auto;background:#02071188;backdrop-filter:blur(2px)}
+.sound-gate-card{width:min(520px,80vw);padding:28px;border:1px solid #527b98;border-radius:22px;background:linear-gradient(145deg,#102b43f5,#071625f5);box-shadow:0 24px 70px #000d;display:grid;justify-items:center;gap:14px}
+#soundGate b{font-size:clamp(20px,1.6vw,30px);letter-spacing:.08em;animation:none}
+#soundGate span{font-size:clamp(13px,1vw,18px);line-height:1.5;letter-spacing:0;text-align:center;color:#c5d8e8}
+#enableSound{min-height:58px;padding:12px 22px;border:1px solid #80c8e3;border-radius:14px;background:#15506e;color:#fff;font-size:clamp(14px,1vw,18px);font-weight:900;letter-spacing:.06em}
+#enableSound:focus-visible{outline:4px solid #ffd166;outline-offset:4px}
+@media(max-aspect-ratio:4/3){#side{width:30vw}#bottom{right:calc(30vw + 28px)}#resources .res:nth-child(n+5){display:none}}
+@media(max-height:700px){#side{bottom:130px}#bottom{bottom:10px}#narration,#ticker{min-height:74px}#subtitle{bottom:120px}}
+
+/* 12.7 Living Cosmos bridge telemetry */
+.cosmos-tv-card{max-height:36vh;overflow:auto}.ctv-topline{display:flex;justify-content:space-between;gap:5px;color:#8caec3;font-size:8px;letter-spacing:.08em}.ctv-stars{display:grid;gap:6px;margin:9px 0}.ctv-star{display:flex;align-items:center;gap:9px;padding:6px;border-radius:8px;background:#081624}.ctv-sun{width:20px;height:20px;border-radius:50%;background:radial-gradient(circle,#fff,#ffc36d 45%,#733d37);box-shadow:0 0 13px #ffb65c88;flex:none}.ctv-sun.black_hole{background:radial-gradient(circle,#000 35%,#bb8aff 50%,#34204d 72%)}.ctv-star b,.ctv-star small{display:block}.ctv-star b{font-size:10px}.ctv-star small,.ctv-life small{font-size:8px;color:#8faabd}.ctv-forces{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ctv-forces>div{font-size:8px;color:#a9c1d1}.ctv-forces b{float:right;color:#fff}.ctv-forces i{display:block;height:4px;background:#1d2d40;border-radius:5px;overflow:hidden;margin-top:5px}.ctv-forces em{display:block;height:100%;background:linear-gradient(90deg,#814fae,#d18be8)}.ctv-forces>div+div em{background:linear-gradient(90deg,#3e9b9d,#b5e9c9)}.ctv-umbral{display:grid;gap:3px;padding:8px;margin:8px 0;border:1px solid #63487d;border-radius:8px;background:#211535}.ctv-umbral b{font-size:10px;color:#e6cfff}.ctv-umbral span{font-size:8px;color:#b8a2d0}.ctv-life-list{display:grid;gap:5px}.ctv-life{display:grid;padding:6px;background:#0b1726;border-radius:7px}.ctv-life b{font-size:9px;color:#e5d8ff}
+
+/* 12.8 layout pass: reserve distinct vertical lanes for the left-side information panels. */
+#joinPanel{top:calc(clamp(64px,7.2vh,94px) + 14px);max-width:min(34vw,520px)}
+#appPanel{top:clamp(190px,22vh,260px);max-width:min(34vw,520px)}
+#council{top:clamp(330px,38vh,430px);max-height:min(32vh,280px);overflow:auto}
+#side{min-height:0;overflow:hidden}
+#side .card{min-height:0;overflow:auto;overscroll-behavior:contain}
+#bottom{min-height:88px;max-height:16vh;overflow:hidden}
+#narration p{font-size:clamp(15px,1.05vw,22px);line-height:1.45}
+#ticker{font-size:clamp(12px,.8vw,16px);line-height:1.4}
+.ctv-topline{font-size:11px;line-height:1.4}.ctv-star b{font-size:13px}.ctv-star small,.ctv-life small{font-size:11px;line-height:1.35}.ctv-forces>div{font-size:11px}.ctv-umbral b{font-size:13px}.ctv-umbral span{font-size:11px}.ctv-life b{font-size:12px}
+@media(max-height:800px){#council{top:clamp(280px,36vh,350px);max-height:26vh}#appPanel{top:clamp(170px,21vh,220px)}#side{bottom:clamp(116px,15vh,145px)}#bottom{max-height:14vh}}
+@media(max-width:900px){#side{width:min(34vw,340px)}#bottom{right:calc(min(34vw,340px) + 24px)}#joinPanel,#appPanel,#council{max-width:calc(100vw - min(34vw,340px) - 48px)}}
+@media(max-width:650px){#joinPanel,#appPanel{display:none!important}#council{left:10px;right:calc(34vw + 16px);top:72px;width:auto;max-height:22vh}#side{width:34vw;right:8px;top:72px;bottom:120px}#bottom{left:8px;right:calc(34vw + 16px);bottom:8px;max-height:105px}#subtitle{bottom:125px;width:calc(100vw - 36px)}#subtitle p{font-size:clamp(17px,3.4vw,24px);padding:10px 14px}}
+
+/* 12.14.0 — command loop card, display settings, cinematic letterbox, large text */
+#loopCard .lp-era{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;margin-bottom:.45rem}
+#loopCard .lp-era b{color:#ffd166;letter-spacing:.12em;font-size:.78rem}#loopCard .lp-era span{opacity:.75;font-size:.72rem}
+#loopCard .lp-item{padding:.45rem .5rem;margin:.35rem 0;border:1px solid #1c3c55;border-radius:.5rem;background:rgba(10,24,40,.55)}
+#loopCard .lp-head{display:flex;justify-content:space-between;font-size:.66rem;letter-spacing:.14em;color:#8fd6ff}#loopCard .lp-head span{opacity:.8;letter-spacing:.04em}
+#loopCard .lp-title{font-weight:700;font-size:.85rem;margin-top:.15rem}#loopCard .lp-desc{font-size:.72rem;opacity:.75;margin-bottom:.3rem}
+#loopCard .lp-bar{height:.5rem;border-radius:.3rem;overflow:hidden;background:rgba(255,255,255,.1);display:flex}#loopCard .lp-bar i{display:block;height:100%;transition:width .6s ease}
+#loopCard .lp-foot{font-size:.68rem;opacity:.8;text-align:right;margin-top:.2rem}
+#loopCard .lp-row{display:grid;grid-template-columns:5.2rem 1fr 3.2rem;align-items:center;gap:.4rem;font-size:.72rem;margin-top:.2rem}#loopCard .lp-row em{font-style:normal;opacity:.8;text-align:right}
+#loopCard .lp-caps{display:grid;gap:.2rem;margin-top:.4rem}#loopCard .lp-cap{display:grid;grid-template-columns:5.2rem 1fr;gap:.1rem .4rem;font-size:.74rem;align-items:baseline}#loopCard .lp-cap em{font-style:normal;opacity:.9}#loopCard .lp-cap small{grid-column:2;opacity:.65;font-size:.64rem}
+#dispBtn{position:fixed;left:.6rem;bottom:.6rem;z-index:55;width:2.4rem;height:2.4rem;border-radius:50%;border:1px solid #2a5272;background:rgba(6,16,28,.8);color:#8fd6ff;font-size:1.2rem;cursor:pointer;opacity:.55}
+#dispBtn:hover,#dispBtn:focus-visible{opacity:1;outline:2px solid #63eaff}
+#dispPanel{position:fixed;left:.6rem;bottom:3.4rem;z-index:55;display:none;gap:.5rem;padding:.7rem;border:1px solid #2a5272;border-radius:.7rem;background:rgba(6,16,28,.94);max-width:min(30rem,70vw)}
+#dispPanel.open{display:grid}#dispPanel small{font-size:.66rem;letter-spacing:.08em;opacity:.85}#dispPanel div{display:flex;gap:.4rem;flex-wrap:wrap}
+#dispPanel button{padding:.45rem .7rem;border-radius:.45rem;border:1px solid #2a5272;background:#0c2236;color:#dff3ff;cursor:pointer;font-size:.74rem}#dispPanel button:focus-visible,#dispPanel button:hover{outline:2px solid #63eaff}
+body.cine::before,body.cine::after{content:"";position:fixed;left:0;right:0;height:9vh;background:#000;z-index:58;pointer-events:none;animation:cineIn .6s ease-out both}
+body.cine::before{top:0}body.cine::after{bottom:0;animation-name:cineInB}
+@keyframes cineIn{from{transform:translateY(-100%)}}@keyframes cineInB{from{transform:translateY(100%)}}
+html.tv-large{font-size:118%}html.tv-large #banner .b-text{font-size:1.18em}html.tv-large #ticker,html.tv-large #story{font-size:1.15em}
+@media (prefers-reduced-motion:reduce){body.cine::before,body.cine::after{animation:none}#loopCard .lp-bar i{transition:none}}

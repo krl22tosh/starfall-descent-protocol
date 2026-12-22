@@ -1,0 +1,176 @@
+
+> starfall-descent-protocol@6.3.1 test
+> node --test test/admin.test.js test/player-dashboard.test.js test/rts-6-1.test.js test/expedition-6-2.test.js
+
+TAP version 13
+# Subtest: admin map includes the full generated galaxy, not only explored tiles
+ok 1 - admin map includes the full generated galaxy, not only explored tiles
+  ---
+  duration_ms: 680.410445
+  type: 'test'
+  ...
+# Subtest: admin roster exposes management stats without player authentication tokens
+ok 2 - admin roster exposes management stats without player authentication tokens
+  ---
+  duration_ms: 697.407257
+  type: 'test'
+  ...
+# Subtest: deleting a player removes their fleets and links, neutralizes colonies, and clears diplomacy
+ok 3 - deleting a player removes their fleets and links, neutralizes colonies, and clears diplomacy
+  ---
+  duration_ms: 1248.955781
+  type: 'test'
+  ...
+# Subtest: admin map feed includes hidden hostile fleets and all strongholds for the GM view
+ok 4 - admin map feed includes hidden hostile fleets and all strongholds for the GM view
+  ---
+  duration_ms: 649.651802
+  type: 'test'
+  ...
+# Subtest: 6.2 new captains begin with a flagship and settler but no owned city
+ok 5 - 6.2 new captains begin with a flagship and settler but no owned city
+  ---
+  duration_ms: 677.847265
+  type: 'test'
+  ...
+# Subtest: 6.2 miner logistics are part of the live RTS simulation
+ok 6 - 6.2 miner logistics are part of the live RTS simulation
+  ---
+  duration_ms: 0.866238
+  type: 'test'
+  ...
+# Subtest: 6.2 hostile factions cannot destroy the expeditionary start during the opening five cycles
+ok 7 - 6.2 hostile factions cannot destroy the expeditionary start during the opening five cycles
+  ---
+  duration_ms: 0.237228
+  type: 'test'
+  ...
+# Subtest: 6.2 player bridge panel uses the full flexible viewport and constrained width
+ok 8 - 6.2 player bridge panel uses the full flexible viewport and constrained width
+  ---
+  duration_ms: 0.255045
+  type: 'test'
+  ...
+# Subtest: 6.2 touch map uses canvas-relative pointer coordinates and larger hit targets
+ok 9 - 6.2 touch map uses canvas-relative pointer coordinates and larger hit targets
+  ---
+  duration_ms: 0.459834
+  type: 'test'
+  ...
+# Subtest: 6.2 first colonization creates the player capital only when the settler founds a world
+ok 10 - 6.2 first colonization creates the player capital only when the settler founds a world
+  ---
+  duration_ms: 662.362169
+  type: 'test'
+  ...
+# Subtest: 6.2 a miner physically shuttles a finite deposit back to its closest city
+ok 11 - 6.2 a miner physically shuttles a finite deposit back to its closest city
+  ---
+  duration_ms: 670.315231
+  type: 'test'
+  ...
+# Subtest: 6.3.1 an expedition without a founded colony is not an automatic defeat
+ok 12 - 6.3.1 an expedition without a founded colony is not an automatic defeat
+  ---
+  duration_ms: 614.477697
+  type: 'test'
+  ...
+# Subtest: 6.3.1 early save repair restores both expeditionary starting units
+ok 13 - 6.3.1 early save repair restores both expeditionary starting units
+  ---
+  duration_ms: 620.582495
+  type: 'test'
+  ...
+# Subtest: 6.3.1 defeat still occurs after a founded civilization loses every colony
+ok 14 - 6.3.1 defeat still occurs after a founded civilization loses every colony
+  ---
+  duration_ms: 694.565105
+  type: 'test'
+  ...
+# Subtest: 5.6 player dashboard is separate from the admin-only GM dashboard
+ok 15 - 5.6 player dashboard is separate from the admin-only GM dashboard
+  ---
+  duration_ms: 1.403929
+  type: 'test'
+  ...
+# Subtest: 5.7 city tap opens a standalone production queue with unit controls
+ok 16 - 5.7 city tap opens a standalone production queue with unit controls
+  ---
+  duration_ms: 0.957746
+  type: 'test'
+  ...
+# Subtest: 5.7 tutorial explicitly teaches city production and the core play loop
+ok 17 - 5.7 tutorial explicitly teaches city production and the core play loop
+  ---
+  duration_ms: 0.49663
+  type: 'test'
+  ...
+# Subtest: 5.7 Home Assistant integration still loads while the STARFALL server is offline
+ok 18 - 5.7 Home Assistant integration still loads while the STARFALL server is offline
+  ---
+  duration_ms: 1.507135
+  type: 'test'
+  ...
+# Subtest: 6.0 player dashboard exposes continuous real-time command status
+ok 19 - 6.0 player dashboard exposes continuous real-time command status
+  ---
+  duration_ms: 0.914251
+  type: 'test'
+  ...
+# Subtest: 6.0 Home Assistant panels resolve suffixed sensor IDs and websocket registration is independent
+ok 20 - 6.0 Home Assistant panels resolve suffixed sensor IDs and websocket registration is independent
+  ---
+  duration_ms: 0.199051
+  type: 'test'
+  ...
+# Subtest: 6.3 player bridge is map-first with side command rails and narrow-screen drawers
+ok 21 - 6.3 player bridge is map-first with side command rails and narrow-screen drawers
+  ---
+  duration_ms: 0.433274
+  type: 'test'
+  ...
+# Subtest: 6.1 server initializes legacy zero RTS clocks instead of stalling forever
+ok 22 - 6.1 server initializes legacy zero RTS clocks instead of stalling forever
+  ---
+  duration_ms: 0.832728
+  type: 'test'
+  ...
+# Subtest: 6.1 hostile Choir fleets advance under hunt doctrine
+ok 23 - 6.1 hostile Choir fleets advance under hunt doctrine
+  ---
+  duration_ms: 741.541628
+  type: 'test'
+  ...
+# Subtest: 6.1 hostile Syndicate fleets are no longer forced to guard in early cycles
+ok 24 - 6.1 hostile Syndicate fleets are no longer forced to guard in early cycles
+  ---
+  duration_ms: 691.946676
+  type: 'test'
+  ...
+# Subtest: 6.1 captain UI has no end-turn button and uses a status badge
+ok 25 - 6.1 captain UI has no end-turn button and uses a status badge
+  ---
+  duration_ms: 0.776382
+  type: 'test'
+  ...
+# Subtest: 6.1 Home Assistant player panel fills the available viewport
+ok 26 - 6.1 Home Assistant player panel fills the available viewport
+  ---
+  duration_ms: 0.317409
+  type: 'test'
+  ...
+# Subtest: 6.1 mobile map has a dedicated non-collapsing canvas grid row
+ok 27 - 6.1 mobile map has a dedicated non-collapsing canvas grid row
+  ---
+  duration_ms: 0.262005
+  type: 'test'
+  ...
+1..27
+# tests 27
+# suites 0
+# pass 27
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8897.902072

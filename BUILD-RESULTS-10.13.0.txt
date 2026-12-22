@@ -1,0 +1,28 @@
+STARFALL 10.13.0 — UI / AUDIO RELIABILITY BUILD
+
+Validation performed:
+- JavaScript syntax checks: PASS (server.js, public/play.js, public/tv.js, public/sfx.js, ai.js)
+- Automated Node test suite: PASS (235 tests, 0 failures)
+- New 10.13 regression tests: PASS (5 checks)
+- CSS structural brace validation: PASS (play-ui.css, tv-ui.css)
+- ZIP integrity: verified after packaging
+
+Implemented:
+- Browser desktop and narrow-window command bridge layout refresh
+- Direct Android command-app entry point; nested player iframe removed
+- Separate Android app surface with safe-area-aware map, drawers and thumb controls
+- Separate Android TV command-theatre styling
+- Mutually exclusive unit command dock and location-action menu
+- Narration queue waits for audio activation; latest current narration is no longer skipped
+- Voice narration restored as default for upgraded settings
+- Speech queue no longer cancels the preceding utterance
+- WebAudio scheduler resets after suspended playback to avoid stale-note bursts
+
+Not certified in this environment:
+- Physical Android phone / Android WebView rendering
+- NVIDIA Shield remote navigation and system TTS playback
+- Live browser QA at all resolutions
+- Docker deployment / server startup (application dependencies are not installed in this build workspace)
+- Native APK compilation
+
+No campaign save, .env, or Home Assistant configuration was included or modified.

@@ -1,0 +1,11 @@
+STARFALL 10.6.1 CODE REPAIR / VERIFICATION
+
+Focus: Empire / Intel tab navigation and browser research access.
+
+Verified in this environment:
+- Node.js syntax check for public/play.js.
+- Automated regression tests for navigation delegation, hidden-panel CSS, research selection UI, and visible panel error recovery.
+- Existing engine, campaign, galactic threat, Home Assistant integration and UI regression tests.
+- ZIP archive integrity and SHA-256 checksum.
+
+Not performed: live browser session against a running server, Docker image build, Android APK build, or physical NVIDIA Shield testing.

@@ -1,0 +1,11 @@
+STARFALL 10.6.0 BUILD / VERIFICATION
+
+Release: The Ten Galactic Threats
+Automated tests: 173 passed, 0 failed (node --test test/*.test.js)
+JavaScript syntax: all JavaScript files and Game Master inline scripts passed syntax checks.
+Threat tests: 9 passed, including selection, deterministic rosters, escalation, cross-civilization penalties, coalition contributions, public state and Intel controls.
+Package/version metadata: 10.6.0 across Node service, Android phone and Android TV clients.
+Home Assistant custom integration Python compileall: passed.
+Archive integrity: verified after ZIP creation.
+
+Not performed in this environment: Docker image build, live multiplayer browser test, physical Android/Shield testing, and live Ollama inference.

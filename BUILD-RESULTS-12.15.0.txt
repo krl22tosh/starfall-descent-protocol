@@ -1,0 +1,7 @@
+STARFALL 12.15.0 BUILD RESULTS
+
+Syntax checks: server.js, engine.js, admin.js and public/play.js passed node --check.
+Full npm test: attempted; execution timed out at the 300-second tool limit. The run exposed stale historical release assertions and a frozen-Android metadata assertion; those test expectations are being aligned with the web-only release policy. Do not interpret this as a full-suite pass.
+
+Android and Android TV: no source files, Gradle files, resources or compiled APKs modified.
+Visual validation: automated source changes only; no direct access to the user's live browser tabs or physical TV display was available. Real-screen typography/layout still needs verification.

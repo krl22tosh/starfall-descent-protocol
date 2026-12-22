@@ -1,0 +1,50 @@
+# Secrets & environment
+.env
+.env.*
+*.env
+secrets.yaml
+*.pem
+*.key
+*.p12
+*.pfx
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+*.bak
+
+# Logs & temp
+*.log
+*.tmp
+tmp/
+# Node.js
+node_modules/
+npm-debug.log*
+
+# Runtime / campaign data
+data/
+backups/
+*.tar.gz
+
+# Android build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+androidtv/.gradle/
+androidtv/build/
+androidtv/app/build/
+androidtv/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Python (Home Assistant integration)
+__pycache__/
+*.py[cod]

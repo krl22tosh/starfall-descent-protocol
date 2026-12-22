@@ -1,0 +1,21 @@
+STARFALL 6.2.0 BUILD RESULTS
+
+Automated validation
+- npm test: 23 focused release regression tests passed, 0 failed.
+- Legacy campaign/civilization/frontier regression groups: 65 tests passed in isolated batches.
+- node --check engine.js: passed
+- node --check turn.js: passed
+- node --check server.js: passed
+- node --check public/play.js: passed
+- node --check custom_components/starfall/www/starfall-player-panel.js: passed
+- python3 -m compileall -q custom_components/starfall: passed
+- package/manifest JSON validation: passed
+- Miner logistics smoke test: miners moved to a node, mined finite cargo, returned to the closest city and deposited resources.
+- First-settlement smoke test: founding creates the first player capital with a Shipyard and consumes the Settler Convoy.
+
+Runtime limitations
+- No live Home Assistant instance or browser rendering session was available; the Player Bridge viewport fix still needs visual confirmation after installation.
+- Android and Android TV source metadata updated to version 6.2.0 / versionCode 620; APK binaries were not rebuilt.
+
+Upgrade safety
+- Preserve `/app/data`, especially campaign.json and admin-token.txt. New start rules and sparser resource placement apply to new campaigns only.

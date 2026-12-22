@@ -1,0 +1,31 @@
+STARFALL 9.0.0 — BUILD RESULTS
+
+Automated test suite: PASS
+  node --test test/*.test.js
+  148 tests passed, 0 failed, 0 skipped.
+
+Static checks: PASS
+  Node syntax checks for engine.js, turn.js, server.js, galaxy.js and public/play.js.
+  Additional whole-project JavaScript syntax check completed before packaging.
+  ZIP integrity check completed after packaging.
+
+New coverage includes:
+  - 40 canonical handcrafted galaxy scenarios.
+  - 31 physical-force attunement options.
+  - Procedural system counts, settlement-site ratio and strategic terrain overlays.
+  - Configured AI and neutral polity roster sizes.
+  - Autonomous AI economic, research, exploration, diplomacy/war state.
+  - Campaign-wide Unique registry and one-time unique unit recovery.
+  - Galaxy-wide event scheduling and chronicle entries.
+  - Hero recovery timing, capital restoration and payment.
+  - Descent unlocking the Beyond as a new campaign phase.
+
+Not verified in this environment:
+  - Docker image build (Docker CLI is not installed in this environment).
+  - Live HTTP/Socket.IO smoke test (runtime dependencies are installed by Docker; Express was not installed in this working environment).
+  - Live Home Assistant / NVIDIA Shield testing.
+
+Upgrade safety:
+  - The archive does not include user campaign data or a .env file.
+  - New-campaign creation writes a timestamped backup of the current campaign before replacing it.
+  - Preserve the existing data/ directory and .env file during deployment.

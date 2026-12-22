@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STARFALL Telemetry</title>
+<style>
+:root{color-scheme:dark;--bg:#070d1a;--card:#101a2e;--line:#22314f;--fg:#e8f0ff;--dim:#8ea3c4;--gold:#ffc857;--ok:#52e0b4;--bad:#ff8a8a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif;padding:16px;max-width:1100px;margin-inline:auto}
+h1{font-size:18px;letter-spacing:.14em;margin:0 0 4px}small,.dim{color:var(--dim)}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:14px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}.stat b{display:block;font-size:22px;color:var(--gold)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:10px 0}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--dim);font-weight:600;font-size:12px;letter-spacing:.08em}
+.wrap{overflow-x:auto}.warn{color:var(--bad)}.good{color:var(--ok)}
+.spark{display:flex;gap:2px;align-items:flex-end;height:42px}.spark i{flex:1;background:var(--gold);opacity:.8;min-width:3px;border-radius:2px 2px 0 0}
+</style></head><body>
+<h1>STARFALL TELEMETRY</h1><small id="meta">loading…</small>
+<div class="grid" id="stats"></div>
+<h2 style="font-size:14px;letter-spacing:.1em">CAPTAINS</h2><div class="wrap"><table id="players"></table></div>
+<h2 style="font-size:14px;letter-spacing:.1em">CYCLE TIME (ms, last 20)</h2><div class="spark" id="spark"></div>
+<h2 style="font-size:14px;letter-spacing:.1em">FAULTS</h2><div id="faults" class="dim">none</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function load(){
+  try{
+    const d=await (await fetch('/api/telemetry',{cache:'no-store'})).json();
+    $('meta').textContent=`v${d.version} · cycle ${d.turn} · era ${d.era} · server up ${d.uptimeMin} min`;
+    const idleClass=d.cycle.avgIdleAssets>2?'warn':'good';
+    $('stats').innerHTML=[['Avg cycle time',d.cycle.avgMs+' ms'],['Slowest cycle',d.cycle.maxMs+' ms'],['Avg idle assets / captain / cycle',`<span class="${idleClass}">${d.cycle.avgIdleAssets}</span>`],['Crew goals done',d.crew.goals],['Crew goals lapsed',d.crew.lapsed],['Crew streak (best)',`${d.crew.streak} (${d.crew.best})`],['Races run',d.crew.races]].map(([k,v])=>`<div class="stat"><small>${esc(k)}</small><b>${v}</b></div>`).join('');
+    $('players').innerHTML='<tr><th>CAPTAIN</th><th>LVL</th><th>CITIES</th><th>STREAK (BEST)</th><th>DIRECTIVES DONE / ISSUED</th><th>COMPLETION</th><th>REROLLS</th><th>CACHES OPENED</th><th>C / R / E / L / U</th><th>WAITING</th><th>TRAINING</th><th>CATCH-UP</th></tr>'+d.players.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.level}</td><td>${p.cities}</td><td>${p.streak} (${p.bestStreak})</td><td>${p.directives.completed} / ${p.directives.issued}</td><td>${p.directives.completionRate===null?'–':p.directives.completionRate+'%'}</td><td>${p.directives.rerolled}</td><td>${p.caches.opened}</td><td>${p.caches.common} / ${p.caches.rare} / ${p.caches.epic} / ${p.caches.legendary} / ${p.caches.unique}</td><td>${p.caches.waiting}</td><td>${p.training?(p.training.graduated?'done':p.training.done+'/5'):'–'}</td><td>${p.catchup?'+'+Math.round(p.catchup*100)+'%':'–'}</td></tr>`).join('');
+    const max=Math.max(1,...d.cycle.recent.map(c=>c.ms));$('spark').innerHTML=d.cycle.recent.map(c=>`<i title="cycle ${c.turn}: ${c.ms} ms" style="height:${Math.max(4,Math.round(c.ms/max*100))}%"></i>`).join('');
+    $('faults').innerHTML=d.faults.length?d.faults.map(f=>`<div class="warn">cycle ${f.turn} · ${esc(f.phase)} · ${esc(f.message)}</div>`).join(''):'none';
+  }catch(e){$('meta').textContent='Could not load telemetry: '+e.message;}
+}
+load();setInterval(load,5000);
+</script></body></html>

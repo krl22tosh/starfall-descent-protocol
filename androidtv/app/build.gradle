@@ -1,0 +1,18 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.starfalldescent.tv'
+    compileSdk 37
+    defaultConfig {
+        applicationId 'com.starfalldescent.tv'
+        minSdk 23
+        targetSdk 35
+        versionCode 12091
+        versionName '12.14.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+

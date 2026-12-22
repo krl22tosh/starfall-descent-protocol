@@ -1,0 +1,10 @@
+STARFALL 10.7.0 BUILD RESULTS
+
+Automated Node test suite: 190 passed, 0 failed.
+JavaScript syntax checks: all project JavaScript files passed node --check.
+Package metadata: 10.7.0; Android and Android TV source metadata: versionCode 1070 / versionName 10.7.0.
+ZIP integrity and SHA-256 are checked after packaging.
+
+Not performed: live Docker build/start (Docker is not installed in this build environment), live browser interaction test, Android APK compilation, physical Android phone test, NVIDIA Shield test.
+
+Upgrade compatibility: existing campaign data and .env are not included in the release archive. Preserve both when upgrading.

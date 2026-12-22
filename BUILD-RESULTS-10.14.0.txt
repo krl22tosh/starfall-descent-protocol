@@ -1,0 +1,21 @@
+STARFALL 10.14.0 — ILLUSTRATED UNITS & EXPANDED RESEARCH
+
+Automated validation:
+- Full Node test suite: PASS (239 passed, 0 failed)
+- Node syntax check: engine.js PASS
+- Node syntax check: public/play.js PASS
+- Engine catalogue load: PASS
+- Technology definitions: 33
+- Production unit designs: 72
+- Every unit technology prerequisite resolves to an existing technology: PASS
+- Every production design resolves to a ship or ground-unit definition: PASS
+- Research UI regression checks: PASS
+- Galactopedia roster object handling regression check: PASS
+
+Not performed:
+- Docker build or live server startup
+- Browser automation or visual regression capture
+- Physical Android phone / NVIDIA Shield testing
+- Signed APK builds
+
+These results establish automated code and catalogue validation, not hardware certification.

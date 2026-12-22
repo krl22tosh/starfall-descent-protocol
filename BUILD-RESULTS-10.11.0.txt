@@ -1,0 +1,29 @@
+STARFALL 10.11.0 — BUILD RESULTS
+
+Source: STARFALL Descent Protocol v10.10.0 archive from the user's Library.
+
+Implemented in source:
+- Refined rounded strategy styling and new Empire sections for Frontier, Academy and Galactopedia.
+- Persistent autonomous explorer priorities, frontier movement, special-tile reward triggering and settlement-site recommendations.
+- Finite controlled-deposit extraction, visible moving Supply Tender convoys and cargo delivery.
+- City districts placed on real owned city hexes with recurring production output.
+- Quantum Run endless runner with gaps, moving platforms, obstacles, collectibles and gravity inversion.
+- Science/nature challenges and draggable Molecular Architect coefficient slots.
+- Searchable Galactopedia catalog drawing from the existing unit/building/technology data plus new entries.
+- Expanded common ground and space production catalogs.
+- Additive campaign save extension and updated phone/TV version metadata.
+
+Validation:
+- Node syntax checks: passed for server.js, engine.js, expansion.js and public/play.js.
+- Automated regression suite: 220 passed, 0 failed.
+- New 10.11 feature tests: 10 passed, 0 failed.
+- Existing campaign migration/preservation behavior covered by existing regression tests; expansion initialization tested as additive.
+- ZIP integrity and SHA-256 are generated at packaging time.
+
+Not performed:
+- Live HTTP/Docker server smoke test: not performed because runtime dependencies (Express/Socket.IO/QRCode) are not installed in this build container.
+- Docker image build, browser/device playtest, Android APK build, physical Android test and NVIDIA Shield test were not performed.
+- Galactopedia uses authored icon-art and text entries in this release; bespoke image assets for every encyclopedia entry are not included.
+
+Upgrade safety:
+- Archive contains no live campaign save or deployment secrets. Preserve the existing `.env` and `data/` directory.

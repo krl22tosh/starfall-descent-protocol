@@ -1,0 +1,33 @@
+STARFALL 9.1.0 — BUILD / TEST RESULTS
+
+Automated tests: PASS
+  node --test test/*.test.js
+  152 tests passed, 0 failed, 0 skipped.
+
+Static checks: PASS
+  Node syntax checks across project JavaScript files.
+  Inline Game Master browser script syntax check.
+  Package and package-lock versions agree at 9.1.0.
+  ZIP integrity check performed after packaging.
+
+New Lite Empire Intelligence coverage:
+  - Optional Hybrid, Deterministic-only and Off modes.
+  - Safe bounded LLM response validation against known empire IDs and allowed focus values.
+  - Strategic focus affects actual autonomous empire economy, research, exploration, territorial growth and military development.
+  - Syndicate strategic focus affects its autonomous economic behavior.
+  - The planner does not require an LLM for normal simulation.
+
+Runtime behavior:
+  - LLM planning is scheduled asynchronously and never awaited by turn resolution.
+  - Default model: llama3.2:3b; default cadence: every 4 turns; default timeout: 6500 ms.
+  - Failure, timeout, invalid response or disabled mode leaves deterministic AI in control.
+  - moondream:v2 is configurable as a reserved vision model; it is not loaded during normal turns and no image-perception gameplay feature is claimed.
+
+Not verified in this environment:
+  - Live Ollama inference on the supplied Core i5 / 8 GB machine.
+  - Docker image build or live HTTP/Socket.IO smoke test if Docker is unavailable here.
+  - Live Home Assistant / NVIDIA Shield integration.
+
+Upgrade safety:
+  - Release archive contains no campaign save or .env file.
+  - Keep the existing data/ directory and .env during upgrade.

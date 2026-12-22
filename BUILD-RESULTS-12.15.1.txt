@@ -1,0 +1,14 @@
+STARFALL 12.15.1 BUILD RESULTS
+
+Change: Direct map unit selection with command dropdown synchronization.
+
+Checks:
+- node --check public/play.js: PASS
+- node --check server.js: PASS
+- node --check telemetry.js: PASS
+
+The full automated test suite was not run for this focused client-side interaction change. Browser/TV visual validation has not been performed in this environment.
+
+Compatibility:
+- Web/browser code only.
+- Android and Android TV source, Gradle files, resources, and APKs preserved unchanged.

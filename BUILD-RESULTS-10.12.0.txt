@@ -1,0 +1,33 @@
+STARFALL 10.12.0 — BUILD & VERIFICATION RESULTS
+
+Base source: STARFALL Descent Protocol 10.11.0 Frontier / Academy / Galactopedia archive.
+Release: 10.12.0 Living Frontier & Galactic Age.
+
+Implemented:
+- Deterministic frontier-region generation and persistence.
+- Auto-explorer physical frontier extension: when the mapped frontier is exhausted, a connected hex is generated, the explorer moves into it, and the new tile is saved in the campaign world.
+- Independent civilization exploration, colony, trade and stability progression.
+- First-contact diplomacy (science, trade, culture, defense) with language and trust progress.
+- Planetary climate, biome, environmental condition, stability and urban development.
+- Periodic galactic events and persistent chronicle.
+- Ancient-history fragments and The Beyond unlock milestones.
+- Five multi-cycle Great Works.
+- Autonomous corporations, finite mercenary contracts with recurring upkeep, planetary alien ecosystems and unrest, scientific rivalries, and a persistent galactic news feed.
+- Player UI panels for frontier status, first contact, Great Works, events and chronicle.
+- New server socket actions for first contact and Great Work construction.
+- Android phone and Android TV version metadata advanced to 10.12.0 / versionCode 10120.
+
+Verification:
+- `node --check server.js`: PASS
+- `node --check expansion.js`: PASS
+- `node --check living_frontier.js`: PASS
+- `node --check public/play.js`: PASS
+- Focused Living Frontier tests: 10 PASS / 0 FAIL.
+- Full Node test suite: 230 PASS / 0 FAIL.
+- Server startup smoke test: NOT RUN successfully in this environment because runtime dependencies (express and other npm packages) are not installed in the extracted source folder. No npm install was run. Use the existing Docker build workflow to install dependencies.
+- Docker build, live browser, Android APK build, Android TV build, Shield playback and Home Assistant deployment: NOT performed in this environment.
+
+Compatibility:
+- Existing campaign saves and player identities are preserved; new data is initialized additively.
+- Existing data/ and .env files are not included in the release archive.
+- No live server or user data was modified.

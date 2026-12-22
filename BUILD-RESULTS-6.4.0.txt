@@ -1,0 +1,25 @@
+STARFALL 6.4.0 BUILD RESULTS
+===========================
+
+Galaxy
+- 120 x 72 axial hex grid (8,640 tiles), four times the prior map area.
+- Approximately 740 star systems and 168 anomalies per generated world.
+- Rival strongholds moved to distant frontier regions.
+- Player start sites filtered for >=20 hex distance from hostile strongholds where possible; co-op starts spaced >=14 hexes where possible.
+- Faction AI now uses local sensor detection rather than omniscient player coordinates.
+- First 12 cycles protect player fleets from hostile attacks and ion-storm fleet damage. Leviathan countdown is 45 cycles (standard) / 30 cycles (quick). First hostile sensor acquisition creates an alert.
+
+Touch / controls
+- One-finger map pan and two-finger pinch zoom retained.
+- Added cursor-anchored wheel zoom.
+- Added concise map gesture guide and accessible map control labels.
+- Phone map controls have 44px minimum hit targets.
+- Flight School updated with safe-opening and civilization buildup guidance.
+
+Validation
+- Full automated suite: 101 passed, 0 failed.
+- Node syntax checks: passed for project JavaScript.
+- Python compileall: passed for Home Assistant integration.
+- Existing save migration tests: passed; explored map data and existing colonies are preserved. Unspawned legacy Leviathan countdowns are extended to the new pacing; an already spawned Leviathan is not reset.
+- New-map generation benchmark: ~0.1s for a seeded new game in this runtime.
+- No APK compiled; no live Home Assistant/browser session available for visual testing.

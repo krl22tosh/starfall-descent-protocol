@@ -1,0 +1,765 @@
+/* STARFALL — TV / bridge display. Canvas map renderer + HUD. Runs on the Shield TV's Chrome. */
+(() => {
+  const socket = io(), $ = id => document.getElementById(id), SFx = window.SF, S3 = SFx.S3;
+  const FC = { terran: '#63eaff', refugees:'#ffd166', choir: '#d36bff', syndicate: '#ff9a3d', helix: '#6cf0bc', leviathan: '#ff3b5c' };
+  const PCOL = ['#00B7E8', '#E69F00', '#009E73', '#CC79A7', '#0072B2', '#D55E00'];
+  const GLYPH = { choir: '◈', syndicate: '⬟', helix: '⬢', leviathan: '✹' };
+  const KCOL = { rocky: ['#e0b184', '#7a4f33'], ocean: ['#78c2ff', '#1a4f8f'], ice: ['#e8fbff', '#6aa6c9'], gas: ['#ffd29a', '#a5622a'], ruins: ['#d9b8ff', '#4a2c7a'], forge: ['#ffb070', '#8f2410'], beacon: ['#ff8a9b', '#5b1020'] };
+  const EDGE = [[0, 1], [5, 0], [4, 5], [3, 4], [2, 3], [1, 2]];
+  const stage = $('stage'), ctx = stage.getContext('2d');
+  let S = null, vis = new Set(), first = true, lastFx = 0, W = 0, H = 0, dpr = 1, size = 30, ox = 0, oy = 0, T = 0, dprBudget = 2.7e6, dprMin = 1, mapBox = { x: 0, y: 0, w: 0, h: 0 };
+  let stat = null, statOld = null, statFade = 1, statDirty = true, lastTileCount = -1, bgLayer = null, starLayer = null, vignette = null;
+  const anims = {}, ghosts = {}, cursors = {}, fxQueue = [], bannerQ = [], parts = [], floats = [], rings = [], beams = [];
+  let curFx = null, bannerBusy = false, shake = 0, flash = 0;
+  const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const rem = () => innerWidth / 120;
+  const cam = { z: 1.08, x: 0, y: 0, tz: 1.08, tx: 0, ty: 0, hold: 0, ready: false };
+  let skew = 0, lastRecapId = null, recapTimer = 0, sgLive = null, sgLastCount = null, sgPhase = '';
+  let lastCombat = -99, lastMood = '', moodT = 0, lastNarr = null, lastPhase = 'play', sysTiles = [], nextComet = 6, voiceOn = true, ttsMode = 'browser';
+  const comets = [], pings = [];
+  const mapCenter = () => ({ x: ox + S3 * size * (SFx.W - .5) / 2, y: oy + 1.5 * size * (SFx.H - 1) / 2 });
+  const snd = (n, q, r, o) => { if (!window.SFX || !SFX.ready) return; let pan = 0; if (q != null && W) pan = Math.max(-.7, Math.min(.7, (P(q, r).x / W * 2 - 1) * .7)); SFX.play(n, { pan, ...(o || {}) }); };
+  function focus(x, y, z, hold, force) { if (fxQueue.length > 8 && !force) return; cam.tx = x; cam.ty = y; cam.tz = Math.min(Math.max(Number(z)||1, 1.72, homeCache.z * 1.12), 60 / Math.max(1, size));  cam.hold = hold; }
+
+  /* ───────── layout ───────── */
+  function layout() {
+    W = innerWidth; H = innerHeight; dpr = pickDpr();
+    stage.width = Math.round(W * dpr); stage.height = Math.round(H * dpr);
+    const r = rem(), mx = 1.0 * r, my = 4.7 * r, mw = W - 25 * r - mx, mh = H - my - 10.8 * r;
+    mapBox = { x: mx, y: my, w: mw, h: mh };
+    size = Math.min(mw / (S3 * (SFx.W + .5)), mh / (1.5 * SFx.H + .5));
+    ox = mx + (mw - S3 * size * (SFx.W + .5)) / 2 + S3 * size / 2; oy = my + (mh - size * (1.5 * SFx.H + .5)) / 2 + size;
+    if (!window.STARFALL_SPACEFX || !window.STARFALL_SPACEFX.ready) buildBackground(); stat = null; statOld = null; statView = null; statDirty = true;
+  }
+  const P = (q, r) => ({ x: ox + S3 * size * (q + r / 2), y: oy + 1.5 * size * r });
+  function hexPath(g, x, y, s) { g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 30); g[i ? 'lineTo' : 'moveTo'](x + s * Math.cos(a), y + s * Math.sin(a)); } g.closePath(); }
+
+  /* ───────── background ───────── */
+  function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); const g = c.getContext('2d'); g.scale(dpr, dpr); return [c, g]; }
+  function buildBackground() {
+    let [c, g] = mkCanvas(W, H); bgLayer = c;
+    const bg = g.createRadialGradient(W * .5, H * .4, 0, W * .5, H * .5, W * .75); bg.addColorStop(0, '#0b1d36'); bg.addColorStop(.55, '#050c1b'); bg.addColorStop(1, '#02050d'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    const blobs = [[.18, .3, .4, '120,60,200', .16], [.7, .65, .45, '40,120,200', .15], [.5, .15, .3, '200,60,140', .09], [.85, .2, .35, '40,200,180', .09], [.3, .85, .35, '90,70,220', .12]];
+    blobs.forEach(([x, y, r, col, a]) => { const gr = g.createRadialGradient(W * x, H * y, 0, W * x, H * y, W * r); gr.addColorStop(0, `rgba(${col},${a})`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(0, 0, W, H); });
+    [c, g] = mkCanvas(W * 2, H); starLayer = c;
+    for (let i = 0; i < 900; i++) { const x = Math.random() * W * 2, y = Math.random() * H, s = Math.random() < .93 ? Math.random() * 1.1 + .3 : Math.random() * 1.8 + 1; g.fillStyle = `rgba(${200 + Math.random() * 55 | 0},${220 + Math.random() * 35 | 0},255,${.25 + Math.random() * .7})`; g.beginPath(); g.arc(x, y, s, 0, 7); g.fill(); }
+    [c, g] = mkCanvas(W, H); vignette = c;
+    const v = g.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .95); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.7)'); g.fillStyle = v; g.fillRect(0, 0, W, H);
+  }
+
+  /* ───────── static map layer (rebuilt whenever state changes) ───────── */
+  function planet(g, x, y, r, kind, seed) {
+    const [lt, dk] = KCOL[kind] || KCOL.rocky;
+    const halo = g.createRadialGradient(x, y, r * .6, x, y, r * 2.4); halo.addColorStop(0, lt + '55'); halo.addColorStop(1, lt + '00'); g.fillStyle = halo; g.beginPath(); g.arc(x, y, r * 2.4, 0, 7); g.fill();
+    if (kind === 'gas') { g.strokeStyle = lt + 'aa'; g.lineWidth = 1.6; g.beginPath(); g.ellipse(x, y, r * 1.8, r * .5, -.4, 0, 7); g.stroke(); }
+    const gr = g.createRadialGradient(x - r * .4, y - r * .4, r * .1, x, y, r); gr.addColorStop(0, lt); gr.addColorStop(1, dk); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    // Stable seeded surface detail keeps the map painterly without flicker.
+    g.save(); g.beginPath(); g.arc(x, y, r * .98, 0, 7); g.clip();
+    if (kind === 'ice') { g.fillStyle = '#ffffffaa'; g.beginPath(); g.ellipse(x, y - r * .6, r * .55, r * .22, 0, 0, 7); g.fill(); }
+    if (kind === 'forge') { g.strokeStyle = '#ffd27a'; g.lineWidth = 1; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(x - r * .6 + i * r * .5, y - r * .5); g.lineTo(x - r * .2 + i * r * .4, y + r * .6); g.stroke(); } }
+    if (kind === 'ruins') { g.fillStyle = '#e6d0ff'; for (let i = 0; i < 5; i++) { const a = i * 1.26 + seed; g.fillRect(x + Math.cos(a) * r * .6 - 1, y + Math.sin(a) * r * .6 - 1, 2, 2); } }
+    if (kind === 'ocean') { g.fillStyle = '#7bd36a88'; for (let i = 0; i < 4; i++) { const a = seed + i * 2.4, px = x + Math.cos(a) * r * .48, py = y + Math.sin(a) * r * .48; g.beginPath(); g.ellipse(px, py, r * (.22 + hash(i, seed) * .16), r * (.12 + hash(seed, i) * .1), a, 0, 7); g.fill(); } }
+    if (kind === 'gas') { g.globalAlpha = .34; for (let i = 0; i < 5; i++) { const yy = y - r * .72 + i * r * .35; g.fillStyle = i % 2 ? '#fff' : dk; g.fillRect(x - r, yy, r * 2, Math.max(1, r * .08)); } g.globalAlpha = 1; }
+    for (let i = 0; i < 7; i++) { const a = seed + i * 2.399, d = r * (.22 + hash(i, seed) * .52); g.fillStyle = `rgba(255,255,255,${.06 + hash(seed, i) * .1})`; g.beginPath(); g.ellipse(x + Math.cos(a) * d, y + Math.sin(a) * d, r * (.08 + hash(i + 3, seed) * .12), r * (.04 + hash(seed, i + 4) * .08), a, 0, 7); g.fill(); }
+    g.restore();
+    // Atmosphere rim and terminator give each world a stronger spherical read.
+    g.strokeStyle = lt + 'bb'; g.lineWidth = Math.max(1, r * .07); g.shadowColor = lt; g.shadowBlur = r * .45; g.beginPath(); g.arc(x, y, r * .97, -2.1, 1.2); g.stroke(); g.shadowBlur = 0;
+    const shade = g.createLinearGradient(x - r * .15, y - r, x + r, y + r * .25); shade.addColorStop(0, '#0000'); shade.addColorStop(1, '#02061088'); g.fillStyle = shade; g.beginPath(); g.arc(x, y, r * .96, 0, 7); g.fill();
+  }
+  function buildStatic(viewMode) {
+    const [c, g] = mkCanvas(W, H); g.lineJoin = 'round';
+    let offscreen = () => false;
+    if (viewMode) { // 12.16.1: re-render the visible terrain at the current zoom so it stays sharp instead of stretching a whole-map bitmap
+      const mcv = mapCenter(); g.translate(mcv.x, mcv.y); g.scale(cam.z, cam.z); g.translate(-cam.x, -cam.y); guardWidth(g, () => Math.min(cam.z, 2.2) / cam.z);
+      const pad = size * 2.4 * cam.z; offscreen = p => { const sx = mcv.x + (p.x - cam.x) * cam.z, sy = mcv.y + (p.y - cam.y) * cam.z; return sx < -pad || sx > W + pad || sy < -pad || sy > H + pad; };
+    }
+    for (const tl of SFx.allTiles()) {
+      const k = SFx.key(tl.q, tl.r), t = S.tiles[k], p = P(tl.q, tl.r), seen = vis.has(k);
+      if (offscreen(p)) continue;
+      hexPath(g, p.x, p.y, size * .985);
+      if (!t) { g.fillStyle = 'rgba(3,7,16,.78)'; g.fill(); g.strokeStyle = 'rgba(30,70,100,.18)'; g.lineWidth = 1; g.stroke(); continue; }
+      let fill = 'rgba(22,58,96,.62)';
+      if (t.t === 'nebula') fill = 'rgba(86,52,140,.5)'; else if (t.t === 'asteroid') fill = 'rgba(38,48,66,.7)'; else if (t.t === 'hole') fill = 'rgba(0,0,6,.92)'; else if (t.t === 'system') fill = 'rgba(20,50,82,.62)'; else if (t.t === 'beacon') fill = 'rgba(60,14,28,.7)';
+      g.fillStyle = fill; g.fill();
+      if (t.t === 'nebula') { g.save(); hexPath(g, p.x, p.y, size * .96); g.clip(); for (let i = 0; i < 3; i++) { const a = hash(tl.q + i, tl.r * 7) * 6.28, d = size * .4 * hash(tl.r, tl.q + i), cx = p.x + Math.cos(a) * d, cy = p.y + Math.sin(a) * d, gr = g.createRadialGradient(cx, cy, 0, cx, cy, size * .9); gr.addColorStop(0, i % 2 ? 'rgba(80,200,230,.3)' : 'rgba(210,100,255,.32)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fill(); }
+        for (let i = 0; i < 4; i++) { const yy = p.y - size * .55 + i * size * .34, sway = (hash(tl.q + i, tl.r) - .5) * size * .8; g.beginPath(); g.moveTo(p.x - size, yy + sway); g.bezierCurveTo(p.x - size * .35, yy - size * .26, p.x + size * .3, yy + size * .24, p.x + size, yy - sway); g.strokeStyle = i % 2 ? 'rgba(100,220,255,.25)' : 'rgba(232,142,255,.2)'; g.lineWidth = Math.max(1, size * .035); g.shadowColor = i % 2 ? '#63eaff' : '#d36bff'; g.shadowBlur = size * .2; g.stroke(); } g.restore(); }
+      if(t.cityBuilding){const id=t.cityBuilding.buildingId,colors={lab:'#9b7cff',foundry:'#f08a38',farm:'#56c98b',shipyard:'#55bfe8',defense:'#ee667d',barracks:'#c4a36b',academy:'#d9b56d',market:'#64c8ad',refinery:'#df8c4d',biosphere:'#70d89c',housing:'#76b8e8',powerStation:'#f0cf67',orbitalWorks:'#8cb7d8',precursor_archive:'#b58cff'};const col=colors[id]||'#8fc8d9';g.save();hexPath(g,p.x,p.y,size*.94);g.fillStyle=col+'35';g.fill();g.strokeStyle=col;g.lineWidth=Math.max(2,size*.055);g.stroke();g.clip();g.fillStyle='#071522';g.fillRect(p.x-size*.55,p.y+size*.38,size*1.1,size*.55);const h=size*(.28+(hash(tl.q,tl.r)*.12)),w=size*.43;g.fillStyle=col;g.shadowColor=col;g.shadowBlur=size*.18;g.fillRect(p.x-w/2,p.y-h*.15,w,h);g.fillRect(p.x-w*.72,p.y+h*.18,w*.34,h*.55);g.fillRect(p.x+w*.38,p.y+h*.12,w*.34,h*.62);g.shadowBlur=0;g.fillStyle='#eafaff';for(let yy=p.y-h*.05;yy<p.y+h*.65;yy+=Math.max(4,size*.17))for(let xx=p.x-w*.3;xx<p.x+w*.3;xx+=Math.max(4,size*.18))g.fillRect(xx,yy,Math.max(2,size*.055),Math.max(2,size*.07));g.restore();}
+      if(t.structure){g.save();g.fillStyle=t.structure.id==='extractor'?'#ffd166':'#8df5b7';g.strokeStyle='#071522';g.lineWidth=1;g.font=`900 ${Math.max(9,size*.4)}px sans-serif`;g.textAlign='center';g.fillText(t.structure.id==='extractor'?'⛏':'⬡',p.x+size*.36,p.y-size*.34);g.restore();}
+      if (t.o) { g.fillStyle = territoryColor(t.o) + '24'; g.fill(); }
+      g.strokeStyle = 'rgba(70,150,195,.42)'; g.lineWidth = 1; hexPath(g, p.x, p.y, size * .985); g.stroke();
+      if (t.t === 'asteroid') { g.save(); hexPath(g, p.x, p.y, size * .94); g.clip(); for (let i = 0; i < 9; i++) { const a = hash(tl.q * 3 + i, tl.r) * 6.28, d = size * .62 * Math.sqrt(hash(tl.r + i, tl.q * 5)), rad = size * (.035 + hash(i + 3, tl.q + tl.r) * .075), rx = p.x + Math.cos(a) * d, ry = p.y + Math.sin(a) * d; g.fillStyle = `rgba(${125 + hash(i, tl.q) * 80 | 0},${135 + hash(i, tl.r) * 60 | 0},165,.9)`; g.beginPath(); for (let j = 0; j < 7; j++) { const an = j * Math.PI * 2 / 7, rr = rad * (.72 + hash(i + j, tl.q + tl.r) * .55); g.lineTo(rx + Math.cos(an) * rr, ry + Math.sin(an) * rr); } g.closePath(); g.fill(); g.strokeStyle = 'rgba(220,235,255,.18)'; g.lineWidth = 1; g.stroke(); g.fillStyle = '#0a1020aa'; g.beginPath(); g.ellipse(rx + rad * .16, ry + rad * .2, rad * .38, rad * .24, a, 0, 7); g.fill(); } g.restore(); }
+      if (t.t === 'system' && t.s) {
+        if (!(S.colonies.some(cc => cc.q === tl.q && cc.r === tl.r) || S.strongholds.some(ss => ss.q === tl.q && ss.r === tl.r))) {
+          g.save(); g.strokeStyle = 'rgba(142,210,255,.28)'; g.lineWidth = 1; g.setLineDash([size * .08, size * .08]); g.beginPath(); g.ellipse(p.x, p.y - size * .05, size * .48, size * .2, -.25, 0, 7); g.stroke(); g.setLineDash([]); g.restore();
+          planet(g, p.x, p.y - size * .05, size * .3, t.s.k, hash(tl.q, tl.r) * 6);
+          // system names are placed live by the label manager (priority + collision), never baked into the bitmap
+        }
+      }
+      if(t.refugee){g.fillStyle='#ffd166';g.font=`900 ${Math.max(8,size*.48)}px sans-serif`;g.textAlign='center';g.fillText('⚑',p.x,p.y-size*.48)}if(t.rush){g.strokeStyle='#ffd166';g.lineWidth=1.5;g.beginPath();g.arc(p.x,p.y,size*.36,0,7);g.stroke()}if(t.mine){g.fillStyle='#ffd166';g.font=`900 ${Math.max(8,size*.42)}px sans-serif`;g.textAlign='center';g.fillText('⛏',p.x+size*.28,p.y-size*.28)}if(t.defense){g.fillStyle='#8df5b7';g.font=`900 ${Math.max(8,size*.44)}px sans-serif`;g.textAlign='center';g.fillText('▦',p.x-size*.28,p.y-size*.28)}
+      if (!seen) { hexPath(g, p.x, p.y, size * .99); g.fillStyle = 'rgba(2,6,14,.4)'; g.fill(); }
+    }
+    // territory borders
+    for (const k in S.tiles) {
+      const t = S.tiles[k]; if (!t.o) continue; const { q, r } = SFx.parse(k), p = P(q, r), col = territoryColor(t.o) || '#fff';
+      if (offscreen(p)) continue;
+      for (let i = 0; i < 6; i++) {
+        const d = SFx.DIRS[i], nt = S.tiles[SFx.key(q + d[0], r + d[1])]; if (nt && nt.o === t.o) continue;
+        const [a, b] = EDGE[i], A = Math.PI / 180 * (60 * a - 30), B = Math.PI / 180 * (60 * b - 30), s = size * .985;
+        g.beginPath(); g.moveTo(p.x + s * Math.cos(A), p.y + s * Math.sin(A)); g.lineTo(p.x + s * Math.cos(B), p.y + s * Math.sin(B));
+        g.strokeStyle = col; g.lineWidth = 2.4; g.shadowColor = col; g.shadowBlur = 10; g.stroke(); g.shadowBlur = 0;
+      }
+    }
+    if (viewMode) { statView = c; statViewKey = viewKeyNow(); return; }
+    const tc = Object.keys(S.tiles).length; statOld = stat; stat = c; statFade = (statOld && tc !== lastTileCount) ? 0 : 1; lastTileCount = tc;
+  }
+
+  /* ───────── entity drawing ───────── */
+  const pcol = id => { const p = S && S.players.find(x => x.id === id); return PCOL[p ? p.color : 0]; };
+  const territoryColor = id => id && id.startsWith('player:') ? pcol(id.slice(7)) : (FC[id] || '#fff');
+  function glowDot(x, y, r, col, a = 1) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col + 'ff'); g.addColorStop(1, col + '00'); ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+  function poly(pts, r) { ctx.beginPath(); pts.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p[0] * r, p[1] * r)); ctx.closePath(); }
+  const SHIPS = { Vanguard: [[1, 0], [-.7, .75], [-.35, 0], [-.7, -.75]], Scout: [[1.2, 0], [-.6, .38], [-.3, 0], [-.6, -.38]], Medic: [[.8, 0], [.2, .55], [-.7, .55], [-.5, 0], [-.7, -.55], [.2, -.55]], Technician: [[1, 0], [0, .6], [-.8, .25], [-.8, -.25], [0, -.6]], Psion: [[1, 0], [0, .7], [-.8, 0], [0, -.7]], Infiltrator: [[1.1, 0], [-.2, .35], [-.8, .6], [-.5, 0], [-.8, -.6], [-.2, -.35]], gunboat: [[1.15, 0], [.1, .35], [-.25, .2], [-.7, .55], [-.55, 0], [-.7, -.55], [-.25, -.2], [.1, -.35]], frigate: [[1.1, 0], [.3, .5], [-.25, .25], [-.7, .45], [-.55, 0], [-.7, -.45], [-.25, -.25], [.3, -.5]], destroyer: [[1.25, 0], [.4, .45], [.05, .15], [-.65, .5], [-.9, 0], [-.65, -.5], [.05, -.15], [.4, -.45]], cruiser: [[.95, 0], [.45, .6], [-.1, .38], [-.65, .6], [-.9, 0], [-.65, -.6], [-.1, -.38], [.45, -.6]] };
+  function drawPlayerShip(f, a, x, y, col) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a.ang); const r = size * .55;
+    glowDot(0, 0, r * 2, col, .35);
+    if (f.domain === 'ground') { const glyph = ({ marines: '✚', rangers: '➤', mechs: '▣', artillery: '◉', hero: '✹' })[f.unitDesign] || '✚'; ctx.globalAlpha = f.cloak ? .35 : 1; ctx.fillStyle = col; ctx.strokeStyle = f.unitDesign === 'hero' ? '#ffd166' : '#fff'; ctx.lineWidth = f.unitDesign === 'hero' ? 2.4 : 1.4; ctx.shadowColor = f.unitDesign === 'hero' ? '#ffd166' : col; ctx.shadowBlur = f.unitDesign === 'hero' ? 24 : 14; ctx.beginPath(); ctx.arc(0, -r * .2, r * .35, 0, 7); ctx.fill(); ctx.fillRect(-r * .38, r * .1, r * .76, r * .8); ctx.shadowBlur = 0; ctx.strokeRect(-r * .38, r * .1, r * .76, r * .8); ctx.fillStyle = '#fff'; ctx.font = `900 ${r * .75}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(glyph, 0, r * .52); ctx.textBaseline = 'alphabetic'; ctx.restore(); return; }
+    ctx.globalAlpha = f.cloak ? .35 : 1; const hull = ctx.createLinearGradient(-r, -r * .7, r, r * .7); hull.addColorStop(0, '#f5fdff'); hull.addColorStop(.22, col); hull.addColorStop(.58, col); hull.addColorStop(1, '#142334'); ctx.fillStyle = hull; ctx.strokeStyle = '#eafaff'; ctx.lineWidth = 1.4; ctx.shadowColor = col; ctx.shadowBlur = 14;
+    poly(SHIPS[f.design] || SHIPS[f.cls] || SHIPS.Vanguard, r); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke();
+    ctx.strokeStyle = '#ffffff88'; ctx.lineWidth = Math.max(1, r * .045); ctx.beginPath(); ctx.moveTo(-r * .62, -r * .02); ctx.lineTo(r * .52, 0); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-r * .15, 0, r * .12, 0, 7); ctx.fill();
+    const fl = .6 + .4 * Math.sin(T * 18 + a.q); ctx.fillStyle = col; ctx.globalAlpha *= .8; ctx.beginPath(); ctx.moveTo(-r * .7, r * .18); ctx.lineTo(-r * (1.1 + .5 * fl), 0); ctx.lineTo(-r * .7, -r * .18); ctx.fill();
+    ctx.restore();
+  }
+  function drawEnemy(f, a, x, y) {
+    const col = FC[f.owner] || '#f55', r = size * (f.type === 'leviathan' ? 1.7 : f.type === 'brood' ? .66 : .5);
+    ctx.save(); ctx.translate(x, y);
+    if (f.type === 'leviathan') {
+      glowDot(0, 0, r * 2.6, '#ff3b5c', .35 + .1 * Math.sin(T * 3));
+      ctx.strokeStyle = '#ff3b5c'; ctx.shadowColor = '#ff3b5c'; ctx.shadowBlur = 16; ctx.lineWidth = 3;
+      for (let i = 0; i < 9; i++) { const base = i / 9 * 6.28 + T * .2; ctx.beginPath(); ctx.moveTo(Math.cos(base) * r * .5, Math.sin(base) * r * .5); for (let k = 1; k <= 8; k++) { const d = r * (.5 + k * .17), w = Math.sin(T * 2 + k * .7 + i) * .22; ctx.lineTo(Math.cos(base + w) * d, Math.sin(base + w) * d); } ctx.stroke(); }
+      ctx.shadowBlur = 0; const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, r * .7); gr.addColorStop(0, '#fff'); gr.addColorStop(.25, '#ff5a78'); gr.addColorStop(1, '#2a0510'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, r * .62, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0, 0, r * .28, r * .1, T, 0, 7); ctx.fill();
+    } else {
+      ctx.rotate(a.ang); glowDot(0, 0, r * 1.9, col, .3);
+      ctx.fillStyle = col + 'dd'; ctx.strokeStyle = '#fff6'; ctx.lineWidth = 1; ctx.shadowColor = col; ctx.shadowBlur = 12;
+      if (f.owner === 'choir') {
+        if (f.type === 'brood') { ctx.beginPath(); for (let i = 0; i < 12; i++) { const rr = i % 2 ? r * .55 : r * 1.05; ctx.lineTo(Math.cos(i * .5236) * rr, Math.sin(i * .5236) * rr); } ctx.closePath(); }
+        else if (f.type === 'spitter') poly([[1, 0], [0, .55], [-.8, .2], [-1.1, 0], [-.8, -.2], [0, -.55]], r);
+        else { ctx.beginPath(); ctx.moveTo(r, 0); ctx.quadraticCurveTo(-r * .2, r * .7, -r * 1.1 + Math.sin(T * 10 + a.q) * 3, 0); ctx.quadraticCurveTo(-r * .2, -r * .7, r, 0); }
+        ctx.fill(); ctx.shadowBlur = 0; ctx.stroke();
+      } else if (f.owner === 'syndicate') { poly(f.type === 'corsair' ? [[1.1, 0], [.2, .45], [-.3, 1], [-.5, .3], [-.9, 0], [-.5, -.3], [-.3, -1], [.2, -.45]] : [[1, 0], [-.6, .7], [-.3, 0], [-.6, -.7]], r); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); }
+      else { poly([[1.1, 0], [.4, .6], [-.7, .6], [-1, 0], [-.7, -.6], [.4, -.6]], r); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(0, 0, r * 1.2, 0, 7); ctx.stroke(); }
+    }
+    ctx.restore();
+  }
+  function drawFleet(f, a) {
+    if (a.hidden) return;
+    const p = P(a.q, a.r), x = p.x, y = p.y - Math.sin(T * 2 + a.q) * size * .04;
+    if (f.hp <= 0) { ctx.fillStyle = '#ff647f88'; ctx.font = `${size * .8}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('✖', x, y + size * .25); return; }
+    const player = f.owner === 'terran', col = player ? pcol(f.playerId) : FC[f.owner];
+    if (player && f.relics && f.relics.length) { ctx.save(); ctx.translate(x, y); for (let i = 0; i < f.relics.length; i++) { const id = f.relics[i], relicCol = id === 'blackhole_shield' ? '#a78bfa' : id === 'precursor_lance' ? '#d36bff' : '#63eaff'; ctx.strokeStyle = relicCol; ctx.lineWidth = id === 'blackhole_shield' ? 2.4 : 1.3; ctx.globalAlpha = .7 + .25 * Math.sin(T * 3 + i); ctx.shadowColor = relicCol; ctx.shadowBlur = id === 'blackhole_shield' ? 16 : 8; ctx.beginPath(); ctx.ellipse(0, 0, size * (.8 + i * .13), size * (.38 + i * .08), T * (.2 + i * .08), T + i * 2.1, T + i * 2.1 + 4.2); ctx.stroke(); } ctx.restore(); }
+    if (player) drawPlayerShip(f, a, x, y, col); else drawEnemy(f, a, x, y);
+    if(f.fort>=3){ctx.save();ctx.strokeStyle='#8df5b7';ctx.lineWidth=2.5;ctx.setLineDash([5,4]);ctx.beginPath();ctx.arc(x,y,size*.92,0,7);ctx.stroke();ctx.restore();}
+    if (f.stun) { ctx.strokeStyle = '#ffe36a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, size * .7, T * 6, T * 6 + 4); ctx.stroke(); }
+    const bw = size * (f.type === 'leviathan' ? 2.4 : 1.1), by = y - size * (f.type === 'leviathan' ? 1.9 : .85), pct = Math.max(0, f.hp / f.maxHp);
+    ctx.fillStyle = '#000a'; ctx.fillRect(x - bw / 2 - 1, by - 1, bw + 2, 5); ctx.fillStyle = pct < .35 ? '#ff647f' : player ? '#6cf0bc' : col; ctx.fillRect(x - bw / 2, by, bw * pct, 3);
+    if (f.maxShield && f.shield > 0) { ctx.fillStyle = '#7ec8ff'; ctx.fillRect(x - bw / 2, by - 3, bw * Math.min(1, f.shield / f.maxShield), 2); }
+    if (f.nem) { ctx.save(); ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.shadowColor = '#ff3b5c'; ctx.shadowBlur = 16; ctx.globalAlpha = .7 + .3 * Math.sin(T * 5); ctx.beginPath(); ctx.arc(x, y, size * .85, 0, 7); ctx.stroke(); ctx.restore(); ctx.font = `${size * .6}px sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd166'; ctx.fillText('☠', x, by - size * .15); ctx.font = `900 ${Math.max(9, size * .3)}px "Segoe UI",sans-serif`; ctx.fillStyle = '#ffd166'; ctx.shadowColor = '#000'; ctx.shadowBlur = 5; label(`★${f.nem.rank} ${f.name.toUpperCase()}`, x, y, { px: 11, off: Math.max(16, size * cam.z * 1.05 + 4), pri: 6, minEff: 10, color: '#ffd166', weight: 900 }); ctx.shadowBlur = 0; }
+    if (player) { const pl = S.players.find(z => z.id === f.playerId); label((pl && pl.ready ? '✓ ' : '') + f.name.toUpperCase(), x, y, { px: 11, off: Math.max(15, size * cam.z * .98 + 4), pri: pl && pl.fleetId === f.id ? 5 : 4, minEff: 12, color: col, weight: 800 }); }
+    else if (f.type === 'leviathan') { ctx.font = `900 ${size * .42}px "Segoe UI",sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#ff9aa9'; ctx.fillText('VOID LEVIATHAN', x, y + size * 2.3); }
+  }
+  function drawColony(c, alpha = 1) {
+    const p = P(c.q, c.r), x = p.x, y = p.y, s = size, owner = S.players.find(pl=>pl.id===c.ownerPid), col = owner ? PCOL[owner.color] : (FC[c.ownerFaction]||'#63eaff');
+    ctx.save(); ctx.globalAlpha = alpha;
+    glowDot(x, y, s * 1.7, col, .35 + .1 * Math.sin(T * 2 + c.q));
+    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(x, y, s * .72, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, s * .72 + 5, T, T + 1.6); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, s * .72 + 5, T + 3.14, T + 4.7); ctx.stroke(); ctx.shadowBlur = 0;
+    (c.relics || []).forEach((id, i) => { const rc = id === 'bastion_heart' ? '#ffd166' : '#6cf0bc'; ctx.strokeStyle = rc; ctx.lineWidth = 2.3; ctx.shadowColor = rc; ctx.shadowBlur = 12; ctx.globalAlpha = .8 + .2 * Math.sin(T * 3 + i); ctx.beginPath(); ctx.arc(x, y, s * (1.08 + i * .13), T * (i % 2 ? -.4 : .4), T * (i % 2 ? -.4 : .4) + 4.7); ctx.stroke(); ctx.globalAlpha = alpha; ctx.shadowBlur = 0; });
+    const gr = ctx.createLinearGradient(x, y - s * .5, x, y + s * .3); gr.addColorStop(0, '#e9fbff'); gr.addColorStop(1, '#3b8fb5'); ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.arc(x, y + s * .1, s * .4, Math.PI, 0); ctx.lineTo(x + s * .4, y + s * .3); ctx.lineTo(x - s * .4, y + s * .3); ctx.fill();
+    ctx.fillStyle = '#04101c'; ctx.fillRect(x - s * .08, y - s * .08, s * .16, s * .38);
+    if (c.capital) { const owner = S.players.find(pl => pl.id === c.ownerPid), cc = owner ? PCOL[owner.color] : (FC[c.ownerFaction] || '#ffd166'); ctx.strokeStyle = cc; ctx.lineWidth = 2.2; ctx.shadowColor = cc; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(x, y, s * .78, 0, 7); ctx.stroke(); ctx.shadowBlur = 0; ctx.fillStyle = cc; ctx.font = `${s * .55}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('★', x, y - s * .8); }
+    // A compact skyline makes settlements read as places rather than markers.
+    const skyline = Math.max(3, Math.min(14, 3 + (c.buildings || []).length + Math.floor((c.pop || 0) / 2) + (c.tier||1)));
+    for (let i = 0; i < skyline; i++) { const bw = s * (.09 + hash(i, c.q + c.r) * .06), bh = s * (.18 + hash(i + 7, c.r) * .32), bx = x - s * .58 + i * s * 1.16 / skyline; const b = c.buildings && c.buildings[i % c.buildings.length], bc = { lab: '#b28bff', foundry: '#ff9a3d', farm: '#6cf0bc', shipyard: '#63eaff', defense: '#ff647f' }[b] || '#8ad8ef'; ctx.fillStyle = '#061522'; ctx.fillRect(bx - bw / 2 + 1, y + s * .48 - bh + 1, bw, bh); ctx.fillStyle = bc; ctx.shadowColor = bc; ctx.shadowBlur = 5; ctx.fillRect(bx - bw / 2, y + s * .48 - bh, bw, bh); ctx.shadowBlur = 0; ctx.fillStyle = '#d9f7ff'; for (let wy = y + s * .48 - bh + 3; wy < y + s * .42; wy += Math.max(3, s * .1)) ctx.fillRect(bx - 1, wy, Math.max(1, bw * .18), Math.max(1, s * .035)); }
+    for (let i = 0; i < c.pop; i++) { ctx.fillStyle = '#6cf0bc'; ctx.fillRect(x - c.pop * 3 + i * 6, y + s * .57, 4, 4); }
+    if (c.wonders && c.wonders.length) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 14; ctx.beginPath(); ctx.arc(x, y, s * .98, T * .7, T * .7 + 2.2); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, s * .98, T * .7 + 3.14, T * .7 + 5.3); ctx.stroke(); ctx.shadowBlur = 0; ctx.fillStyle = '#ffd166'; ctx.font = `${s * .6}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('♛', x + s * .72, y - s * .5); if (Math.random() < .05) burst(x + (Math.random() - .5) * s * 1.2, y - s * .2, '#ffd166', 1, 20, .9, 1.6); }
+    const bw = s * 1.5, pct = Math.max(0, c.hp / c.maxHp); ctx.fillStyle = '#000a'; ctx.fillRect(x - bw / 2 - 1, y - s * 1.05, bw + 2, 5); ctx.fillStyle = pct < .35 ? '#ff647f' : '#6cf0bc'; ctx.fillRect(x - bw / 2, y - s * 1.05 + 1, bw * pct, 3);
+    if(size*cam.z>=14&&c.queue&&c.queue.length){const q=c.queue[0],pct=Math.max(0,Math.min(1,(q.progress||0)/Math.max(1,q.required||1))),pw=s*2.15,py=y-s*1.55;ctx.fillStyle='#020914dd';ctx.fillRect(x-pw/2-3,py-3,pw+6,12);label(`${String(q.name||'CONSTRUCTION').toUpperCase()} · ${Math.round(pct*100)}%`, x, py, { px: 10, off: -5, pri: 3, minEff: 16, color: '#f2fbff', weight: 800 });ctx.fillStyle='#15283a';ctx.fillRect(x-pw/2,py,pw,6);ctx.fillStyle='#ffc66d';ctx.fillRect(x-pw/2,py,pw*pct,6);ctx.strokeStyle='#ffe4a6';ctx.lineWidth=1;ctx.strokeRect(x-pw/2,py,pw,6);}
+    label(c.name.toUpperCase(), x, y, { px: 11, off: Math.max(16, s * cam.z * 1.12 + 4), pri: 6, minEff: 9, color: '#e9fbff', weight: 800 });
+    if (owner && c.capital) label(owner.name.toUpperCase(), x, y, { px: 12, off: -Math.max(20, s * cam.z + 10), pri: 8, minEff: 0, color: col, weight: 900 });
+    ctx.restore();
+  }
+  function drawStronghold(sh, alpha = 1) {
+    const p = P(sh.q, sh.r), x = p.x, y = p.y, s = size, col = FC[sh.faction], seen = sh.seen !== false;
+    ctx.save(); ctx.globalAlpha = alpha * (seen ? 1 : .6); glowDot(x, y, s * 1.8, col, .4 + .15 * Math.sin(T * 2.5 + sh.q));
+    ctx.translate(x, y); ctx.fillStyle = col + 'cc'; ctx.strokeStyle = '#fff8'; ctx.lineWidth = 1.2; ctx.shadowColor = col; ctx.shadowBlur = 14;
+    if (sh.faction === 'choir') { ctx.beginPath(); for (let i = 0; i < 16; i++) { const rr = (i % 2 ? .42 : .9) * s * (1 + .08 * Math.sin(T * 3 + i)); ctx.lineTo(Math.cos(i * .3927 + T * .1) * rr, Math.sin(i * .3927 + T * .1) * rr); } ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); ctx.fillStyle = '#2a0838'; ctx.beginPath(); ctx.arc(0, 0, s * .22, 0, 7); ctx.fill(); }
+    else if (sh.faction === 'syndicate') { ctx.beginPath(); for (let i = 0; i < 8; i++) ctx.lineTo(Math.cos(i * .7854 + .39) * s * .8, Math.sin(i * .7854 + .39) * s * .8); ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); ctx.fillStyle = '#2b1204'; ctx.fillRect(-s * .35, -s * .1, s * .7, s * .2); ctx.fillStyle = '#ffe0b0'; for (let i = 0; i < 3; i++) ctx.fillRect(-s * .3 + i * s * .25, -s * .04, 3, 3); }
+    else { ctx.beginPath(); for (let i = 0; i < 6; i++) ctx.lineTo(Math.cos(i * 1.0472) * s * .75, Math.sin(i * 1.0472) * s * .75); ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, s * .95, T, T + 2.4); ctx.stroke(); ctx.fillStyle = '#05261a'; ctx.beginPath(); ctx.arc(0, 0, s * .22, 0, 7); ctx.fill(); }
+    ctx.restore(); ctx.save(); ctx.globalAlpha = alpha;
+    label(sh.name.toUpperCase(), x, y, { px: 11, off: Math.max(16, s * cam.z * 1.12 + 4), pri: 5, minEff: 10, color: col, weight: 800 });
+    if (seen && sh.hp != null) { const bw = s * 1.4, pct = Math.max(0, sh.hp / sh.maxHp); ctx.fillStyle = '#000a'; ctx.fillRect(x - bw / 2 - 1, y - s * 1.05, bw + 2, 5); ctx.fillStyle = col; ctx.fillRect(x - bw / 2, y - s * 1.05 + 1, bw * pct, 3); }
+    ctx.restore();
+  }
+  function drawMoons() { sysTiles.forEach(t => { if (S.colonies.some(c => c.q === t.q && c.r === t.r) || S.strongholds.some(z => z.q === t.q && z.r === t.r)) return; const p = P(t.q, t.r), a = T * (.5 + hash(t.q, t.r)) + hash(t.r, t.q) * 6; ctx.fillStyle = 'rgba(230,240,255,.85)'; ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * size * .5, p.y - size * .05 + Math.sin(a) * size * .22, size * .045, 0, 7); ctx.fill(); }); }
+  function drawRadar() { if (!ctx.createConicGradient) return; const mc = mapCenter(), R = Math.max(W, H) * .6, g = ctx.createConicGradient(T * .5, mc.x, mc.y); g.addColorStop(0, 'rgba(99,234,255,0)'); g.addColorStop(.9, 'rgba(99,234,255,0)'); g.addColorStop(1, 'rgba(99,234,255,.075)'); ctx.save(); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(mc.x, mc.y, R, 0, 7); ctx.fill(); ctx.restore(); }
+  function drawComets(dt) {
+    if (T > nextComet) { nextComet = T + 14 + Math.random() * 16; comets.push({ x: -60, y: Math.random() * H * .6, vx: 600 + Math.random() * 300, vy: 90 + Math.random() * 200 }); }
+    for (let i = comets.length - 1; i >= 0; i--) { const c = comets[i]; c.x += c.vx * dt; c.y += c.vy * dt; if (c.x > W + 200 || c.y > H + 200) { comets.splice(i, 1); continue; } const n = Math.hypot(c.vx, c.vy), tx = c.x - c.vx / n * 150, ty = c.y - c.vy / n * 150, g = ctx.createLinearGradient(c.x, c.y, tx, ty); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(120,200,255,0)'); ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(tx, ty); ctx.stroke(); }
+  }
+  function drawPings() {
+    for (let i = pings.length - 1; i >= 0; i--) { const pg = pings[i], age = T - pg.t; if (age > 5) { pings.splice(i, 1); continue; } const p = P(pg.q, pg.r), col = PCOL[pg.color] || '#fff', fade = Math.min(1, (5 - age) / 1.2);
+      ctx.save(); ctx.globalAlpha = fade; ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.shadowColor = col; ctx.shadowBlur = 14; for (let k = 0; k < 2; k++) { const u = (age * 1.1 + k * .5) % 1; ctx.globalAlpha = fade * (1 - u); ctx.beginPath(); ctx.arc(p.x, p.y, size * (.5 + u * 1.7), 0, 7); ctx.stroke(); }
+      ctx.globalAlpha = fade; ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(p.x, p.y - size * .5 - Math.abs(Math.sin(age * 5)) * 8); ctx.lineTo(p.x - size * .3, p.y - size * 1.1 - Math.abs(Math.sin(age * 5)) * 8); ctx.lineTo(p.x + size * .3, p.y - size * 1.1 - Math.abs(Math.sin(age * 5)) * 8); ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0; ctx.font = `800 ${Math.max(9, size * .3)}px "Segoe UI",sans-serif`; ctx.textAlign = 'center'; ctx.fillText(pg.name.toUpperCase(), p.x, p.y - size * 1.25 - 10); ctx.restore(); }
+  }
+  function updateMood() {
+    if (!window.SFX || !SFX.ready || !S) return; let m = 'calm';
+    if (S.doom.spawned && !S.doom.defeated) m = 'doom';
+    else if (T - lastCombat < 9 || S.fleets.some(f => f.owner !== 'terran' && f.owner !== 'helix' && f.hp > 0 && S.colonies.some(c => SFx.dist(c, f) <= 3))) m = 'combat';
+    else if (S.doom.left <= 5 && !S.doom.defeated) m = 'tense';
+    if (m !== lastMood) { lastMood = m; SFX.setMood(m); }
+  }
+  /* ───────── narrator voice + subtitles ───────── */
+  const sp = { q: [], busy: false }; let voice = null;
+  const VP = { narr: { pitch: .85, rate: .95 }, choir: { pitch: .35, rate: .7 }, syndicate: { pitch: .6, rate: 1.08 }, helix: { pitch: 1.6, rate: .9 }, leviathan: { pitch: .05, rate: .55 } };
+  function pickVoice() { if (!window.speechSynthesis) return; const vs = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)); voice = vs.find(v => /UK English Male|Daniel|George|Arthur|Google UK/i.test(v.name)) || vs.find(v => /male/i.test(v.name)) || vs[0] || null; }
+  if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  function speak(it) { it.t0 = T; sp.q.push(it); while (sp.q.length > 3) { const i = sp.q.findIndex(x => x.src === 'faction'); sp.q.splice(i >= 0 ? i : 0, 1); } pumpSpeech(); }
+  function pumpSpeech() {
+    if (sp.busy || !unlocked) return; const it = sp.q[0]; if (!it) return;
+    if (it.waitFx && (fxQueue.length > 2 || curFx) && T - it.t0 < 16) { setTimeout(pumpSpeech, 500); return; }
+    sp.q.shift(); sp.busy = true; showSub(it); if (it.src === 'narr' && window.SFX) SFX.duck(true);
+    const fin = () => { sp.busy = false; setTimeout(() => { if (!sp.busy) $('subtitle').classList.remove('on'); }, 1400); if (window.SFX) SFX.duck(false); setTimeout(pumpSpeech, 350); };
+    voiceIt(it).then(fin, fin);
+  }
+  function showSub(it) { $('subWho').textContent = it.who || 'NARRATOR'; $('subtitle').style.setProperty('--sc', it.color || '#63eaff'); $('subText').textContent = it.text; $('subtitle').classList.add('on'); }
+  function voiceIt(it) {
+    return new Promise(res => {
+      const dur = Math.max(6500, 4200 + String(it.text || '').split(/\s+/).length * 430); let done = false; const end = () => { if (!done) { done = true; clearTimeout(watchdog); res(); } }; const watchdog = setTimeout(end, Math.max(dur * 2, 18000));
+      if (!voiceOn || ttsMode === 'off') { setTimeout(end, dur); return; }
+      const native = () => { try { if (window.StarfallNative && typeof StarfallNative.speakNarration === 'function') { StarfallNative.speakNarration(it.text, it.faction || 'narr'); setTimeout(end, dur); return true; } } catch (e) {} return false; };
+      const browser = () => { if (!window.speechSynthesis) { if (!native()) setTimeout(end, dur); return; } try { const u = new SpeechSynthesisUtterance(it.text), vp = VP[it.faction || 'narr'] || VP.narr; u.pitch = vp.pitch; u.rate = vp.rate; if (voice) u.voice = voice; u.onend = () => { clearTimeout(watchdog); end(); }; u.onerror = () => { if (!native()) setTimeout(end, dur); }; speechSynthesis.resume?.(); speechSynthesis.speak(u); } catch (e) { if (!native()) setTimeout(end, dur); } };
+      if (ttsMode === 'native') { if (!native()) browser(); }
+      else if (it.src === 'narr' && ttsMode === 'server') fetch('/api/tts?id=' + it.id).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => { const url = URL.createObjectURL(b), a = new Audio(url); a.onended = () => { URL.revokeObjectURL(url); end(); }; a.onerror = () => { URL.revokeObjectURL(url); if (!native()) browser(); }; a.play().catch(() => { URL.revokeObjectURL(url); if (!native()) browser(); }); }).catch(() => { if (!native()) browser(); });
+      else browser();
+    });
+  }
+  let subwaveSrc = '';
+  function applySubwave(cfg) {
+    cfg = cfg || {}; const url = String(cfg.url || ''), enabled = !!cfg.enabled && !!url, volume = Math.max(0, Math.min(1, Number(cfg.volume == null ? .7 : cfg.volume)));
+    if (window.StarfallNative && typeof window.StarfallNative.configureSubwave === 'function') { window.StarfallNative.configureSubwave(url, enabled, volume); return; }
+    const el = $('subwaveAudio'); if (!el) return;
+    if (!enabled) { el.pause(); if (subwaveSrc) { el.removeAttribute('src'); el.load(); subwaveSrc = ''; } return; }
+    if (url !== subwaveSrc) { el.pause(); el.src = url; subwaveSrc = url; }
+    el.volume = volume; if (unlocked) el.play().catch(() => { /* the Shield's first remote key unlocks playback */ });
+  }
+  function applyAudio(a) { voiceOn = a.voice !== false; ttsMode = a.ttsMode || 'browser'; if (window.SFX) { SFX.setVolume(a.volume == null ? .8 : a.volume); SFX.setFlags({ music: a.music !== false, sfx: a.sfx !== false }); } }
+  let unlocked = false;
+  function unlockAudio() { if (unlocked) return; const ok = window.SFX ? (SFX.unlock() || !!window.speechSynthesis || !!window.StarfallNative) : true; if (ok) { unlocked = true; $('soundGate')?.classList.add('off'); if (window.SFX) SFX.play('ok'); applySubwave(S && S.subwave); if (window.speechSynthesis) { speechSynthesis.getVoices(); speechSynthesis.resume?.(); } pumpSpeech(); } }
+  // Narration waits for a real remote/touch/click gesture so browser autoplay
+  // restrictions cannot silently discard the first spoken story beat. The map
+  // remains visible behind a small persistent activation prompt.
+  ['keydown', 'click', 'touchstart', 'pointerdown'].forEach(e => addEventListener(e, unlockAudio, { once: false, passive: true }));
+  $('enableSound')?.addEventListener('click', unlockAudio);
+  socket.on('surgeTick', t => { sgLive = t; renderSurge(); });
+  socket.on('ping', p => { pings.push({ ...p, t: T }); const q = P(p.q, p.r); ringFx(q.x, q.y, size * 2.2, PCOL[p.color] || '#fff', 1.2, 3); snd('ping', p.q, p.r); focus(q.x, q.y, 1.3, 1.6); });
+
+  function drawSpecials() {
+    for (const k in S.tiles) {
+      const t = S.tiles[k]; if (t.t !== 'hole' && t.t !== 'beacon' && !t.a && !t.res && !t.h && !t.special) continue;
+      const { q, r } = SFx.parse(k), p = P(q, r), x = p.x, y = p.y;
+      if (t.res && vis.has(k)) { const rc = { titanium: '#9ee7ff', helium: '#ffe08a', xenocrystal: '#d5a2ff', 'rare-earth': '#8fffd1' }[t.res] || '#fff'; const pulse = .7 + .3 * Math.sin(T * 3 + q); glowDot(x + size * .58, y - size * .48, size * .38, rc, pulse); ctx.fillStyle = rc; ctx.font = `900 ${Math.max(8, size * .34)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('◆', x + size * .58, y - size * .43);label(({titanium:'TI',helium:'HE',xenocrystal:'XE','rare-earth':'RE'})[t.res]||'ORE', x + size * .58, y - size * .08, { px: 9, off: 0, pri: 1, minEff: 22, color: rc, weight: 900 }); }
+      if(t.special){const sc={ancient_knowledge:'#d7b7ff',quantum_spring:'#63eaff',exotic_matter:'#ffd166',gravity_well:'#a78bfa',precursor_beacon:'#9bf6ff',temporal_rift:'#ff8fb1',nanite_cloud:'#8df5b7',energy_nexus:'#ffe08a',forgotten_arsenal:'#ff9b73',bio_sanctuary:'#91e6a2',lost_colony:'#f6d6a8',dark_matter:'#c6a7ff',wormhole:'#7beaff'}[t.special.kind]||'#fff';glowDot(x-size*.48,y-size*.48,size*.26,sc,.8+.2*Math.sin(T*2+q));ctx.save();ctx.fillStyle=sc;ctx.font=`900 ${Math.max(9,size*.28)}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('✦',x-size*.48,y-size*.48);ctx.restore()}
+      if(t.h){const hc={ion:'#73eaff',debris:'#ffc66d',radiation:'#9df27b',shear:'#ce9bff'}[t.h]||'#ff9b73',sym={ion:'ϟ',debris:'!',radiation:'☢',shear:'↯'}[t.h]||'!';glowDot(x+size*.53,y+size*.5,size*.33,hc,.72+.28*Math.sin(T*3+q));ctx.save();ctx.translate(x+size*.53,y+size*.5);ctx.fillStyle='#07101be8';ctx.strokeStyle=hc;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,-size*.25);ctx.lineTo(size*.23,size*.2);ctx.lineTo(-size*.23,size*.2);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle=hc;ctx.font=`900 ${Math.max(9,size*.28)}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(sym,0,0);ctx.restore()}
+      if (t.t === 'hole') {
+        const gr = ctx.createRadialGradient(x, y, size * .1, x, y, size * 1.2); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(.4, 'rgba(120,70,255,.35)'); gr.addColorStop(1, 'rgba(120,70,255,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, size * 1.2, 0, 7); ctx.fill();
+        ctx.save(); ctx.translate(x, y); ctx.rotate(T * .8 + q); ctx.scale(1, .42); for (let i = 0; i < 3; i++) { ctx.strokeStyle = `rgba(${200 - i * 40},${140 + i * 30},255,${.75 - i * .2})`; ctx.lineWidth = 3 - i; ctx.beginPath(); ctx.arc(0, 0, size * (.55 + i * .16), i, i + 4.2); ctx.stroke(); } ctx.restore();
+        ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(x, y, size * .33, 0, 7); ctx.fill();
+      } else if (t.t === 'beacon') {
+        const urg = S.doom.spawned ? 1 : 1 - S.doom.left / Math.max(1, S.doom.turn);
+        for (let i = 0; i < 3; i++) { const ph = (T * (.4 + urg * .8) + i / 3) % 1; ctx.strokeStyle = `rgba(255,70,100,${(1 - ph) * (.35 + urg * .55)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, size * (.5 + ph * 2.4), 0, 7); ctx.stroke(); }
+        ctx.save(); ctx.translate(x, y); ctx.rotate(-.5); ctx.fillStyle = '#5b1020'; ctx.strokeStyle = '#ff8a9b'; ctx.lineWidth = 1.5; ctx.shadowColor = '#ff3b5c'; ctx.shadowBlur = 10; poly([[1.1, 0], [.3, .3], [-.1, .22], [-.35, .6], [-.8, .3], [-.9, -.2], [-.3, -.35], [.4, -.25]], size * .55); ctx.fill(); ctx.stroke(); ctx.restore();
+        ctx.font = `800 ${Math.max(8, size * .27)}px "Segoe UI",sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#ffb3c0'; ctx.fillText('THE SHATTERED SIGNAL', x, y + size * .95);
+      } else if (t.a) {
+        const a = .6 + .4 * Math.sin(T * 3 + q * 2); glowDot(x, y, size * .8, '#ffd166', .35 * a);
+        ctx.save(); ctx.translate(x, y); ctx.rotate(T); ctx.fillStyle = '#ffe9a8'; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 10; poly([[0, -1], [.25, -.25], [1, 0], [.25, .25], [0, 1], [-.25, .25], [-1, 0], [-.25, -.25]], size * .3 * (.8 + .2 * a)); ctx.fill(); ctx.restore();
+      }
+    }
+  }
+
+
+  /* ───────── 12.14.0 display preferences: quality, palette, text size, motion ───────── */
+  const REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const PCOL_STD = PCOL.slice(), PCOL_CB = ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#0072B2', '#CC79A7']; // Okabe-Ito colour-blind-safe set
+  const store = { get(k, d) { try { return localStorage.getItem(k) || d; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
+  const pref = { gfx: store.get('sfTvGfx', 'auto'), pal: store.get('sfTvPal', 'std'), text: store.get('sfTvText', 'normal') };
+  const QLV = [{ name: 'LOW', glow: 0, parts: .25, cap: 140, fancy: false }, { name: 'MEDIUM', glow: .5, parts: .6, cap: 320, fancy: true }, { name: 'HIGH', glow: 1, parts: 1, cap: 700, fancy: true }];
+  let qLevel = pref.gfx === 'low' ? 0 : pref.gfx === 'medium' ? 1 : pref.gfx === 'high' ? 2 : (REDUCED ? 1 : 2), qGood = 0, qLastDrop = -1e9, qAcc = 0, qN = 0, qT = 0;
+  const Q = () => QLV[qLevel];
+  { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur'); // one choke point throttles every glow draw
+    if (d && d.set) Object.defineProperty(ctx, 'shadowBlur', { configurable: true, get() { return d.get.call(ctx); }, set(v) { d.set.call(ctx, (Number(v) || 0) * Q().glow); } }); }
+  function applyPrefs() {
+    const src = pref.pal === 'cb' ? PCOL_CB : PCOL_STD; src.forEach((c, i) => { PCOL[i] = c; });
+    document.documentElement.classList.toggle('tv-large', pref.text === 'large');
+    if (typeof statDirty !== 'undefined') statDirty = true;
+    if (typeof onQualityChanged === 'function') onQualityChanged();
+    const chip = document.getElementById('dispState'); if (chip) chip.textContent = `GRAPHICS ${pref.gfx === 'auto' ? 'AUTO · ' : ''}${Q().name}  ·  PALETTE ${pref.pal === 'cb' ? 'COLOUR-BLIND SAFE' : 'STANDARD'}  ·  TEXT ${pref.text === 'large' ? 'LARGE' : 'NORMAL'}  ·  VIEW ${viewMode === 'full' ? 'FULL MAP' : 'AUTO FRAME'}`;
+  }
+  const cyc = (list, cur) => list[(list.indexOf(cur) + 1) % list.length];
+  function cycleGfx() { pref.gfx = cyc(['auto', 'low', 'medium', 'high'], pref.gfx); store.set('sfTvGfx', pref.gfx); qLevel = pref.gfx === 'low' ? 0 : pref.gfx === 'medium' ? 1 : pref.gfx === 'high' ? 2 : 2; qLastDrop = -1e9; qGood = 0; applyPrefs(); }
+  function cyclePal() { pref.pal = pref.pal === 'cb' ? 'std' : 'cb'; store.set('sfTvPal', pref.pal); applyPrefs(); }
+  function cycleText() { pref.text = pref.text === 'large' ? 'normal' : 'large'; store.set('sfTvText', pref.text); applyPrefs(); }
+  /** Adaptive quality: step down fast when the screen cannot hold ~38 fps, step back up slowly and never right after a drop. */
+  function qualityTick(dt) {
+    if (pref.gfx !== 'auto') return; qAcc += dt; qN++; qT += dt; if (qT < 2) return;
+    const avg = qAcc / qN, fps = 1 / Math.max(.001, avg); qAcc = 0; qN = 0; qT = 0;
+    if (fps < 38 && qLevel > 0) { qLevel--; qLastDrop = T; qGood = 0; applyPrefs(); }
+    else if (fps > 56 && qLevel < 2 && T - qLastDrop > 60 && ++qGood >= 6 && !REDUCED) { qLevel++; qGood = 0; applyPrefs(); }
+    else if (fps <= 56) qGood = 0;
+  }
+  let cineT = 0; function cine(sec) { if (REDUCED) return; document.body.classList.add('cine'); clearTimeout(cineT); cineT = setTimeout(() => document.body.classList.remove('cine'), sec * 1000); }
+  const capitalOf = pid => { const cs = (S && S.colonies) || []; return cs.find(c => c.ownerPid === pid && c.capital) || cs.find(c => c.ownerPid === pid) || null; };
+
+
+  /* ───────── 12.16.1 clarity: readable framing, crisp terrain, label manager ───────── */
+  let lwF = 1, statView = null, statViewKey = '', lastViewBuild = -1e9, lmMc = { x: 0, y: 0 }, tourIdx = 0, tourT = 0, sysList = null, sysSig = '';
+  let viewMode = store.get('sfTvView', 'auto'), homeCache = { x: 0, y: 0, z: 1.08, eff: 0 };
+  const MIN_EFF = 15, MAX_EFF = 38, MARGIN_HEX = 5;
+  const viewKeyNow = () => `${Math.round(cam.x * 4)}|${Math.round(cam.y * 4)}|${Math.round(cam.z * 200)}|${W}|${H}|${dpr}`;
+  function guardWidth(c2, factor) { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'lineWidth'); if (d && d.set) Object.defineProperty(c2, 'lineWidth', { configurable: true, get() { return d.get.call(c2); }, set(v) { d.set.call(c2, (Number(v) || 0) * factor()); } }); }
+  guardWidth(ctx, () => lwF); // strokes keep a sane pixel width however far the camera is zoomed in
+  function pickDpr() { const native = window.devicePixelRatio || 1, px = Math.max(1, innerWidth * innerHeight); return Math.max(dprMin, Math.min(native, Math.sqrt(dprBudget / px))); }
+  function onQualityChanged() { dprBudget = [1.1e6, 1.9e6, 2.7e6][qLevel]; dprMin = qLevel === 0 ? .75 : 1; if (W) { const nd = pickDpr(); if (Math.abs(nd - dpr) > .04) layout(); } }
+
+  /* Label manager: every label asks for a spot at a constant on-screen size; highest priority wins, overlaps are dropped. */
+  const LM = { items: [] };
+  const lmBegin = () => { LM.items.length = 0; };
+  function label(text, x, y, o) { if (size * cam.z < (o.minEff || 0)) return; LM.items.push({ text, x, y, px: o.px || 11, off: o.off || 0, pri: o.pri || 1, color: o.color || '#fff', weight: o.weight || 700 }); }
+  function lmFlush() {
+    const items = LM.items.sort((a, b) => b.pri - a.pri), placed = [], cap = [18, 34, 56][qLevel] || 34; let n = 0;
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.shadowColor = '#000';
+    for (const it of items) {
+      if (n >= cap && it.pri < 9) break;
+      const sx = lmMc.x + (it.x - cam.x) * cam.z, sy = lmMc.y + (it.y - cam.y) * cam.z + it.off;
+      if (sx < -80 || sx > W + 80 || sy < -20 || sy > H + 20) continue;
+      ctx.font = `${it.weight} ${it.px}px "Segoe UI",sans-serif`; const w = ctx.measureText(it.text).width + 8;
+      const rc = { l: sx - w / 2, r: sx + w / 2, t: sy - it.px - 1, b: sy + 4 };
+      if (placed.some(p => rc.l < p.r && rc.r > p.l && rc.t < p.b && rc.b > p.t)) continue;
+      placed.push(rc); n++;
+      ctx.font = `${it.weight} ${it.px / cam.z}px "Segoe UI",sans-serif`; ctx.fillStyle = it.color; ctx.shadowBlur = 4; ctx.fillText(it.text, it.x, it.y + it.off / cam.z);
+    }
+    ctx.restore(); LM.items.length = 0;
+  }
+  function queueSystemLabels() {
+    if (size * cam.z < 17) return;
+    const sig = S.turn + '|' + vis.size; if (!sysList || sig !== sysSig) { sysSig = sig; sysList = []; for (const k in S.tiles) { const t = S.tiles[k]; if (!t.s || t.s.k === 'beacon' || !t.s.n) continue; const { q, r } = SFx.parse(k); sysList.push({ q, r, name: String(t.s.n).toUpperCase(), seen: vis.has(k) }); } }
+    for (const e of sysList) { const p = P(e.q, e.r), sx = lmMc.x + (p.x - cam.x) * cam.z, sy = lmMc.y + (p.y - cam.y) * cam.z; if (sx < -60 || sx > W + 60 || sy < -20 || sy > H + 20) continue; label(e.name, p.x, p.y, { px: 10, off: Math.max(12, size * cam.z * .78 + 3), pri: 2, minEff: 17, color: e.seen ? 'rgba(225,242,255,.95)' : 'rgba(185,212,232,.75)', weight: 600 }); }
+  }
+  /* Settlement hints for the shared screen: each captain's closest founding site pulses in their own colour. */
+  function drawSettleSites() {
+    for (const pl of S.players || []) { const sites = pl.settleSites || {}, col = PCOL[pl.color] || '#58f5a0';
+      for (const id in sites) sites[id].slice(0, 2).forEach((st, i) => { const p = P(st.q, st.r); ctx.save(); ctx.globalAlpha = .45 + .25 * Math.sin(T * 3 + i); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([size * .2, size * .15]); hexPath(ctx, p.x, p.y, size * .92); ctx.stroke(); ctx.restore(); if (i === 0) label(`${String(pl.name).toUpperCase()} \u00b7 SETTLE?`, p.x, p.y, { px: 10, off: -Math.max(14, size * cam.z * .95), pri: 3, minEff: 14, color: col, weight: 800 }); }); }
+  }
+  /* Auto framing: show where the crew is playing, at a scale where names and ships are readable. Falls back to touring each
+     captain's territory when the crew is too spread out to read on one screen. */
+  function interestPoints() { const pts = []; const add = (q, r, pid, w) => { const p = P(q, r); pts.push({ x: p.x, y: p.y, pid, w }); }; for (const c of S.colonies || []) if (c.ownerPid) add(c.q, c.r, c.ownerPid, c.capital ? 3 : 2); for (const f of S.fleets || []) if (f.owner === 'terran' && f.hp > 0 && f.playerId) { const pl = (S.players || []).find(z => z.id === f.playerId); add(f.q, f.r, f.playerId, pl && pl.fleetId === f.id ? 1.5 : .5); } return pts; }
+  function frameOf(pts) {
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    const m = size * S3 * MARGIN_HEX, w = (x1 - x0) + 2 * m, h = (y1 - y0) + 2 * m * .9, z = Math.min(mapBox.w / w, mapBox.h / h), step = size * S3 * .5;
+    return { x: Math.round(((x0 + x1) / 2) / step) * step, y: Math.round(((y0 + y1) / 2) / step) * step, z: Math.max(1.08, Math.round(Math.min(z, MAX_EFF / size) * 20) / 20) };
+  }
+  function homeView(dt) {
+    const mc = mapCenter(), full = { x: mc.x, y: mc.y, z: 1.08, eff: size * 1.08 };
+    if (viewMode === 'full' || !S || !mapBox.w) return (homeCache = full);
+    const pts = interestPoints(); if (!pts.length) return (homeCache = full);
+    let fr = frameOf(pts);
+    if (size * fr.z < MIN_EFF) { const byP = {}; pts.forEach(p => (byP[p.pid] = byP[p.pid] || []).push(p)); const ids = Object.keys(byP); tourT += dt; if (tourT > 12) { tourT = 0; tourIdx++; }
+      const mine = byP[ids[tourIdx % ids.length]], anchor = mine.slice().sort((a, b) => b.w - a.w)[0], reach = size * S3 * 12; // a tour stop centres on the captain's capital or flagship and keeps only what is nearby
+      fr = frameOf(mine.filter(p => Math.hypot(p.x - anchor.x, p.y - anchor.y) <= reach)); }
+    return (homeCache = { x: fr.x, y: fr.y, z: fr.z, eff: size * fr.z });
+  }
+  function cycleView() { viewMode = viewMode === 'full' ? 'auto' : 'full'; store.set('sfTvView', viewMode); cam.hold = 0; applyPrefs(); }
+
+  /* ───────── effects ───────── */
+  const burst = (x, y, col, n = 14, sp = 90, life = .7, sz = 2.2) => { if (parts.length > Q().cap) return; n = Math.max(1, Math.round(n * Q().parts)); for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = sp * (.3 + Math.random()); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: life * (.6 + Math.random() * .6), max: life, col, sz }); } };
+  const ringFx = (x, y, r1, col, life = .9, w = 3) => rings.push({ x, y, r1, life, max: life, col, w });
+  const floatTxt = (x, y, text, col, big) => floats.push({ x, y, text, col, life: 1.5, max: 1.5, big });
+  const colFor = (fx, def) => fx.color && /^#/.test(fx.color) ? fx.color : fx.color != null && typeof fx.color === 'number' ? PCOL[fx.color] : (FC[fx.owner] || def || '#fff');
+  function startFx(fx, spd) {
+    const k = fx.type; fx.t = 0; fx.dur = 0;
+    if (k === 'move') { const a = anims[fx.id]; if (a) { a.pending = Math.max(0, a.pending - 1); if(fx.teleport){a.q=fx.path[fx.path.length-1].q;a.r=fx.path[fx.path.length-1].r;a.path=[];}else{a.path = fx.path.slice(1).map(p => ({ q: p.q, r: p.r })); a.speed = 6.5 * spd;} fx.dur = 99; snd('move', fx.path[0].q, fx.path[0].r); } const end=fx.path[fx.path.length-1],p=P(end.q,end.r),unit=S.fleets.find(x=>x.id===fx.id),captain=unit&&S.players.find(x=>x.id===unit.playerId),rival=unit&&S.factions.find(x=>x.id===unit.owner);focus(p.x,p.y,fx.spectacle?2.45:1.28,fx.spectacle?4.2:1.25,!!fx.spectacle);if(captain)bannerQ.push({text:captain.name.toUpperCase()+' · FLEET MOVEMENT',sub:'EXPEDITIONARY COMMAND',color:PCOL[captain.color]||'#63eaff',small:true});else if(rival)bannerQ.push({text:rival.name.toUpperCase()+' · FLEET MOVEMENT',sub:'RIVAL CIVILIZATION ACTIVITY',color:rival.color||'#ff9b73',small:true}); }
+    else if (k === 'spawn') { const p = P(fx.q, fx.r), col = colFor(fx); snd('spawn', fx.q, fx.r); ringFx(p.x, p.y, size * 1.6, col, .8); burst(p.x, p.y, col, 16, 80); if (fx.id && anims[fx.id]) anims[fx.id].hidden = false; fx.dur = .35; for (const id in anims) if (anims[id].hidden && anims[id].spawnAt && anims[id].spawnAt.q === fx.q && anims[id].spawnAt.r === fx.r) anims[id].hidden = false; }
+    else if (k === 'attack') { fx.dur = fx.kind === 'cannon' ? .85 : .65; fx.hitDone = false; fx.bt = 0; beams.push(fx); snd(fx.kind || 'laser', fx.from.q, fx.from.r); lastCombat = T; const a1 = P(fx.from.q, fx.from.r), b1 = P(fx.to.q, fx.to.r); focus((a1.x + b1.x) / 2, (a1.y + b1.y) / 2, 1.95, 2.2, true); }
+    else if (k === 'destroy') {
+      const p = P(fx.q, fx.r), big = fx.big; snd(big ? 'bigboom' : 'boom', fx.q, fx.r); lastCombat = T; focus(p.x, p.y, big ? 2.2 : 1.85, big ? 3.2 : 1.9, true); burst(p.x, p.y, '#ffb36b', big ? 50 : 24, big ? 220 : 130, big ? 1.4 : .9, 3); burst(p.x, p.y, '#fff', 10, 80, .5, 2); ringFx(p.x, p.y, size * (big ? 3.4 : 1.8), '#ffcf8a', big ? 1.2 : .8, 4);
+      if (big) { shake = Math.max(shake, 14); flash = .5; } else shake = Math.max(shake, 5);
+      delete ghosts[fx.id]; if (fx.what === 'fleet' || fx.what === 'player') { const a = anims[fx.id]; if (a && fx.what === 'fleet') delete anims[fx.id]; } fx.dur = .55;
+    }
+    else if (k === 'found') { const p = P(fx.q, fx.r); snd('found'); focus(p.x, p.y, 2.15, 3.4, true); ringFx(p.x, p.y, size * 3, colFor(fx, '#63eaff'), 1.4, 4); ringFx(p.x, p.y, size * 2, '#fff', 1, 2); burst(p.x, p.y, '#63eaff', 30, 120, 1.1); bannerQ.push({ text: 'COLONY FOUNDED', sub: fx.name, color: '#63eaff', small: true }); }
+    else if (k === 'build' || k === 'refit') { const p = P(fx.q, fx.r); snd('build', fx.q, fx.r); focus(p.x, p.y, 1.35, 1.8); ringFx(p.x, p.y, size * 2.1, '#ffd166', 1.1, 3); ringFx(p.x, p.y, size * 1.2, '#fff', .7, 1.5); burst(p.x, p.y, '#ffd166', 22, 95, 1, 2.4); bannerQ.push({ text: k === 'refit' ? 'FLEET REFITTED' : 'CONSTRUCTION COMPLETE', sub: fx.name || (k === 'refit' ? 'A new configuration is ready' : 'A new structure joins the settlement'), color: '#ffd166', small: true }); }
+    else if (k === 'relic') { const p = P(fx.q, fx.r), col = fx.color || '#d36bff'; snd('achieve', fx.q, fx.r); focus(p.x, p.y, 1.5, 2.1); ringFx(p.x, p.y, size * 2.8, col, 1.5, 4); ringFx(p.x, p.y, size * 1.5, '#fff', .9, 2); burst(p.x, p.y, col, 36, 150, 1.3, 3); burst(p.x, p.y, '#fff', 12, 75, .7, 2); }
+    else if (k === 'tradeRoute') { const a = P(fx.from.q, fx.from.r), b = P(fx.to.q, fx.to.r), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2; snd('tech'); focus(x, y, 1.28, 2.4); ringFx(a.x, a.y, size * 2, '#ffd166', .9); ringFx(b.x, b.y, size * 2, '#ffd166', .9); bannerQ.push({ text: 'TRADE LANE OPEN', sub: 'Two settlements joined across the Reach', color: '#ffd166', small: true }); }
+    else if (k === 'scan') { const p = P(fx.q, fx.r); snd('scan', fx.q, fx.r); ringFx(p.x, p.y, size * S3 * (fx.radius + .5), colFor(fx), fx.big ? 1.6 : 1.1, 3); ringFx(p.x, p.y, size * S3 * (fx.radius * .6), '#fff', .9, 1.5); }
+    else if (k === 'extract') { const p = P(fx.q, fx.r); snd('extract', fx.q, fx.r); burst(p.x, p.y, '#ffd166', 18, 70, .9); }
+    else if(k==='wormhole'){const a=P(fx.from.q,fx.from.r),b=P(fx.to.q,fx.to.r);snd('warp',fx.from.q,fx.from.r);focus(b.x,b.y,1.9,3.5,true);ringFx(a.x,a.y,size*4,'#7beaff',1.4,4);ringFx(b.x,b.y,size*5,'#7beaff',1.8,5);burst(b.x,b.y,'#7beaff',42,150,1.4,3);bannerQ.push({text:'WORMHOLE TRANSIT',sub:'A new region of the galaxy is revealed',color:'#7beaff'});}
+    else if (k === 'discovery') { const p=P(fx.q,fx.r);snd('wonder',fx.q,fx.r);focus(p.x,p.y,1.8,3.1,true);ringFx(p.x,p.y,size*4,'#d8b7ff',1.5,5);ringFx(p.x,p.y,size*2.6,'#63eaff',1.2,3);burst(p.x,p.y,'#d8b7ff',52,180,1.4,3);bannerQ.push({text:'GALACTIC DISCOVERY',sub:fx.name||'A new mystery',color:fx.color||'#d8b7ff'}); }
+    else if (k === 'investigate') { const p = P(fx.q, fx.r); snd('investigate', fx.q, fx.r); setTimeout(() => snd(fx.ok ? 'ok' : 'bad'), 380); ringFx(p.x, p.y, size * 1.7, fx.ok ? '#6cf0bc' : '#ff647f', 1); floatTxt(p.x, p.y - size, `${fx.roll} → ${fx.total} vs ${fx.dc}`, fx.ok ? '#6cf0bc' : '#ff647f', true); burst(p.x, p.y, fx.ok ? '#ffd166' : '#ff647f', 18, 90); }
+    else if (k === 'heal') { const p = P(fx.q, fx.r); snd('heal', fx.q, fx.r); ringFx(p.x, p.y, size * (fx.wave ? 3 : 1.4), '#6cf0bc', 1); floatTxt(p.x, p.y - size * .6, '+' + fx.amount, '#6cf0bc'); }
+    else if (k === 'falseContact') { const p=P(fx.q,fx.r);snd('alarm');focus(p.x,p.y,1.25,1.1);ringFx(p.x,p.y,size*2.5,'#ff9b73',1.1,3);bannerQ.push({text:'UNVERIFIED SENSOR CONTACT',sub:'Signal analysis required',color:'#ff9b73',small:true}); }
+    else if (k === 'cloak') { const p = P(fx.q, fx.r); snd('cloak', fx.q, fx.r); ringFx(p.x, p.y, size * 1.4, '#b28bff', .9); }
+    else if (k === 'levelup') { snd('levelup'); if (fx.q != null) { const p = P(fx.q, fx.r); ringFx(p.x, p.y, size * 2.4, '#ffd166', 1.2, 3); floatTxt(p.x, p.y - size, `LEVEL ${fx.level}!`, '#ffd166', true); } }
+    else if (k === 'bud') { const p = P(fx.q, fx.r); snd('pulse', fx.q, fx.r); focus(p.x, p.y, 1.4, 1.8); ringFx(p.x, p.y, size * 2.2, FC[fx.faction], 1.2, 3); burst(p.x, p.y, FC[fx.faction], 26, 100, 1); }
+    else if (k === 'storm') { const p = P(fx.q, fx.r); snd('storm', fx.q, fx.r); for (let i = 0; i < 6; i++) setTimeout(() => { burst(p.x + (Math.random() - .5) * size * 2.4, p.y + (Math.random() - .5) * size * 2.4, '#9fd8ff', 8, 60, .4, 1.6); ringFx(p.x + (Math.random() - .5) * size * 2, p.y + (Math.random() - .5) * size * 2, size * .6, '#cfeaff', .35, 1.5); }, i * 110); ringFx(p.x, p.y, size * 2.6, '#7ac8ff', 1.2, 3); shake = Math.max(shake, 4); }
+    else if (k === 'hazard') { const p=P(fx.q,fx.r),col={ion:'#73eaff',debris:'#ffc66d',radiation:'#9df27b',shear:'#ce9bff'}[fx.hazard]||'#ff9b73';snd('storm',fx.q,fx.r);ringFx(p.x,p.y,size*1.8,col,1.1,3);burst(p.x,p.y,col,18,75,.7,2.3);floatTxt(p.x,p.y-size*.7,'−'+fx.damage+' HULL / SHIELD',col,true); }
+    else if (k === 'pulse') { const p = P(fx.q, fx.r); snd('pulse'); for (let i = 0; i < 3; i++) setTimeout(() => ringFx(p.x, p.y, size * 8, '#ff647f', 1.6, 3), i * 250); flash = .25; }
+    else if (k === 'roar') { const p = P(fx.q, fx.r); snd('roar'); lastCombat = T; focus(p.x, p.y, 2.0, 2.5, true); ringFx(p.x, p.y, size * 5.5, '#ff3b5c', 1.1, 5); ringFx(p.x, p.y, size * 3.5, '#fff', .8, 2); shake = Math.max(shake, 10); fx.dur = .3; }
+    else if (k === 'doom') { const p = P(fx.q, fx.r); snd('doom'); focus(p.x, p.y, 2.3, 4.0, true); for (let i = 0; i < 4; i++) setTimeout(() => ringFx(p.x, p.y, size * 10, '#ff3b5c', 1.8, 5), i * 300); burst(p.x, p.y, '#ff3b5c', 80, 260, 1.6, 3.5); shake = 26; flash = .8; fx.dur = .6; }
+    else if (k === 'banner') bannerQ.push({ text: fx.text, sub: fx.sub, color: fx.color, small: fx.small, doom: fx.doom });
+    else if (k === 'turn') { snd('turn'); const sw = $('sweep'); sw.classList.remove('go'); void sw.offsetWidth; sw.classList.add('go'); bannerQ.push({ text: 'CYCLE ' + String(fx.turn).padStart(2, '0'), sub: fx.headline || '', color: '#63eaff', small: true }); }
+    else if (k === 'tech') { snd('tech'); showTech(fx); }
+    else if (k === 'victory') { /* HUD handles the overlay; sound plays there */ }
+    else if (k === 'diplo') snd(fx.up ? 'diplo' : 'diploBad'), bannerQ.push({ text: fx.up ? 'RELATIONS IMPROVE' : 'TALKS STALL', sub: (S.factions.find(f => f.id === fx.faction) || {}).name || '', color: fx.up ? '#6cf0b0' : '#ffae5c', small: true });
+    else if (k === 'contact') { snd('comms'); const F = S.factions.find(f => f.id === fx.faction); if (F) bannerQ.push({ text: 'FIRST CONTACT', sub: F.name, color: F.color }); }
+    else if (k === 'nemesis') { const p = P(fx.q, fx.r); snd('alarm'); focus(p.x, p.y, 1.6, 2.8); ringFx(p.x, p.y, size * 3, FC[fx.faction] || '#f55', 1.4, 4); burst(p.x, p.y, '#ff3b5c', 40, 160, 1.2, 3); flash = .3; bannerQ.push({ text: 'A NEMESIS RISES', sub: `${fx.name} · rank ${fx.rank}`, color: '#ff3b5c' }); }
+    else if (k === 'secret') { snd('achieve'); bannerQ.push({ text: 'SECRET OBJECTIVE COMPLETE', sub: 'Someone is quietly good at their job', color: '#ffd166', small: true }); }
+    else if (k === 'traitor') { snd('alarm'); flash = .35; shake = Math.max(shake, 6); }
+    else if (k === 'sabotage') { snd('bad'); flash = .4; shake = Math.max(shake, 9); }
+    else if (k === 'accuse') snd('vote');
+    else if (k === 'surge') { snd('alarm'); flash = .2; }
+    else if (k === 'surgeEnd') snd(fx.tier === 'fail' ? 'bad' : 'tech');
+    else if (k === 'surgehit') { const p = P(fx.q, fx.r); snd('bigboom'); focus(p.x, p.y, 1.7, 2.6, true); ringFx(p.x, p.y, size * 4, '#fff', 1.2, 4); burst(p.x, p.y, '#b28bff', 60, 220, 1.2, 3); floatTxt(p.x, p.y - size * 1.5, '−' + fx.dmg, '#fff', true); shake = Math.max(shake, 12); }
+    else if (k === 'comms') snd('comms');
+    else if (k === 'vote') snd('vote');
+    else if (k === 'council') snd('council');
+    else if (k === 'event') { snd({ windfall: 'ok', plague: 'bad', rebellion: 'bad', derelict: 'ping', ion_storm: 'storm', reinforce: 'alarm' }[fx.kind] || 'comms'); if (fx.kind === 'derelict' && fx.q != null) { const p = P(fx.q, fx.r); ringFx(p.x, p.y, size * 2, '#ffd166', 1.2); } }
+    else if (k === 'era') { snd('wonder'); cine(4); bannerQ.push({ text: `ERA \u00b7 ${fx.name}`, sub: fx.tagline, color: '#ffd166' }); const mc = mapCenter(); ringFx(mc.x, mc.y, size * 9, '#ffd166', 2.4, 6); ringFx(mc.x, mc.y, size * 5, '#fff', 1.6, 2); if (!REDUCED) shake = Math.max(shake, 6); }
+    else if (k === 'eraEvent') { snd('tech'); bannerQ.push({ text: fx.title, sub: fx.text, color: fx.color || '#7fd1ff', small: true }); }
+    else if (k === 'cache') {
+      if (['epic', 'legendary', 'unique'].includes(fx.rarity)) {
+        const cap = capitalOf(fx.pid), col = fx.rarity === 'unique' ? '#ff6bd6' : fx.rarity === 'legendary' ? '#ffc857' : '#c58bff'; snd('achieve');
+        if (cap) { const p = P(cap.q, cap.r); focus(p.x, p.y, 1.7, 3, false); ringFx(p.x, p.y, size * 3.2, col, 1.6, 5); burst(p.x, p.y, col, 40, 140, 1.2, 3); }
+        if (fx.rarity !== 'epic') cine(3);
+        bannerQ.push({ text: `${fx.rarity.toUpperCase()} CACHE`, sub: `${fx.name || 'A captain'} recovers something extraordinary`, color: col, small: fx.rarity === 'epic' });
+      }
+    }
+    else if (k === 'crewGoal') { snd('tech'); bannerQ.push({ text: 'CREW GOAL COMPLETE', sub: `${fx.title}${fx.streak >= 2 ? ` \u00b7 crew streak ${fx.streak}` : ''}`, color: '#ffd166' }); }
+    else if (k === 'raceEnd') { snd('achieve'); bannerQ.push({ text: fx.winner ? `${String(fx.winner).toUpperCase()} WINS` : 'RACE UNCLAIMED', sub: fx.title, color: colFor(fx, '#ffd166'), small: true }); }
+    else if (k === 'directive') { if (fx.kind === 'fullSpectrum') { snd('achieve'); bannerQ.push({ text: 'FULL SPECTRUM', sub: `${fx.name || 'A captain'} cleared every directive`, color: colFor(fx, '#ffd166'), small: true }); } }
+    else if (k === 'training') { if (fx.graduated) { snd('tech'); bannerQ.push({ text: 'TRAINING COMPLETE', sub: `${fx.name || 'A captain'} is ready for the Reach`, color: colFor(fx, '#63eaff'), small: true }); } }
+    else if (k === 'wonder') { const p = P(fx.q, fx.r); snd('wonder'); focus(p.x, p.y, 1.7, 3.4); ringFx(p.x, p.y, size * 4, '#ffd166', 1.8, 5); ringFx(p.x, p.y, size * 2.6, '#fff', 1.2, 2); burst(p.x, p.y, '#ffd166', 70, 200, 1.6, 3); bannerQ.push({ text: 'WONDER COMPLETED', sub: fx.name + ' — ' + fx.desc, color: '#ffd166' }); }
+    else if (k === 'achievement') { snd('achieve'); $('atName').textContent = fx.title; $('atDesc').textContent = (fx.by ? fx.by + ' · ' : '') + fx.desc; const el = $('achToast'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
+    return fx;
+  }
+  const BLOCK = { move: 1, attack: 1, spawn: 1, destroy: 1, roar: 1, doom: 1 };
+  function processFx(dt) {
+    const spd = 1 + Math.min(2.2, fxQueue.length / 10);
+    if (curFx) {
+      curFx.t += dt;
+      if (curFx.type === 'move') { const a = anims[curFx.id]; if (!a || !a.path.length) curFx = null; else if (curFx.t > 6) { a.path = []; curFx = null; } }
+      else if (curFx.t >= curFx.dur / Math.sqrt(spd)) curFx = null;
+    }
+    while (!curFx && fxQueue.length) {
+      const fx = startFx(fxQueue.shift(), spd);
+      if (BLOCK[fx.type] && fx.dur > 0) curFx = fx;
+    }
+  }
+  function drawBeam(b, dt) {
+    const A = P(b.from.q, b.from.r), B = P(b.to.q, b.to.r), col = colFor(b, '#fff'), k = b.kind, prog = Math.min(1, b.bt / .35), tail = Math.max(0, Math.min(1, (b.bt - .12) / .35));
+    const x1 = A.x + (B.x - A.x) * tail, y1 = A.y + (B.y - A.y) * tail, x2 = A.x + (B.x - A.x) * prog, y2 = A.y + (B.y - A.y) * prog;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 14; ctx.lineCap = 'round';
+    if (k === 'swarm') { for (let i = 0; i < 6; i++) { const u = (prog + i * .09) % 1, off = Math.sin(u * 20 + i) * size * .25; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(A.x + (B.x - A.x) * u + off, A.y + (B.y - A.y) * u - off, 2.5, 0, 7); ctx.fill(); } }
+    else if (k === 'cannon') { ctx.fillStyle = '#ffe0a0'; ctx.beginPath(); ctx.arc(x2, y2, 5 + prog * 4, 0, 7); ctx.fill(); }
+    else if (k === 'arc') { ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(A.x, A.y); for (let i = 1; i < 8; i++) { const u = i / 8 * prog; ctx.lineTo(A.x + (B.x - A.x) * u + (Math.random() - .5) * 14, A.y + (B.y - A.y) * u + (Math.random() - .5) * 14); } ctx.lineTo(x2, y2); ctx.stroke(); }
+    else if (k === 'psi') { for (let i = 0; i < 3; i++) { ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(B.x, B.y, size * (.3 + ((b.bt * 1.6 + i / 3) % 1) * 1.1), 0, 7); ctx.stroke(); } }
+    else if (k === 'void') { ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(A.x, A.y); for (let i = 1; i < 10; i++) { const u = i / 10 * prog; ctx.lineTo(A.x + (B.x - A.x) * u + Math.sin(T * 12 + i) * 8, A.y + (B.y - A.y) * u + Math.cos(T * 9 + i) * 8); } ctx.stroke(); }
+    else { ctx.lineWidth = k === 'beam' ? 4 : k === 'turret' ? 3 : 2; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke(); }
+    ctx.restore();
+    if (!b.hitDone && b.bt >= .32) {
+      b.hitDone = true; snd(b.hit ? (b.crit ? 'crit' : 'hit') : 'miss', b.to.q, b.to.r);
+      if (b.hit) { burst(B.x, B.y, col, b.crit ? 26 : 12, b.crit ? 150 : 90, .6); ringFx(B.x, B.y, size * (b.crit ? 1.8 : 1), col, .5, 2); floatTxt(B.x, B.y - size * .5, (b.crit ? 'CRIT ' : '') + '−' + b.dmg, b.crit ? '#ffd166' : '#fff', b.crit); if (b.crit) shake = Math.max(shake, 6); else if (b.dmg > 10) shake = Math.max(shake, 2.5); }
+      else floatTxt(B.x, B.y - size * .5, 'MISS', '#8aa6bb');
+    }
+  }
+  function updateFx(dt) {
+    for (let i = beams.length - 1; i >= 0; i--) { const b = beams[i]; b.bt += dt; if (b.bt > b.dur + .3) beams.splice(i, 1); }
+    for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.life -= dt; if (p.life <= 0) { parts.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .96; p.vy *= .96; }
+    for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i]; f.life -= dt; f.y -= 22 * dt; if (f.life <= 0) floats.splice(i, 1); }
+    for (let i = rings.length - 1; i >= 0; i--) { rings[i].life -= dt; if (rings[i].life <= 0) rings.splice(i, 1); }
+    shake *= Math.pow(.02, dt); if (shake < .2) shake = 0; flash = Math.max(0, flash - dt * 1.4);
+  }
+  function drawFxLayer() {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    rings.forEach(r => { const u = 1 - r.life / r.max; ctx.strokeStyle = r.col; ctx.globalAlpha = Math.max(0, 1 - u); ctx.lineWidth = r.w; ctx.beginPath(); ctx.arc(r.x, r.y, r.r1 * Math.sqrt(u), 0, 7); ctx.stroke(); });
+    parts.forEach(p => { ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.sz * (.4 + p.life / p.max), 0, 7); ctx.fill(); });
+    ctx.restore(); ctx.globalAlpha = 1;
+    floats.forEach(f => { ctx.globalAlpha = Math.min(1, f.life / .6); ctx.font = `900 ${size * (f.big ? .62 : .48)}px "Segoe UI",sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = f.col; ctx.shadowColor = '#000'; ctx.shadowBlur = 6; ctx.fillText(f.text, f.x, f.y); }); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+  }
+
+  /* ───────── animation state ───────── */
+  const heading = (a, q, r) => { const A = P(a.q, a.r), B = P(q, r); return Math.atan2(B.y - A.y, B.x - A.x); };
+  function stepAnims(dt) {
+    for (const id in anims) {
+      const a = anims[id]; if (!a.path || !a.path.length) continue;
+      const g = a.path[0], A = P(a.q, a.r), B = P(g.q, g.r), dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1, step = (a.speed || 6) * size * 1.7 * dt;
+      a.ang += ((Math.atan2(dy, dx) - a.ang + Math.PI * 3) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 12);
+      if (Math.random() < .8) parts.push({ x: A.x, y: A.y, vx: (Math.random() - .5) * 14, vy: (Math.random() - .5) * 14, life: .6, max: .6, col: a.col || '#8cf', sz: 2.6 });
+      if (d <= step) { a.q = g.q; a.r = g.r; a.path.shift(); } else { const u = step / d; a.q += (g.q - a.q) * u; a.r += (g.r - a.r) * u; }
+    }
+  }
+
+  const battleVisuals = Object.create(null);
+  function drawBattleOverlay() {
+    const b = S && S.battle; if (!b || b.status !== 'active') return;
+    const cell = Math.max(13, Math.min(25, H / 31)), bw = cell * 11, bh = cell * 11, x0 = Math.max(16, (W - bw) * .5), y0 = Math.max(70, (H - bh) * .48);
+    ctx.save(); ctx.fillStyle = 'rgba(2,8,19,.88)'; ctx.strokeStyle = 'rgba(99,234,255,.65)'; ctx.lineWidth = 1.5; ctx.shadowColor = '#000'; ctx.shadowBlur = 28;
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x0 - 22, y0 - 48, bw + 44, bh + 86, 14); else ctx.rect(x0 - 22, y0 - 48, bw + 44, bh + 86); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke();
+    ctx.fillStyle = '#63eaff'; ctx.font = '900 13px Segoe UI,sans-serif'; ctx.textAlign = 'left'; ctx.fillText(`TACTICAL ENGAGEMENT  /  ROUND ${b.round}  /  LEVIATHAN PHASE ${b.bossPhase||0}`, x0 - 7, y0 - 25);
+    for (let y=0;y<11;y++) for(let x=0;x<11;x++){ const cx=x0+(x+.5)*cell, cy=y0+(y+.5)*cell; hexPath(ctx,cx,cy,cell*.43); ctx.fillStyle=(x+y)%2?'rgba(30,65,92,.45)':'rgba(16,42,65,.55)';ctx.fill();const terr=(b.terrain||[]).find(t=>t.x===x&&t.y===y);if(terr){ctx.fillStyle=terr.kind==='rock'?'rgba(160,180,195,.75)':terr.kind==='cover'?'rgba(80,190,220,.55)':'rgba(255,110,65,.55)';ctx.fill();ctx.fillStyle='#e9f7ff';ctx.font='900 10px Segoe UI';ctx.textAlign='center';ctx.fillText(terr.kind==='rock'?'◆':terr.kind==='cover'?'▣':'⚡',cx,cy+3);}ctx.strokeStyle='rgba(99,234,255,.13)';ctx.stroke(); }
+    (b.units||[]).filter(u=>u.hp>0).forEach((u,i)=>{const visual=battleVisuals[u.id]||(battleVisuals[u.id]={x:u.x,y:u.y});visual.x+=(u.x-visual.x)*.16;visual.y+=(u.y-visual.y)*.16;const cx=x0+(visual.x+.5)*cell,cy=y0+(visual.y+.5)*cell,col=u.side==='crew'?'#63eaff':'#ff647f',pulse=.82+.18*Math.sin(T*5+i);ctx.save();ctx.translate(cx,cy);ctx.shadowColor=col;ctx.shadowBlur=14*pulse;ctx.fillStyle=col;ctx.globalAlpha=.22;ctx.beginPath();ctx.arc(0,0,cell*.48*pulse,0,7);ctx.fill();ctx.globalAlpha=1;ctx.beginPath();if(u.side==='crew'){ctx.moveTo(0,-cell*.34);ctx.lineTo(cell*.32,cell*.23);ctx.lineTo(0,cell*.12);ctx.lineTo(-cell*.32,cell*.23);}else{ctx.moveTo(0,-cell*.34);ctx.lineTo(cell*.34,0);ctx.lineTo(0,cell*.34);ctx.lineTo(-cell*.34,0);}ctx.closePath();ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#eafaff';ctx.globalAlpha=.65;ctx.lineWidth=1;ctx.stroke();ctx.restore();ctx.fillStyle='#152436';ctx.fillRect(cx-cell*.35,cy+cell*.36,cell*.7,3);ctx.fillStyle=u.hp/u.maxHp<.3?'#ff647f':col;ctx.fillRect(cx-cell*.35,cy+cell*.36,cell*.7*Math.max(0,u.hp/u.maxHp),3);ctx.fillStyle='#e9f7ff';ctx.font=`700 ${Math.max(8,cell*.25)}px Segoe UI`;ctx.textAlign='center';ctx.fillText(`${Math.ceil(u.hp)}`,cx,cy+cell*.62);});
+    // Server-authoritative weapon events are rendered as short-lived, animated beam effects.
+    (b.actionFx||[]).forEach(fx=>{const age=(Date.now()-(fx.at||0))/1000;if(age<0||age>.65)return;const u=age/.65,A={x:x0+(fx.from.x+.5)*cell,y:y0+(fx.from.y+.5)*cell},B={x:x0+(fx.to.x+.5)*cell,y:y0+(fx.to.y+.5)*cell};ctx.save();ctx.globalAlpha=1-u;ctx.strokeStyle=fx.color||'#baf7ff';ctx.shadowColor=fx.color||'#63eaff';ctx.shadowBlur=18;ctx.lineWidth=4*(1-u)+1;ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y);ctx.stroke();ctx.restore();});
+    // Weapon tracers pulse across the tactical board so the TV view reads as a battle, not a static diagram.
+    const crew=(b.units||[]).filter(u=>u.hp>0&&u.side==='crew'),hostiles=(b.units||[]).filter(u=>u.hp>0&&u.side==='hostile');if(crew.length&&hostiles.length){const shooter=crew[Math.floor(T*1.7)%crew.length],target=hostiles[Math.floor(T*.9)%hostiles.length],phase=(T*1.8)%1,A={x:x0+(shooter.x+.5)*cell,y:y0+(shooter.y+.5)*cell},B={x:x0+(target.x+.5)*cell,y:y0+(target.y+.5)*cell};ctx.save();ctx.globalAlpha=.8*(1-phase);ctx.strokeStyle='#baf7ff';ctx.shadowColor='#63eaff';ctx.shadowBlur=12;ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(A.x+(B.x-A.x)*phase,A.y+(B.y-A.y)*phase);ctx.stroke();ctx.restore();}
+    ctx.fillStyle='#9fb7c9';ctx.font='700 10px Segoe UI';ctx.textAlign='left';ctx.fillText('CYAN · CREW     RED · HOSTILE     ◆ ROCK   ▣ COVER   ⚡ HAZARD',x0-7,y0+bh+21);ctx.restore();
+  }
+
+  /* ───────── main render ───────── */
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(.06, (now - last) / 1000); last = now; T += dt; requestAnimationFrame(frame);
+    if (!S) return;
+    processFx(dt); stepAnims(dt); updateFx(dt); qualityTick(dt); if (REDUCED) shake = 0;
+    moodT += dt; if (moodT > 1) { moodT = 0; updateMood(); }
+    const mc0 = mapCenter(); lmMc = mc0; if (!cam.ready) { const h0 = homeView(0); cam.x = cam.tx = h0.x; cam.y = cam.ty = h0.y; cam.z = cam.tz = h0.z; cam.ready = true; } cam.hold -= dt; if (cam.hold <= 0) { const hv = homeView(dt); cam.tx = hv.x; cam.ty = hv.y; cam.tz = hv.z; } const ck = 1 - Math.exp(-dt * 2.6); cam.z += (cam.tz - cam.z) * ck; cam.x += (cam.tx - cam.x) * ck; cam.y += (cam.ty - cam.y) * ck; for (const id in ghosts) if (T - ghosts[id].born > 25) { delete ghosts[id]; if (anims[id] && !S.fleets.some(f => f.id === id)) delete anims[id]; }
+    if (!stat || statDirty) { buildStatic(); statDirty = false; statView = null; }
+    const settled = Math.abs(cam.tz - cam.z) < .004 * cam.z && Math.hypot(cam.tx - cam.x, cam.ty - cam.y) < .4;
+    if (settled && cam.z > 1.25 && (!statView || statViewKey !== viewKeyNow()) && T - lastViewBuild > .45) { buildStatic(true); lastViewBuild = T; }
+    const viewOk = settled && statView && statViewKey === viewKeyNow(); if (statFade < 1) statFade = Math.min(1, statFade + dt * 1.6);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const shx = shake ? (Math.random() - .5) * shake : 0, shy = shake ? (Math.random() - .5) * shake : 0;
+    ctx.save(); ctx.translate(shx, shy);
+    if (window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.ready) window.STARFALL_SPACEFX.draw(T);
+    else { ctx.drawImage(bgLayer, 0, 0, W, H); const off = (T * 4) % W; ctx.globalAlpha = .9; ctx.drawImage(starLayer, -off, 0, W * 2, H); ctx.drawImage(starLayer, W * 2 - off, 0, W * 2, H); ctx.globalAlpha = 1; }
+    for (let i = 0, nStars = Q().fancy ? 40 : 12; i < nStars; i++) { const x = hash(i, 1) * W, y = hash(i, 2) * H, a = .3 + .7 * Math.abs(Math.sin(T * (.6 + hash(i, 3)) + i)); ctx.fillStyle = `rgba(220,240,255,${a})`; ctx.fillRect(x, y, 1.6, 1.6); }
+    if (Q().fancy) drawComets(dt);
+    ctx.save(); ctx.translate(mc0.x, mc0.y); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y); lmBegin(); lwF = Math.min(cam.z, 2.2) / cam.z;
+    if (viewOk) { ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, shx * dpr, shy * dpr); ctx.drawImage(statView, 0, 0, W, H); ctx.restore(); }
+    else { if (statOld && statFade < 1) { ctx.globalAlpha = 1 - statFade; ctx.drawImage(statOld, 0, 0, W, H); ctx.globalAlpha = statFade; }
+      ctx.drawImage(stat, 0, 0, W, H); ctx.globalAlpha = 1; }
+    drawRadar(); drawMoons();
+    drawSpecials(); drawSettleSites(); queueSystemLabels();
+    (S.fleets||[]).filter(u=>u.owner==='terran'&&u.orders?.mode==='patrol'&&(u.orders.route||[]).length>=2).forEach(u=>{const route=u.orders.route;ctx.save();ctx.strokeStyle='#65eaff88';ctx.lineWidth=Math.max(2,size*.05);ctx.setLineDash([size*.18,size*.12]);ctx.beginPath();route.forEach((pt,i)=>{const p=P(pt.q,pt.r);if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});ctx.stroke();ctx.setLineDash([]);ctx.restore();});
+    (S.tradeRoutes || []).filter(r=>r.active!==false).forEach(r => { const a = P(r.a.q, r.a.r), b = P(r.b.q, r.b.r); ctx.save(); ctx.strokeStyle = 'rgba(255,209,102,.48)'; ctx.lineWidth = Math.max(2, size * .055); ctx.setLineDash([size * .18, size * .14]); ctx.lineDashOffset = -T * size * .32; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]); ctx.restore(); });
+    Object.values(ghosts).forEach(gh => { if (gh.kind === 'colony') drawColony(gh.e, .85); else if (gh.kind === 'stronghold') drawStronghold(gh.e, .85); });
+    S.strongholds.forEach(s => { if (!ghosts[s.id]) drawStronghold(s); });
+    S.colonies.forEach(c => { if (!ghosts[c.id]) drawColony(c); });
+    Object.entries(S.tiles||{}).forEach(([k,t])=>{if(!t.cityBuilding)return;const {q,r}=SFx.parse(k),p=P(q,r),id=t.cityBuilding.buildingId,turret=['defense','battery','heavyTurret','flakBattery','antiCapital'].includes(id),col=turret?'#ff9b73':id==='lab'||id==='dataCenter'||id==='researchOutpost'?'#c6a7ff':id==='farm'||id==='biosphere'?'#91e6a2':'#6cf0bc';ctx.save();ctx.translate(p.x,p.y);ctx.fillStyle='#09221c';ctx.strokeStyle=col;ctx.lineWidth=1.8;ctx.shadowColor=col;ctx.shadowBlur=9;ctx.beginPath();ctx.moveTo(-size*.28,-size*.18);ctx.lineTo(size*.22,-size*.28);ctx.lineTo(size*.32,size*.18);ctx.lineTo(-size*.2,size*.28);ctx.closePath();ctx.fill();ctx.stroke();ctx.shadowBlur=0;if(turret){ctx.fillStyle='#273f54';ctx.fillRect(-size*.19,-size*.14,size*.38,size*.28);ctx.fillStyle='#e5f7ff';ctx.fillRect(-size*.04,-size*.24,size*.08,size*.2);const hostile=(S.fleets||[]).find(f=>f.owner!=='terran'&&f.hp>0&&Math.max(Math.abs(f.q-q),Math.abs(f.r-r),Math.abs(f.q+f.r-q-r))<=(id==='defense'?1:id==='flakBattery'?3:id==='antiCapital'?4:2));const angle=hostile?Math.atan2(P(hostile.q,hostile.r).y-p.y,P(hostile.q,hostile.r).x-p.x):Math.sin(T*1.5+q+r)*.35;ctx.rotate(angle);ctx.strokeStyle=col;ctx.lineWidth=Math.max(2,size*.065);ctx.beginPath();ctx.moveTo(0,-size*.08);ctx.lineTo(size*.32,-size*.08);ctx.stroke();ctx.rotate(-angle);if(hostile){ctx.strokeStyle='#ff637e';ctx.lineWidth=2.4;ctx.shadowColor='#ff637e';ctx.shadowBlur=12;ctx.beginPath();ctx.moveTo(size*.08,0);const hp=P(hostile.q,hostile.r);ctx.lineTo(hp.x-p.x,hp.y-p.y);ctx.stroke();ctx.shadowBlur=0;}}else{ctx.fillStyle=col;ctx.font=`900 ${Math.max(9,size*.38)}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(({lab:'✧',foundry:'⚙',farm:'♧',shipyard:'⌑',barracks:'⚔',sensorArray:'◉',housing:'▥',market:'₡',refinery:'⛏',dataCenter:'⌘',academy:'♜',biosphere:'♧',tradeHub:'⇄',orbitalWorks:'⚒',embassy:'⚖',intelligence:'◈',shieldDome:'⬡',shieldGenerator:'⬡',bunker:'▦',commandFortress:'♜'})[id]||'◆',0,0);}ctx.restore();});
+    (S.beacons||[]).forEach(b=>{const p=P(b.q,b.r),owner=S.players.find(x=>x.id===b.ownerPid),col=owner?PCOL[owner.color]:'#63eaff';ctx.save();ctx.strokeStyle=col;ctx.shadowColor=col;ctx.shadowBlur=14;ctx.lineWidth=2.4;ctx.beginPath();ctx.arc(p.x,p.y,size*.52,0,7);ctx.stroke();ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(p.x,p.y-size*.48);ctx.lineTo(p.x+size*.22,p.y);ctx.lineTo(p.x,p.y+size*.2);ctx.lineTo(p.x-size*.22,p.y);ctx.closePath();ctx.fill();ctx.restore();});
+    const cursorTime = Date.now();
+    for (const pid in cursors) { const c = cursors[pid]; if (cursorTime - c.t > 7000) { delete cursors[pid]; continue; } const p = P(c.q, c.r), col = PCOL[c.color]; ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.shadowColor = col; ctx.shadowBlur = 10; ctx.globalAlpha = .6 + .4 * Math.sin(T * 6); hexPath(ctx, p.x, p.y, size * (.95 + .06 * Math.sin(T * 6))); ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.font = `800 ${Math.max(9, size * .3)}px "Segoe UI",sans-serif`; ctx.textAlign = 'center'; ctx.fillText('◂ ' + c.name.toUpperCase(), p.x + size * 1.6, p.y - size * .9); }
+    drawPings();
+    const fleets = S.fleets.slice().sort((a, b) => (a.owner === 'terran') - (b.owner === 'terran'));
+    fleets.forEach(f => { const a = anims[f.id]; if (a) drawFleet(f, a); });
+    Object.keys(ghosts).forEach(id => { const gh = ghosts[id]; if (gh.kind === 'fleet' && anims[id]) drawFleet(gh.e, anims[id]); });
+    beams.forEach(b => drawBeam(b, dt)); drawFxLayer();
+    lmFlush(); lwF = 1;
+    ctx.restore();
+    ctx.restore();
+    drawBattleOverlay();
+    ctx.drawImage(vignette, 0, 0, W, H);
+    if (flash > 0) { ctx.fillStyle = `rgba(255,90,110,${Math.min(.5, flash * .5)})`; ctx.fillRect(0, 0, W, H); }
+    if (S.doom.spawned && !S.doom.defeated) { const g = ctx.createRadialGradient(W / 2, H / 2, H * .45, W / 2, H / 2, H); g.addColorStop(0, 'rgba(255,40,70,0)'); g.addColorStop(1, `rgba(255,40,70,${.12 + .06 * Math.sin(T * 3)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+    pumpBanner();
+    if (window.STARFALL_3D) { if (!window.STARFALL_3D.available) window.STARFALL_3D.init('stage3d','stage',document.body); if (window.STARFALL_3D.available) window.STARFALL_3D.render(S,(q,r)=>{const p=P(q,r);return {x:mc0.x+(p.x-cam.x)*cam.z,y:mc0.y+(p.y-cam.y)*cam.z};},{time:T,tileSize:size*cam.z}); }
+  }
+
+  /* ───────── state ingestion ───────── */
+  let cosmosTvData=null,cosmosTvAt=0,cosmosTvBusy=false;
+  function updateCosmosTV(){
+    if(cosmosTvBusy||Date.now()-cosmosTvAt<5000)return;cosmosTvBusy=true;cosmosTvAt=Date.now();
+    fetch('/api/universe',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(u=>{if(!u)return;cosmosTvData=u;const el=$('cosmosTv');if(!el)return;const stars=u.stars||[],levs=u.leviathans||[],um=u.umbral||{},forces=u.forces||{},crew=u.crew||{};const top=stars.slice(0,4).map(s=>`<div class="ctv-star"><i class="ctv-sun ${String(s.stage).replace(/[^a-z_]/g,'')}"></i><span><b>${String(s.name||'Unnamed Star').replace(/[&<>]/g,'')}</b><small>${String(s.stage||'stellar').replaceAll('_',' ')} · ${Math.round(s.stability||0)}% stable</small></span></div>`).join('');const life=levs.slice(0,3).map(l=>`<div class="ctv-life"><b>◉ ${String(l.name).replace(/[&<>]/g,'')}</b><small>${l.discovered?'CONTACT':'DEEP FIELD'} · ${String(l.temperament||'unknown')}</small></div>`).join('');el.innerHTML=`<div class="ctv-topline"><span>${stars.length} STARS</span><span>${levs.length} LIFE SIGNS</span><span>${(u.chronicle||[]).length} EVENTS</span></div><div class="ctv-stars">${top||'<small>Stellar survey pending</small>'}</div><div class="ctv-forces"><div><span>DEVOURING</span><b>${forces.devouring||0}%</b><i><em style="width:${forces.devouring||0}%"></em></i></div><div><span>RADIANCE</span><b>${forces.radiance||0}%</b><i><em style="width:${forces.radiance||0}%"></em></i></div></div><div class="ctv-umbral"><b>THE UM­BRAL</b><span>${um.unlocked?'GATEWAY ACTIVE':'DIMENSIONAL SIGNAL'} · ${Math.round(um.stability??100)}% STABILITY</span></div><div class="ctv-life-list">${life||'<small>No confirmed Leviathan contacts</small>'}</div>`;}).catch(()=>{}).finally(()=>cosmosTvBusy=false);
+  }
+  function onState(ns) {
+    const old = S; S = ns; vis = new Set(S.vis); updateCosmosTV(); try { renderLoopCard(); } catch (err) { console.error('Loop card failed', err); }
+    if (window.StarfallNative && window.StarfallNative.gameStateReady) window.StarfallNative.gameStateReady();
+    if (!old || !stat || W !== innerWidth) layout();
+    const fresh = first ? [] : S.fx.filter(f => f.id > lastFx); lastFx = S.fxSeq;
+    const explorerMove=fresh.filter(f=>f.type==='cameraEvent'&&f.event==='auto_explorer_move').slice(-1)[0];if(explorerMove){const pt=P(explorerMove.q,explorerMove.r);focus(pt.x,pt.y,1.8,3,false);}
+    const destroyed = {}; fresh.forEach(f => { if (f.type === 'destroy' && f.id) destroyed[f.id] = f; });
+    const moves = {}; fresh.forEach(f => { if (f.type === 'move') moves[f.id] = (moves[f.id] || 0) + 1; });
+    const spawns = {}; fresh.forEach(f => { if (f.type === 'spawn' && f.id) spawns[f.id] = 1; });
+    // fleets
+    const ids = new Set(S.fleets.map(f => f.id));
+    S.fleets.forEach(f => {
+      let a = anims[f.id];
+      const colr = f.owner === 'terran' ? PCOL[(S.players.find(x => x.id === f.playerId) || { color: 0 }).color] : FC[f.owner];
+      if (!a) { a = anims[f.id] = { q: f.q, r: f.r, ang: f.owner === 'terran' ? 0 : Math.PI, path: [], pending: 0, hidden: !!spawns[f.id] }; }
+      a.pending = moves[f.id] || 0; a.col = colr;
+      if (!a.pending && !a.path.length && (a.q !== f.q || a.r !== f.r)) { a.path = [{ q: f.q, r: f.r }]; a.speed = 8; }
+    });
+    for (const id in anims) { if (ids.has(id)) continue; const d = destroyed[id]; if (d && old) { const of = old.fleets.find(x => x.id === id); if (of) ghosts[id] = { kind: 'fleet', e: of, born: T }; else delete anims[id]; } else if (!ghosts[id]) delete anims[id]; }
+    if (old) {
+      old.colonies.forEach(c => { if (destroyed[c.id] && !S.colonies.some(x => x.id === c.id)) ghosts[c.id] = { kind: 'colony', e: c, born: T }; });
+      old.strongholds.forEach(s => { if (destroyed[s.id] && !S.strongholds.some(x => x.id === s.id)) ghosts[s.id] = { kind: 'stronghold', e: s, born: T }; });
+    }
+    sysTiles = Object.entries(S.tiles).filter(([k, t]) => t.t === 'system' && t.s).map(([k]) => SFx.parse(k));
+    skew = (S.serverTime || Date.now()) - Date.now();
+    if (lastRecapId === null) lastRecapId = S.recap ? S.recap.id : 0;
+    if (S.audio) applyAudio(S.audio);
+    const chronicleEntry=(S.chronicle?.entries||[])[0]; if(chronicleEntry && $('ticker')) $('ticker').textContent=`GALACTIC CHRONICLE · CYCLE ${chronicleEntry.turn} · ${chronicleEntry.text}`;
+    applySubwave(S.subwave);
+    if (lastNarr === null) lastNarr = Math.max(0, (S.narrSeq || 0) - 1);
+    (S.narr || []).slice().reverse().filter(n => n.id > lastNarr).forEach(n => { lastNarr = n.id; speak({ text: n.text, src: 'narr', id: n.id, waitFx: n.kind === 'live', who: n.kind === 'director' ? 'THE DIRECTOR' : 'NARRATOR', color: n.kind === 'director' ? '#d36bff' : '#63eaff' }); });
+    fresh.filter(f => f.type === 'comms').forEach(f => { const F = S.factions.find(x => x.id === f.faction); speak({ text: f.text, src: 'faction', faction: f.faction, waitFx: true, who: (F ? F.name : 'THE SIGNAL').toUpperCase(), color: FC[f.faction] || '#fff' }); });
+    fresh.forEach(f => fxQueue.push(f)); first = false;
+    statDirty = true; hud();
+  }
+
+  const TV_VIEWS=['GALAXY','EMPIRE','CITIES','CONSTRUCTION','RESEARCH','FLEETS','EXPLORATION','DIPLOMACY','LIVING COSMOS','CHRONICLE'];let tvView=0;
+  const safe=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function renderViewDeck(){const root=$('tvViewDeck');if(!root||!S)return;const me=S.players[0],cities=(S.colonies||[]),player=me||{},tech=player.researching&&player.techTree?.[player.researching],techPct=tech?Math.min(100,Math.round((player.research||0)/Math.max(1,tech.cost)*100)):0;let title=TV_VIEWS[tvView],body='';const row=(label,value,detail='')=>`<article class="tv-vrow"><b>${safe(label)}</b><strong>${safe(value)}</strong><small>${safe(detail)}</small></article>`,bar=(label,pct,detail)=>`<div class="tv-vbar"><div><b>${safe(label)}</b><strong>${Math.round(pct)}%</strong></div><i><em style="width:${Math.max(0,Math.min(100,pct))}%"></em></i><small>${safe(detail||'')}</small></div>`;
+    if(tvView===0){body=`<div class="tv-vgrid">${row('CYCLE',S.turn)}${row('YOUR CITIES',cities.length)}${row('YOUR FLEETS',(S.fleets||[]).filter(f=>f.owner==='terran'&&(!me||f.playerId===me.id)&&f.hp>0).length)}${row('KNOWN SYSTEMS',Object.values(S.tiles||{}).filter(t=>t.t==='system'&&t.s).length)}${row('GALAXY STATUS',S.doom?.spawned?'LEVIATHAN AWAKE':'FRONTIER OPEN')}</div><p class="tv-vhint">The galaxy map remains the shared command backdrop. Use ← / → to change views.</p>`;}
+    if(tvView===1){const r=player.civ?.resources||{};body=`<div class="tv-vgrid">${['credits','alloys','crystals','food','influence'].map(k=>row(k.toUpperCase(),Math.floor(r[k]||0),`INCOME ${Math.floor(player.civ?.income?.[k]||0)} / CYCLE`)).join('')}${row('POPULATION',player.civ?.population||0)}${row('TERRITORY',player.civ?.territory||0,'CONTROLLED HEXES')}</div>`;}
+    if(tvView===2){body=`<div class="tv-vgrid">${cities.map(c=>row(c.name,`POP ${c.pop} · TIER ${c.tier}`,`${c.specialty||'balanced'} · ${c.buildings?.length||0} completed buildings`)).join('')||row('NO CITIES','Awaiting settlement')}</div>`;}
+    if(tvView===3){body=`<div class="tv-vgrid">${cities.map(c=>{const q=c.queue?.[0];return q?bar(`${c.name} · ${q.name}`,(q.progress||0)/Math.max(1,q.required||1)*100,`TURN ${S.turn} · ${q.kind==='unit'?'UNIT':'BUILDING'} · ${q.progress||0}/${q.required||1} INDUSTRY`):row(c.name,'IDLE','No active production');}).join('')||row('PRODUCTION','No active cities')}</div>`;}
+    if(tvView===4){const active=(S.players||[]).filter(p=>p.researching).map(p=>{const t=p.techTree?.[p.researching],pct=t?Math.min(100,(p.research||0)/Math.max(1,t.cost)*100):0;return t?bar(`${p.name} · ${t.name}`,pct,`${p.research||0} / ${t.cost} RP · ${Math.max(0,t.cost-(p.research||0))} REMAINING`):row(p.name,'RESEARCHING',p.researching);});body=active.join('')||`${row('RESEARCH','No active technology','Select a technology from a player controller.')}`;}
+    if(tvView===5){const fs=(S.fleets||[]).filter(f=>f.owner==='terran'&&f.hp>0);body=`<div class="tv-vgrid">${fs.map(f=>row(f.name,`${f.q}, ${f.r}`,`${f.unitDesign||f.type} · MOVE ${f.mp}/${f.move} · ${(f.orders?.mode||'none').replaceAll('_',' ').toUpperCase()}`)).join('')||row('NO ACTIVE FLEETS','')}</div>`;}
+    if(tvView===6){const fs=(S.fleets||[]).filter(f=>f.owner==='terran'&&f.hp>0);body=`<div class="tv-vgrid">${fs.map(f=>row(f.name,(f.orders?.mode||'none').replaceAll('_',' ').toUpperCase(),`POSITION ${f.q},${f.r} · ${f.orders?.mode==='auto_explore'?'AUTONOMOUS ROUTE ACTIVE':'AWAITING ORDERS'}`)).join('')||row('EXPLORATION','No active explorers')}</div>`;}
+    if(tvView===7){body=`<div class="tv-vgrid">${(S.players||[]).map(p=>row(p.name,p.id===me?.id?'YOUR CIVILIZATION':`SCORE ${p.score||0}`,`CITIES ${p.civ?.cities||0} · ${p.ready?'TURN SUBMITTED':'COMMANDING'}`)).join('')}${(S.factions||[]).map(f=>row(f.name||f.id,`STANCE ${f.stance??'UNKNOWN'}`,f.say||'No current transmission')).join('')}</div>`;}
+    if(tvView===8){const u=cosmosTvData||{};body=`<div class="tv-vgrid">${row('STARS',(u.stars||[]).length)}${row('LEVIATHANS',(u.leviathans||[]).length)}${row('DEVOURING',`${u.forces?.devouring||0}%`)}${row('RADIANCE',`${u.forces?.radiance||0}%`)}${row('UMBRAL',u.umbral?.unlocked?'GATEWAY ACTIVE':'UNLOCKED BY DISCOVERY')}</div>`;}
+    if(tvView===9){body=`<div class="tv-vgrid">${(S.chronicle?.entries||[]).slice(0,8).map(e=>row(`CYCLE ${e.turn}`,e.text,e.kind||'GALACTIC CHRONICLE')).join('')|| (S.log||[]).slice(0,8).map(e=>row(`CYCLE ${e.turn}`,e.text,e.kind||'EVENT')).join('')||row('CHRONICLE','Awaiting discoveries')}</div>`;}
+    root.innerHTML=`<div class="tv-vdeck-head"><span>${String(tvView+1).padStart(2,'0')} / 10</span><b>${title}</b><small>◀ PREVIOUS · NEXT ▶</small></div><div class="tv-vdeck-content">${body}</div><div class="tv-vdeck-foot">REMOTE ← → CHANGE VIEW <span>${TV_VIEWS.map((v,i)=>i===tvView?'●':'○').join(' ')}</span></div>`;}
+  addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)||e.target?.matches?.('input,textarea,select,[contenteditable=true]'))return;e.preventDefault();if(e.key==='ArrowLeft'||e.key==='ArrowUp')tvView=(tvView+9)%10;else tvView=(tvView+1)%10;renderViewDeck();});
+
+  socket.on('state', onState);
+  { const db = document.getElementById('dispBtn'), dp = document.getElementById('dispPanel');
+    if (db && dp) { db.addEventListener('click', () => dp.classList.toggle('open')); document.getElementById('dispGfx').addEventListener('click', cycleGfx); document.getElementById('dispPal').addEventListener('click', cyclePal); document.getElementById('dispTxt').addEventListener('click', cycleText); const dv = document.getElementById('dispView'); if (dv) dv.addEventListener('click', cycleView); }
+    addEventListener('keydown', e => { if (e.target && e.target.matches && e.target.matches('input,textarea,select')) return; const k = String(e.key).toLowerCase(); if (k === 'g') cycleGfx(); else if (k === 'p') cyclePal(); else if (k === 't') cycleText(); else if (k === 'm') cycleView(); });
+    applyPrefs(); }
+  socket.on('cursor', c => { cursors[c.pid] = { ...c, t: Date.now() }; });
+  addEventListener('resize', () => { if (S) layout(); });
+
+  /* ───────── banners / toasts ───────── */
+  function pumpBanner() {
+    if (bannerBusy || !bannerQ.length) return; const b = bannerQ.shift(), el = $('banner'); bannerBusy = true;
+    if (!b.small) snd('banner'); el.style.setProperty('--c', b.color || '#63eaff'); $('bText').textContent = b.text; $('bSub').textContent = b.sub || ''; el.classList.toggle('small', !!b.small); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    if (b.doom) { document.body.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(-8px,3px)' }, { transform: 'translate(8px,-3px)' }, { transform: 'translate(0,0)' }], { duration: 500, iterations: 3 }); }
+    setTimeout(() => { bannerBusy = false; }, b.small ? 1900 : 2900);
+  }
+  function showTech(fx) { $('ttName').textContent = fx.name.toUpperCase(); $('ttDesc').textContent = fx.desc; const el = $('techToast'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
+
+  /* ───────── surge minigame overlay ───────── */
+  function renderSurge() {
+    const el = $('surgeTv'), sg = S && S.surge; if (!sg) { el.classList.remove('on'); sgPhase = ''; sgLive = null; return; }
+    el.classList.add('on'); if (sgLive && sgLive.id !== sg.id) sgLive = null;
+    const now = Date.now() + skew, prog = sgLive ? sgLive.progress : sg.progress, per = sgLive ? sgLive.per : sg.per, holders = sgLive ? sgLive.holders : sg.holders;
+    const done = sg.status === 'done', phase = done ? 'done' : now < sg.startAt ? 'count' : 'live';
+    $('sgKind').textContent = sg.kind === 'lance' ? 'LEVIATHAN ENCOUNTER' : 'EMERGENCY'; $('sgTitle').textContent = sg.title; $('sgDesc').textContent = sg.desc;
+    const pct = Math.min(100, Math.round(prog / sg.need * 100)); $('sgFill').style.width = pct + '%'; $('sgPct').textContent = pct + '%' + (sg.variant === 'hold' && phase === 'live' ? `  ·  HOLDING ${holders}/${sg.holdNeed}` : '');
+    if (phase === 'count') { const n = Math.ceil((sg.startAt - now) / 1000); $('sgCount').textContent = n > 0 ? n : 'GO!'; if (n !== sgLastCount) { sgLastCount = n; if (window.SFX) SFX.play('vote'); } }
+    else if (phase === 'live') { const left = Math.max(0, Math.ceil((sg.endAt - now) / 1000)); $('sgCount').textContent = sg.variant === 'sync' ? '' : left; }
+    else $('sgCount').textContent = '';
+    if (phase !== sgPhase) { if (phase === 'live' && window.SFX) SFX.play('banner'); sgPhase = phase; }
+    const challenge=sgLive?.challenge||sg.challenge;
+    $('sgBeats').innerHTML = challenge ? `<div class="tv-challenge-prompt">${esc(challenge.prompt)}</div><div class="tv-challenge-next">NEXT COMMAND · ${esc((challenge.next||'').toUpperCase())}</div><div class="tv-challenge-steps">${Array.from({length:challenge.length},(_,i)=>`<i class="${i<(challenge.step||0)?'done':i===(challenge.step||0)?'next':''}"></i>`).join('')}</div><small>SEQUENCE ${Math.min(challenge.length,(challenge.step||0)+1)}/${challenge.length} · ERRORS ${challenge.errors||0}</small>` : sg.variant === 'sync' ? sg.beats.map((b, i) => { const nxt = sg.beats.findIndex(x => x > now - 200); return `<i class="${now >= b - 100 && now < b + 250 ? 'on' : i === nxt && phase !== 'done' ? 'next' : ''}"></i>`; }).join('') : '';
+    const mx = Math.max(1, ...Object.values(per));
+    $('sgPlayers').innerHTML = S.players.map(p => `<div class="sgp"><b><span style="color:${PCOL[p.color]}">${esc(p.name)}</span><span>${per[p.id] || 0}</span></b><div class="bar"><i style="width:${(per[p.id] || 0) / mx * 100}%;background:${PCOL[p.color]}"></i></div></div>`).join('');
+    const r = sg.result; $('sgResult').innerHTML = r ? `<span style="color:${r.tier === 'fail' ? '#ff647f' : '#6cf0bc'}">${r.tier === 'fail' ? 'SURGE FAILED' : r.tier === 'perfect' ? 'PERFECT SURGE' : r.tier === 'success' ? 'SURGE SUCCESS' : 'PARTIAL SURGE'} · ${r.ratio}%</span><small>${esc(r.text)}${r.mvp ? ' MVP: ' + esc(r.mvp) : ''}</small>` : '';
+  }
+  setInterval(() => { if (S && S.surge) renderSurge(); }, 150);
+  /* ───────── cycle recap card ───────── */
+  function maybeRecap() {
+    if (!S || !S.recap || S.recap.id === lastRecapId || S.surge || fxQueue.length > 1 || curFx || bannerBusy || bannerQ.length) return;
+    const r = S.recap; lastRecapId = r.id; const inc = r.income || {};
+    $('rcTitle').textContent = `CYCLE ${r.turn} COMPLETE`;
+    $('rcMvp').innerHTML = r.mvp ? `⭐ <b>MVP: ${esc(r.mvp.name)}</b> — ${esc(r.mvp.why)}` : '⭐ A quiet cycle. No heroes — yet.';
+    $('rcLines').innerHTML = (r.lines || []).map(l => `<li>${esc(l)}</li>`).join('');
+    $('rcInc').innerHTML = `<span>₡ <b>${inc.credits >= 0 ? '+' : ''}${inc.credits || 0}</b></span><span>ALLOYS <b>+${inc.alloys || 0}</b></span><span>FOOD <b>${inc.food >= 0 ? '+' : ''}${inc.food || 0}</b></span><span>RESEARCH <b>+${inc.research || 0}</b></span><span>THREATS NEAR <b style="color:${r.threats ? '#ff647f' : '#6cf0bc'}">${r.threats}</b></span>`;
+    const el = $('recap'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); snd('ok');
+  }
+  setInterval(maybeRecap, 700);
+  /* ───────── HUD ───────── */
+  const prevRes = {}; let typed = '', typeTimer = null, shownLog = new Set();
+  const fmt = n => Math.floor(n).toLocaleString();
+  function hud() {
+    const E = S.empire, inc = E.income || {};
+    $('turn').textContent = String(S.turn).padStart(2, '0'); renderViewDeck();
+    const items = [['CREDITS', 'credits', '#ffd166', '₡'], ['ALLOYS', 'alloys', '#ff9a3d', ''], ['CRYSTALS', 'crystals', '#63eaff', ''], ['FOOD', 'food', '#6cf0bc', ''], ['RESEARCH', 'progress', '#b28bff', ''], ['INFLUENCE', 'influence', '#8fb4ff', '']];
+    const allRp = S.players.reduce((n, p) => n + p.research, 0), rpIncome = S.players.reduce((n, p) => n + p.researchIncome, 0);
+    $('resources').innerHTML = items.map(([n, k, c, p]) => { const key = k === 'progress' ? 'research' : k, value = k === 'progress' ? allRp : E[k], d = k === 'progress' ? rpIncome : (inc[key] || 0); return `<div class="res" id="res-${k}" style="--c:${c}"><small>${k === 'progress' ? 'CAPTAIN RP' : n}</small><b>${p}${fmt(value)}</b><i class="${d >= 0 ? 'up' : 'down'}">${d ? (d > 0 ? '+' : '') + d : ''}</i></div>`; }).join('');
+    items.forEach(([n, k]) => { const value = k === 'progress' ? allRp : E[k]; if (prevRes[k] !== undefined && prevRes[k] !== Math.floor(value)) { const el = $('res-' + k); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } prevRes[k] = Math.floor(value); });
+    const dm = S.doom, dEl = $('doom'); dEl.classList.toggle('awake', dm.spawned);
+    $('doomLabel').textContent = dm.spawned ? (dm.defeated ? 'THE LEVIATHAN IS SLAIN' : 'THE LEVIATHAN HUNTS') : 'THE SIGNAL AWAKENS';
+    $('doomFill').style.width = (dm.spawned ? 100 : Math.round((1 - dm.left / Math.max(1, dm.turn)) * 100)) + '%';
+    $('doomNum').textContent = dm.spawned ? (dm.defeated ? 'SLAIN' : 'AWAKE') : `${dm.left} CYCLES`;
+    // Dynamic campaign operation panel.
+    const campaign = S.campaign || {}, op = campaign.active;
+    const cp = $('campaign');
+    if (cp) cp.innerHTML = op ? `<div class="optype">${String(op.type || 'OPERATION').toUpperCase()} · CHAPTER ${campaign.chapter || 1}</div><div class="opname">${esc(op.title)}</div><div class="opdesc">${esc(op.description)}</div><div class="bar"><i style="width:${Math.min(100, (op.progress || 0) / Math.max(1, op.target) * 100)}%"></i></div><div class="tmeta"><span>${op.progress || 0} / ${op.target}</span><span>${campaign.completed || 0} COMPLETED</span></div>${op.bonus?`<div class="campaign-bonus">${op.bonus.complete?'✓ BONUS SECURED':'OPTIONAL BONUS'} · ${op.bonus.progress||0} / ${op.bonus.target}</div>`:''}${campaign.saga?`<div class="campaign-bonus">${esc(campaign.saga.title)} · ${esc(campaign.saga.objective)}</div>`:''}` : '<div class="tdesc">Awaiting campaign operation…</div>';
+    const tiles=Object.values(S.tiles||{}), mines=tiles.filter(t=>t.mine).length, defenses=tiles.filter(t=>t.defense).length;
+    const hostileFleets=(S.fleets||[]).filter(f=>f.owner!=='terran'&&f.hp>0).length, stations=(S.strongholds||[]).filter(s=>s.seen).length;
+    const charted=tiles.length, total=Math.max(1,(S.W||60)*(S.H||36)), chartPct=Math.min(100,Math.round(charted/total*100));
+    const beaconCount=(S.beacons||[]).length, linked=(S.beacons||[]).filter(b=>b.connected).length;
+    const pulse=$('strategicPulse'); if(pulse) pulse.innerHTML=`<div class="pulse-label"><span><i></i> GALACTIC SITUATION</span><b>${hostileFleets+stations?`${hostileFleets+stations} CONTACTS TRACKED`:'SECTOR QUIET'}</b></div><div class="pulse-grid"><div><small>BEACONS</small><b>${beaconCount}</b><em>${linked} linked</em></div><div><small>EXTRACTION SITES</small><b>${mines}</b><em>${defenses} defenses</em></div><div><small>NON-PLAYER FLEETS</small><b class="${hostileFleets?'danger':''}">${hostileFleets}</b><em>${stations} installations</em></div><div><small>GALAXY CHARTED</small><b>${chartPct}%</b><em>${charted.toLocaleString()} / ${total.toLocaleString()} hexes</em></div></div>`;
+    const gt=$('galacticTicker');if(gt){const active=(S.galactic?.activeContracts||[]).slice(0,3),exp=(S.galactic?.expeditions||[]).slice(0,2),cv=(S.galactic?.convoys||[]).slice(0,2),rf=(S.galactic?.refugees||[]).length,pressure=S.galactic?.director?.pressure||0,beast=(S.fleets||[]).find(f=>f.owner==='leviathan'&&f.hp>0),living=S.livingSystems||{},liveStories=(living.storylines||[]).filter(x=>x.status==='active').length,liveSpies=(living.espionageMissions||[]).length,market=living.economy?.market||{};gt.innerHTML=`<div class="gt-head"><b>LIVE GALACTIC OPERATIONS</b><span>DIRECTOR PRESSURE ${pressure}/5</span></div><div class="gt-row purple"><i>◈</i><b>LIVE ECONOMY</b><span>${Object.entries(market).slice(0,3).map(([k,v])=>`${k.toUpperCase()} ${Number(v.price||1).toFixed(2)}×`).join(' · ')||'Markets initializing'}</span></div>${liveStories?`<div class="gt-row purple"><i>✧</i><b>ACTIVE STORYLINES</b><span>${liveStories} decisions awaiting command</span></div>`:''}${liveSpies?`<div class="gt-row rescue"><i>◉</i><b>COVERT OPERATIONS</b><span>${liveSpies} agents deployed</span></div>`:''}${beast?`<div class="gt-row rescue leviathan-live"><i>✹</i><b>VOID LEVIATHAN · ROAMING</b><span>LIVE POSITION ${beast.q}, ${beast.r}</span></div>`:''}${active.map(c=>`<div class="gt-row"><i>◆</i><b>${esc(c.title)}</b><span>${esc(c.owner)} · ${c.progress}/${c.target}</span></div>`).join('')}${exp.map(e=>`<div class="gt-row purple"><i>⌘</i><b>${esc(e.kind.toUpperCase())} EXPEDITION</b><span>STAGE ${e.stage+1}/${e.stages.length}</span></div>`).join('')}${cv.map(c=>`<div class="gt-row"><i>⇢</i><b>SUPPLY CONVOY</b><span>${esc(c.status.toUpperCase())}</span></div>`).join('')}${rf?`<div class="gt-row rescue"><i>⚑</i><b>REFUGEE DISTRESS SIGNAL</b><span>${rf} awaiting response</span></div>`:''}${!active.length&&!exp.length&&!cv.length&&!rf&&!beast?'<div class="gt-empty">No active contracts or expeditions · scan the frontier for opportunities</div>':''}`;}
+    const battle = S.battle; const bc = $('battleStatus'); if (bc) bc.textContent = battle && battle.status === 'active' ? `TACTICAL ENGAGEMENT · ROUND ${battle.round}` : 'STRATEGIC FLEET OPERATIONS';
+    // research
+    const rs = $('research'), active = S.players.filter(p => p.researching).slice(0, 3);
+    if (active.length) rs.innerHTML = active.map(p => { const tech = p.techTree[p.researching], owned = p.techs.length; return tech ? `<div class="tname">${esc(p.name)} · ${tech.name}</div><div class="tdesc">${tech.desc}</div><div class="bar"><i style="width:${Math.min(100, p.research / tech.cost * 100)}%"></i></div><div class="tmeta"><span>${Math.floor(p.research)} / ${tech.cost} RP</span><span>+${p.researchIncome}/cycle · ${owned} TECHS</span></div>` : ''; }).join('');
+    else rs.innerHTML = `<div class="tname pulsing">CAPTAIN RESEARCH</div><div class="tdesc">Each captain advances a personal technology tree from their home settlements.</div>`;
+    // factions
+    $('factions').innerHTML = S.factions.map(f => `<div class="fac"><span class="glyph" style="color:${f.color}">${f.glyph}</span><div><div class="fn" style="color:${f.met ? f.color : '#6d8aa0'}">${f.met ? f.name : 'UNKNOWN POWER'}</div><div class="fs">${f.met ? `POWER ${f.power} · ${f.bases} BASES · ${String(f.doctrine).toUpperCase()}` : 'Explore to make contact'}</div></div>${f.met ? `<span class="stance st-${f.stance}">${f.stance.toUpperCase()}</span>` : ''}</div>`).join('');
+    if (S.doom.spawned && !S.doom.defeated) $('factions').innerHTML += `<div class="fac"><span class="glyph" style="color:#ff3b5c">✹</span><div><div class="fn" style="color:#ff3b5c">VOID LEVIATHAN</div><div class="fs">THE SIGNAL MADE FLESH</div></div><span class="stance st-hostile">HUNTING</span></div>`;
+    // crew
+    const rc = S.players.filter(p => p.ready || p.down).length; $('readyCount').textContent = S.players.length ? `${rc}/${S.players.length} READY` : '';
+    $('crew').innerHTML = S.players.map(p => { const f = S.fleets.find(x => x.id === p.fleetId) || { hp: 0, maxHp: 1 }, col = PCOL[p.color]; return `<div class="crew-m"><div class="crew-top"><span class="dot" style="color:${col}"></span><span class="nm">${esc(p.name)}</span><span class="cl">${p.class.toUpperCase()} · LV${p.level} · ${p.score} PTS${(S.accusations || []).filter(a => a.to === p.id).length ? `<span class="acc">🔎×${S.accusations.filter(a => a.to === p.id).length}</span>` : ''}</span><span class="rd ${p.down ? 'dn' : p.ready ? 'on' : 'off'}">${p.down ? 'DOWN' : p.ready ? 'READY' : '…'}</span></div><div class="bar hp ${f.hp / f.maxHp < .35 ? 'low' : ''}"><i style="width:${Math.max(0, f.hp / f.maxHp * 100)}%"></i></div></div>`; }).join('') || '<div class="tdesc">Awaiting captains…</div>';
+    const rankedCivs=S.players.map(p=>({name:p.civ?.name||p.name,color:PCOL[p.color],score:p.civ?.score||0,cities:p.civ?.cities||0,pop:p.civ?.population||0,tiles:p.civ?.territory||0,era:p.civ?.era?.name||'Frontier Age'})).concat((S.rivals||[]).map(r=>({name:r.name,color:r.color,score:r.score,cities:r.cities,pop:r.population||0,tiles:r.tiles,era:'Rival power'}))).sort((a,b)=>b.score-a.score);$('civRank').innerHTML=rankedCivs.map((r,i)=>`<div class="civ-rank"><span>${i+1}</span><b style="color:${r.color}">${esc(r.name)}</b><small>${esc(r.era)} · ${r.cities} CITIES · ${r.pop} POP · ${r.tiles} TERRITORY</small><strong>${r.score.toLocaleString()} POWER</strong></div>`).join('');
+    // comms
+    $('comms').innerHTML = S.comms.slice(0, 4).map(c => `<div class="msg"><span class="glyph" style="color:${FC[c.faction] || '#fff'}">${GLYPH[c.faction] || '✦'}</span><div><b>${esc((S.factions.find(f => f.id === c.faction) || { name: c.faction === 'leviathan' ? 'THE SIGNAL' : c.faction }).name)}</b><p>“${esc(c.text)}”</p></div></div>`).join('') || '<div class="tdesc">The airwaves are silent.</div>';
+    // AI tag
+    const ai = S.aiStatus || {}; $('comms').parentElement.querySelector('h3').innerHTML = `TRANSMISSIONS <span style="color:${ai.enabled ? (ai.ok === false ? '#ffae5c' : '#d36bff') : '#5c7a92'}">${ai.enabled ? (ai.ok === false ? '◌ AI OFFLINE · LOCAL' : '● AI DIRECTOR') : '○ LOCAL DIRECTOR'}</span>`;
+    // narration
+    $('headline').textContent = S.headline || 'STARFALL';
+    if (S.story !== typed) { typed = S.story; clearInterval(typeTimer); const el = $('story'); let i = 0; typeTimer = setInterval(() => { i += 3; el.textContent = typed.slice(0, i); if (i >= typed.length) clearInterval(typeTimer); }, 22); }
+    // ticker
+    const tk = $('ticker'), fresh = S.log.filter(l => l.kind !== 'join' && l.kind !== 'gm').slice(0, 5).reverse();
+    fresh.forEach(l => { const id = l.t + l.text; if (shownLog.has(id)) return; shownLog.add(id); const d = document.createElement('div'); d.className = 'tk ' + l.kind; d.textContent = l.text; tk.appendChild(d); });
+    while (tk.children.length > 5) tk.removeChild(tk.firstChild); if (shownLog.size > 200) shownLog = new Set([...shownLog].slice(-50));
+    // overlays
+    const lobby = !S.players.length; $('lobby').classList.toggle('on', lobby);
+    $('joinPanel').classList.toggle('min', lobby || S.players.length >= 6); $('appPanel').classList.toggle('min', !lobby); $('slots').textContent = `${S.players.length} / 6 CAPTAINS`;
+    document.body.classList.toggle('nojoin', lobby || S.players.length >= 6);
+    const setTag = (id, on, txt, err) => { const el = $(id); el.classList.toggle('on', !!on); el.classList.toggle('err', !!err); if (on) el.textContent = txt; };
+    setTag('quickTag', S.mode === 'quick', '⚡ QUICK PLAY');
+    setTag('traitorTag', S.traitorMode && S.traitorMode.on, S.traitorMode && S.traitorMode.exposed ? `🕵 TRAITOR EXPOSED: ${S.traitorMode.who}` : S.traitorMode && S.traitorMode.assigned ? '🕵 A TRAITOR HIDES AMONG YOU' : '🕵 TRAITOR HUNT');
+    setTag('haTag', S.ha && S.ha.enabled, S.ha && S.ha.ok === false ? '💡 LIGHTS: ERROR' : '💡 LIGHT SHOW', S.ha && S.ha.ok === false);
+    renderSurge();
+    const cEl = $('council');
+    if (S.council) { cEl.classList.add('on'); $('cTitle').textContent = S.council.title; $('cText').textContent = S.council.text; const mx = Math.max(0, ...S.council.options.map(o => o.voters.length)); $('cOpts').innerHTML = S.council.options.map(o => `<div class="copt ${mx && o.voters.length === mx ? 'lead' : ''}"><b>${esc(o.label)}</b><span>${esc(o.desc)}</span><div class="vd">${o.voters.map(pid => { const pl = S.players.find(x => x.id === pid); return `<i style="color:${PCOL[pl ? pl.color : 0]}"></i>`; }).join('')}</div></div>`).join(''); } else cEl.classList.remove('on');
+    $('paused').classList.toggle('on', !!S.paused); $('thinking').classList.toggle('on', !!(S.aiStatus && S.aiStatus.thinking));
+    const v = $('victory'), done = S.phase === 'victory' || S.phase === 'defeat'; v.classList.toggle('on', done);
+    if (done && lastPhase === 'play' && window.SFX) { SFX.play(S.phase === 'defeat' ? 'defeat' : 'victory'); if (window.SFX) SFX.setMood(S.phase === 'defeat' ? 'tense' : 'calm'); }
+    lastPhase = S.phase;
+    if (done && S.reveal) { const R = S.reveal; $('vReveal').innerHTML = `<h4>SECRET OBJECTIVES</h4>` + R.missions.map(m => `<div>${esc(m.name)} — ${esc(m.title)} ${m.done ? '✅' : m.failed ? '❌' : '…'}</div>`).join('') + (S.traitorMode && S.traitorMode.on ? `<h4>THE TRAITOR</h4><div>${R.traitor ? esc(R.traitor) + (R.exposed ? ' — exposed by the crew' : ' — never caught') : 'No traitor was chosen.'}</div>` : ''); } else $('vReveal').innerHTML = '';
+    if (done) { const rows = S.players.slice().sort((a, b) => b.score - a.score); $('vStats').innerHTML = '<div class="vrow h"><span></span><span>CAPTAIN</span><span>KILLS</span><span>COLONIES</span><span>DAMAGE</span><span>SCORE</span></div>' + rows.map((p, i) => `<div class="vrow ${i === 0 ? 'mvp' : ''}"><span>${i === 0 ? '★' : i + 1}</span><span>${esc(p.name)} · ${p.class}</span><span>${p.kills}</span><span>${p.founded}</span><span>${p.dmg}</span><span class="pt">${p.score}</span></div>`).join(''); }
+    if (done && S.victory) { $('vSmall').textContent = S.phase === 'defeat' ? 'CAMPAIGN OVER' : 'CAMPAIGN COMPLETE'; $('vTitle').textContent = S.victory.title; $('vText').textContent = S.victory.text; v.style.setProperty('--vc', S.phase === 'defeat' ? '#ff647f' : '#6cf0bc'); }
+  }
+
+  /* ───────── 12.14.0 command loop card: era, crew goal, rivalry race, streaks, victory routes ───────── */
+  function renderLoopCard() {
+    const body = document.getElementById('loopBody'); if (!body || !S || !S.players || !S.players.length) return;
+    const lead = S.players[0], pace = lead.pacing, crew = lead.crew; if (!pace || !crew) return;
+    const col = i => PCOL[i] || '#9fb3c8', bar = (pct, color) => `<div class="lp-bar"><i style="width:${Math.max(0, Math.min(100, pct))}%;background:${color}"></i></div>`;
+    const eraLine = `<div class="lp-era"><b>ERA ${pace.era.index + 1} \u00b7 ${esc(pace.era.name)}</b><span>${pace.era.nextIn == null ? 'final era' : `next in ${pace.era.nextIn} cycle${pace.era.nextIn === 1 ? '' : 's'}`}</span></div>`;
+    let goal = ''; if (crew.goal) { const g = crew.goal, seg = (g.contributions || []).filter(c => c.value > 0).map(c => `<i title="${esc(c.name)}: ${c.value}" style="width:${Math.min(100, c.value / g.target * 100)}%;background:${col(c.color)}"></i>`).join(''); goal = `<div class="lp-item"><div class="lp-head"><b>CREW GOAL</b><span>${g.expiresIn} cycles left${crew.streak ? ` \u00b7 \ud83d\udd25${crew.streak}` : ''}</span></div><div class="lp-title">${esc(g.title)}</div><div class="lp-desc">${esc(g.desc)}</div><div class="lp-bar seg">${seg}</div><div class="lp-foot">${g.progress} / ${g.target}</div></div>`; }
+    let race = ''; if (crew.race && !crew.race.done) { const r = crew.race; race = `<div class="lp-item"><div class="lp-head"><b>RIVALRY RACE</b><span>${r.expiresIn} cycles left</span></div><div class="lp-title">${esc(r.title)}</div><div class="lp-desc">${esc(r.desc)}</div>${r.standings.map(s => `<div class="lp-row"><span style="color:${col(s.color)}">${esc(s.name)}</span>${bar(s.pct, col(s.color))}<em>${s.progress}/${r.target}</em></div>`).join('')}</div>`; }
+    const caps = S.players.map(p => { const d = p.directives || {}, v = (p.pacing && p.pacing.closest) || null; return `<div class="lp-cap"><span style="color:${col(p.color)}">${esc(p.name)}</span><em>\ud83d\udd25${d.streak || 0} \u00d7${(d.multiplier || 1).toFixed(1)}${d.shields ? ` \ud83d\udee1${d.shields}` : ''} \u00b7 \u25c8${d.caches || 0}${p.pacing && p.pacing.catchup ? ' \u00b7 AID' : ''}</em>${v ? `<small>${esc(v.title)} ${v.pct}%</small>` : ''}</div>`; }).join('');
+    body.innerHTML = eraLine + goal + race + `<div class="lp-caps">${caps}</div>`;
+  }
+
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  fetch('/api/join-url').then(r => r.json()).then(d => { $('joinUrl').textContent = d.url.replace(/^https?:\/\//, ''); $('lobbyUrl').textContent = d.url.replace(/^https?:\/\//, ''); }).catch(() => { });
+  requestAnimationFrame(frame);
+  window.__tv = { get state() { return S; }, anims, fxQueue };
+})();

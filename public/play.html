@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#071321">
+<script>document.documentElement.dataset.surface=location.pathname==="/mobile"?"mobile":(new URLSearchParams(location.search).get("surface")==="app"?"app":"browser");</script>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>STARFALL | Captain's Console</title>
+<link rel="stylesheet" href="/play.css">
+<link rel="stylesheet" href="/play-ui.css">
+<link rel="stylesheet" href="/mobile.css">
+</head>
+<body>
+<button id="appFullscreen" class="app-fullscreen" type="button" aria-label="Enter full screen" title="Enter full screen">⛶ <span>FULL SCREEN</span></button>
+
+<section id="joinScreen" class="screen">
+  <div class="joinwrap">
+    <div class="eyebrow">STARFALL · DESCENT PROTOCOL</div>
+    <h1>TAKE COMMAND</h1>
+    <p class="sub">Create a civilization from the ground up. Define your people, origins, values, strengths, and the world from which your empire will rise. Your captain class is selected separately.</p>
+    <input id="callsign" maxlength="18" placeholder="YOUR CALLSIGN" autocomplete="off" autocapitalize="characters">
+    <input id="civName" maxlength="28" placeholder="CIVILIZATION NAME" autocomplete="off">
+    <div id="civCreator"></div>
+    <div class="creator-subhead">CHOOSE YOUR EXPEDITION COMMANDER</div><div id="classes"></div>
+    <button id="joinBtn" class="primary big">LAUNCH</button>
+    <div id="joinError" class="error"></div>
+  </div>
+</section>
+
+<section id="ctl" class="screen hidden">
+  <header id="head">
+    <div class="who"><span class="dot" id="myDot"></span><div><b id="myName">CAPTAIN</b><small id="myClass"></small></div></div>
+    <div class="turnpill"><small id="cycLbl">CYCLE</small><b id="turn">1</b></div>
+    <div class="lv"><small id="lvTxt">LV 1</small><div class="bar xp"><i id="xpBar"></i></div></div>
+    <button id="mute" class="mutebtn" aria-label="Sound">🔊</button>
+  </header>
+  <div id="resStrip"></div><div id="expeditionStart" class="expedition-start hidden"><b>YOUR EXPEDITION · NO CITY YET</b><span>Flagship = command and protection. Settler Convoy = founds your first home. Select the Settler Convoy in UNIT COMMAND, move it to a free star-system hex, then choose FOUND COLONY. There is no separate Envoy unit.</span></div>
+  <div id="secretBar" class="hidden"></div>
+  <div id="tutorial" class="hidden"><div class="tutbox"><button id="tutClose" class="ghost">SKIP / CLOSE</button><small>OPTIONAL FLIGHT SCHOOL</small><h2 id="tutTitle"></h2><p id="tutText"></p><div><button id="tutPrev" class="ghost">BACK</button><button id="tutNext" class="primary">NEXT</button></div></div></div>
+  <div id="narr" class="hidden"><div class="narr-head"><small>NARRATOR</small><button id="narrClose" type="button" aria-label="Dismiss narrator message" title="Dismiss">×</button></div><span id="narrText"></span></div>
+
+  <main id="tabs">
+    <div id="tab-map" class="tab on">
+      <aside id="leftRail" class="command-rail left-rail" aria-label="Fleet and strategic status">
+        <div class="rail-heading"><b>COMMAND</b><button class="rail-close" type="button" aria-label="Close command menu">✕</button></div>
+        <div id="councilBox" class="panel council hidden"></div>
+        <div id="campaignMobile" class="panel campaign-mobile"></div>
+        <section id="trainingPanel" class="training-panel" aria-label="Captain training"></section>
+        <section id="directivesPanel" class="directives-panel" aria-label="Command directives"></section>
+        <section id="loopPanel" class="loop-panel" aria-label="Crew, factions and victory routes"></section>
+        <section id="bridgeBrief" class="bridge-brief" aria-label="Strategic status"></section>
+        <div class="fleetcard" id="fleetCard"></div>
+      </aside>
+      <div class="mapwrap"><button id="cancelPlacement" class="placement-cancel hidden" type="button">✕ CANCEL PLACEMENT</button><canvas id="map" aria-label="Interactive galaxy map. Drag to pan, pinch or use the plus and minus buttons to zoom, and tap a unit or system to select it."></canvas><canvas id="map3d" aria-hidden="true"></canvas>
+        <div id="radial" class="hidden"></div><section id="unitCommandDock" class="unit-command-dock" aria-label="Selected unit commands"></section>
+        <div class="mapbtns" aria-label="Map controls"><button id="full" title="Full screen" aria-label="Toggle full screen">⛶<span>FULL</span></button><button id="zin" title="Zoom in" aria-label="Zoom in">＋<span>ZOOM IN</span></button><button id="zout" title="Zoom out" aria-label="Zoom out">－<span>ZOOM OUT</span></button><button id="center" title="Center on active unit" aria-label="Center on active unit">◎<span>MY FLEET</span></button><button id="fxToggle" title="Toggle animated map effects" aria-label="Toggle animated map effects" aria-pressed="true">✧<span>FX ON</span></button><button id="tileGuide" title="Hex and icon guide" aria-label="Open hex and icon guide">ⓘ<span>GUIDE</span></button></div>
+        <div class="map-mobile-rails"><button id="openLeftRail" type="button">☰  COMMAND & FLEET</button><button id="openRightRail" type="button">ORDERS  ⚙</button></div>
+        <div id="mapHud"><div id="mhStat"></div><div class="mhbtns"><button id="mhClose">✕ EXIT</button><span id="mhLive" class="livebadge">TURN-BASED</span></div></div>
+        <div class="map-help" aria-label="Controls: drag to move the map, pinch to zoom, tap a unit to select it">DRAG = PAN&nbsp; · &nbsp;PINCH = ZOOM&nbsp; · &nbsp;TAP = SELECT&nbsp; · &nbsp;END TURN WHEN READY</div><div class="maplegend"><span class="lg reach">MOVE</span><span class="lg foe">TARGET</span><span class="lg system">PLANET</span><span class="lg trade">TRADE LANE</span><span class="lg hazard">⚠ HAZARD</span></div>
+      </div>
+      <aside id="rightRail" class="command-rail right-rail" aria-label="Selection and unit orders">
+        <div class="rail-heading"><b>SELECTION & ORDERS</b><button class="rail-close" type="button" aria-label="Close orders menu">✕</button></div>
+        <div id="inspector" class="panel"></div>
+        <div class="panel action-panel"><div class="ph">ORDERS · <span id="hereName"></span></div><div id="actions" class="agrid"></div></div>
+      </aside>
+    </div>
+
+    <div id="tab-empire" class="tab">
+      <div id="empireSubnav" class="empire-subnav"><button data-empire-sub="civ">CIV</button><button data-empire-sub="research">TECH</button><button data-empire-sub="cities">CITIES</button><button data-empire-sub="captain">CAPTAIN</button><button data-empire-sub="relics">RELICS</button><button data-empire-sub="diplomacy">DIPLO</button><button data-empire-sub="frontier">FRONTIER</button><button data-empire-sub="academy">ACADEMY</button><button data-empire-sub="codex">GALACTOPEDIA</button></div>
+      <div id="civManagement" class="panel civ-management empire-section"></div>
+      <div id="empireResearchPanel" class="panel empire-section"><div class="ph">RESEARCH <span id="rpInfo"></span></div><div id="techs"></div></div>
+      <div id="empireRelicsPanel" class="panel empire-section"><div class="ph">RELIC VAULT <span id="relicCount"></span></div><div id="relics"></div></div>
+      <div id="empireCaptainPanel" class="panel empire-section"><div class="ph">CAPTAIN DEVELOPMENT <span>3.3 SPECIALIZATIONS</span></div><div id="captainProgression"></div></div>
+      <div id="empireDiplomacyPanel" class="panel empire-section"><div class="ph">DIPLOMACY</div><div id="diplo"></div></div>
+      <div id="empireColoniesPanel" class="panel empire-section"><div class="ph">COLONIES & MILITARY</div><div id="colonies"></div></div>
+      <section id="empireExpansionPanel" class="panel empire-section"></section><section id="empireAcademyPanel" class="panel empire-section"></section><section id="empireCodexPanel" class="panel empire-section"></section>
+    </div>
+
+    <div id="tab-log" class="tab">
+      <section id="galacticIntel" class="galactic-intel" aria-label="Galactic operations"></section>
+      <section id="livingSystems" class="galactic-intel" aria-label="Espionage, storylines and continuous economy"></section>
+      <section id="livingWorldsPanel" class="galactic-intel" aria-label="Living planets and planetary development"></section>
+      <section id="livingCosmosPanel" class="galactic-intel cosmos-console" aria-label="Living cosmos command console"></section>
+      <section id="chroniclePanel" class="galactic-intel" aria-label="Galactic Chronicle and campaign storyline"></section>
+      <div class="panel"><div class="ph">SUB/WAVE RADIO</div><p>Listen to your local station while you play.</p><div class="radioctl"><input id="radioUrl" placeholder="http://your-radio-host:7700/stream.mp3"><button id="radioSave">CONNECT</button><button id="radioStop">STOP</button></div><audio id="radioAudio" controls preload="none"></audio></div>
+      <div class="panel"><div class="ph">OPTIONAL TUTORIAL <button id="tutStart" class="ghost">HOW TO PLAY</button></div><span>Learn roles, colonies, research, and combat.</span></div>
+      <div id="secretCard" class="panel hidden"></div>
+      <div id="recapCard" class="panel hidden"></div>
+      <div class="panel"><div class="ph">CREW <span>SCORE</span></div><div id="crewList"></div></div>
+      <div class="panel"><div class="ph">ACHIEVEMENTS <span id="achCount"></span></div><div id="achList"></div></div>
+      <div class="panel"><div class="ph">SHIP'S LOG</div><div id="log"></div></div>
+    </div>
+  </main>
+
+  <nav id="bar">
+    <div class="tabbtns"><button data-tab="map" class="on"><span>⌖</span> BRIDGE</button><button data-tab="empire"><span>⬡</span> EMPIRE</button><button data-tab="log"><span>≋</span> INTEL</button><button id="tutorialNav" class="ghost">TUTORIAL</button></div>
+    <button id="endBtn" class="end-turn" type="button">END TURN →</button>
+  </nav>
+</section>
+
+<div id="sheet" class="hidden"><div class="sheetbox"><div class="ph" id="sheetTitle"></div><div id="sheetBody"></div><button id="sheetClose" class="ghost">CLOSE</button></div></div>
+<div id="surge" class="hidden"><div class="sgwrap"><small id="sgKind"></small><h2 id="sgTitle"></h2><p id="sgDesc"></p><div id="sgCount"></div><div class="sgmeter"><i id="sgFill"></i></div><div id="sgStatus"></div><div id="sgArena"></div><div id="sgResult"></div></div></div>
+<div id="over" class="hidden"><div><small id="overSmall"></small><h1 id="overTitle"></h1><p id="overText"></p></div></div>
+<div id="toast"></div>
+<div id="battlePanel" class="battle-panel hidden" aria-live="polite"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/shared.js"></script>
+<script src="/sfx.js"></script>
+<script src="/starfall3d.js"></script>
+<script src="/play.js"></script>
+<script>
+(()=>{
+ const left=document.getElementById('leftRail'),right=document.getElementById('rightRail');
+ const close=()=>{left?.classList.remove('mobile-open');right?.classList.remove('mobile-open');};
+ document.getElementById('openLeftRail')?.addEventListener('click',()=>{right?.classList.remove('mobile-open');left?.classList.toggle('mobile-open');});
+ document.getElementById('openRightRail')?.addEventListener('click',()=>{left?.classList.remove('mobile-open');right?.classList.toggle('mobile-open');});
+ document.querySelectorAll('.rail-close').forEach(b=>b.addEventListener('click',close));
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
+ window.addEventListener('resize',()=>{if(window.innerWidth>650)close();});
+})();
+</script>
+<script>
+(()=>{
+ const button=document.getElementById('appFullscreen');
+ if(!button)return;
+ const root=document.documentElement;
+ const isFullscreen=()=>!!(document.fullscreenElement||document.webkitFullscreenElement||root.classList.contains('sf-fullscreen-fallback'));
+ const paint=()=>{const active=isFullscreen();button.innerHTML=active?'⛶ <span>EXIT FULL SCREEN</span>':'⛶ <span>FULL SCREEN</span>';button.setAttribute('aria-label',active?'Exit full screen':'Enter full screen');button.title=active?'Exit full screen':'Enter full screen';button.setAttribute('aria-pressed',String(active));};
+ const enter=async()=>{
+   try{
+     if(root.requestFullscreen) await root.requestFullscreen({navigationUI:'hide'});
+     else if(root.webkitRequestFullscreen) root.webkitRequestFullscreen();
+     else root.classList.add('sf-fullscreen-fallback');
+   }catch(error){root.classList.add('sf-fullscreen-fallback');}
+   paint();
+ };
+ const exit=async()=>{
+   try{
+     if(document.exitFullscreen&&document.fullscreenElement) await document.exitFullscreen();
+     else if(document.webkitExitFullscreen&&document.webkitFullscreenElement) document.webkitExitFullscreen();
+   }catch(error){}
+   root.classList.remove('sf-fullscreen-fallback');
+   paint();
+ };
+ button.addEventListener('click',()=>isFullscreen()?exit():enter());
+ document.addEventListener('fullscreenchange',paint);
+ document.addEventListener('webkitfullscreenchange',paint);
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&root.classList.contains('sf-fullscreen-fallback')){root.classList.remove('sf-fullscreen-fallback');paint();}});
+ paint();
+})();
+</script>
+</body>
+</html>

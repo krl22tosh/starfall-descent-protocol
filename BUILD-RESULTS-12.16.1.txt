@@ -1,0 +1,16 @@
+STARFALL 12.16.1 BUILD RESULTS
+
+Automated
+- npm test: 380 tests, 380 pass, 0 fail (12.16.0 as received: 362 of 364, two stale legacy tests).
+- Bot playtest (3 games x 40 cycles x 2 bots): passed, 0 invariant violations; average cycle 146 ms alone (12.14.0 baseline 161 ms).
+- TV harness: the real public/tv.js runs ~500 frames per scenario against a recording canvas with real game state and checks exceptions (also with reduced motion), canvas resolution, camera zoom, label overlap and size, sharp-terrain redraws, stroke widths, touring and settle markers.
+- Nearest-site search: every listed site was founded successfully in a test (parity with the real founding action). Adds about 40 ms to a cold state snapshot with three settlers, nothing when cached.
+
+APKs
+- Not rebuilt. No Android source changed; the apps load the game from the server. Existing 12.14.0 builds keep working and are included under dist/.
+
+Not verified
+- No real TV, phone or browser was used. The harness measures where text and layers are drawn, not how they look. Legibility, colours, animation and the feel of the touring camera need your eyes.
+- Label size (9-12 px) and the 15-38 px target hex size are reasoned defaults.
+- The adaptive graphics thresholds (38 fps down, 56 fps up) are still not measured on a Shield.
+- The phone's new unit chips and site list were checked by source tests and the earlier simulated-page approach, not rendered end to end.

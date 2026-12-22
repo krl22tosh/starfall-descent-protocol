@@ -1,0 +1,69 @@
+gm_action:
+  name: Game Master action
+  description: Control the STARFALL campaign from Home Assistant.
+  fields:
+    action:
+      name: Action
+      required: true
+      selector:
+        select:
+          options:
+            - pause
+            - resume
+            - advance
+            - restart_same
+            - restart_new
+            - quick
+            - standard
+            - end
+            - grant
+            - set_objective
+            - difficulty
+            - doom
+            - timer
+            - traitor
+            - surge
+            - leviathan
+            - spawn
+            - scene
+    text:
+      name: Text
+      description: Optional objective text for set_objective.
+      selector:
+        text:
+delete_player:
+  name: Delete player
+  description: Remove a player and their fleets from the current campaign.
+  fields:
+    player_id:
+      name: Player ID
+      required: true
+      selector:
+        text:
+refresh:
+  name: Refresh
+  description: Request an immediate refresh of STARFALL state.
+
+new_galaxy:
+  name: Generate a pre-made galaxy
+  description: Start a new campaign using one of the named STARFALL galaxy scenarios. This replaces the active campaign after the server creates its automatic backup.
+  fields:
+    map_id:
+      name: Galaxy scenario ID
+      required: true
+      description: Select one of the 41 scenario IDs exposed by the STARFALL Game sensor scenario_catalog attribute (for example map_01).
+      selector:
+        text:
+    seed:
+      name: Seed override
+      description: Optional deterministic seed override. Leave blank to use the scenario's canonical seed.
+      selector:
+        number:
+          min: 1
+          max: 2147483646
+          mode: box
+    randomize_contents:
+      name: Randomize scenario contents
+      description: Keep the selected map identity and shape while randomizing its contents.
+      selector:
+        boolean:

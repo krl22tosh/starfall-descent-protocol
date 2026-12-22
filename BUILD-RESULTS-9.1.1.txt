@@ -1,0 +1,23 @@
+STARFALL 9.1.1 — CODE REVIEW / BUG SQUASH RESULTS
+
+Automated tests: PASS
+  npm test
+  154 passed, 0 failed, 0 skipped.
+
+Static checks: PASS
+  All project JavaScript files parsed with node --check.
+  Inline browser scripts extracted from public HTML parsed successfully.
+  Home Assistant Python integration passed compileall.
+  Package and lockfile versions agree at 9.1.1.
+
+Bug fixed:
+  Added a single in-flight Lite Empire LLM planner guard.
+  Snapshot turn is retained for each request.
+  Stale plans are rejected after the configured decision window.
+  Removed empire IDs are revalidated before a plan is applied.
+  The guard is released on all completion/error paths.
+
+Not performed:
+  Docker build (Docker CLI/daemon unavailable).
+  Live Ollama inference or hardware performance measurement.
+  Live browser/TV/Android/HA end-to-end testing.

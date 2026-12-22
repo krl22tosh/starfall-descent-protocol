@@ -1,0 +1,11 @@
+STARFALL 6.0.0 automated validation
+
+Node syntax checks: PASS
+Python integration compileall: PASS
+JSON validation (package, lockfile, integration manifest): PASS
+Node test suite: 75 passed, 0 failed
+
+Coverage includes: legacy campaign migration, persistent player identity, RTS state and no-turn command flow, flagship selection, real-time UI, no synchronized tactical-round UI, city production, AI faction simulation hooks, Home Assistant panel sensor-ID fallback, websocket registration, existing combat/economy/research/campaign systems.
+
+Runtime HTTP smoke test: NOT COMPLETED. The environment did not have npm dependencies installed and npm ci timed out while attempting dependency retrieval. Docker deployment installs dependencies during image build.
+Android / Android TV APK: NOT BUILT. Browser-first validation remains the target.

@@ -1,0 +1,4 @@
+STARFALL 6.3.1 hotfix build
+
+Changes: first-settlement defeat guard; early-save starter unit recovery; opening ion-storm protection.
+Automated validation: see release test results.

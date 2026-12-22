@@ -1,0 +1,32 @@
+STARFALL 12.8.0 — AUDIT AND VALIDATION RESULTS
+
+Source audited: STARFALL_Descent_Protocol_v12_7_3_BROWSER_TV_FULLSCREEN.zip
+Release: 12.8.0
+
+FIXES
+- Movement action now accepts an explicit owned unitId/id and resolves that unit independently of a stale activeFleetId.
+- Successful movement makes the moved unit active; client move commands pass the selected unit ID.
+- Added regression tests for the Settler Convoy and all production unit designs.
+- Corrected pre-made galaxy shape selection: a handcrafted map now uses its own configured geometry when no shape override is supplied.
+- Scenario library now contains 41 unique named scenarios, descriptions, canonical seeds, and six layout geometries.
+- Confirmed by generating and hashing the actual playable system layouts: all 41 are distinct.
+- GM screen now provides searchable scenario cards with descriptions and balance details.
+- Home Assistant custom integration bumped to 1.8.0; added the new_galaxy service and turn-based/scenario catalog sensor attributes.
+- Home Assistant GM panel now selects and starts a named scenario; removed stale RTS-speed controls and RTS labels.
+- Improved TV, browser, mobile and GM layout collision guards, responsive spacing, focus visibility and telemetry typography.
+- Updated server/package/native Android release metadata to 12.8.0.
+
+AUTOMATED VALIDATION
+- JavaScript syntax checks: passed for server, engine, galaxy generator, player client, browser-TV fullscreen script and Home Assistant panel.
+- GM inline JavaScript syntax checks: passed.
+- Python compileall for custom_components/starfall: passed.
+- Home Assistant services.yaml parsed successfully; services: gm_action, delete_player, refresh, new_galaxy.
+- Focused 12.8.0 regression suite: 5/5 passed.
+- Historical suite, split into batches to avoid runner timeouts: 48/48 + 49/49 + 31/31 + 71/71 + upgrade suite 77/77 = 276/276 passed.
+- ZIP integrity check: performed during release packaging.
+
+LIMITATIONS
+- No live Home Assistant server was connected for a runtime service call.
+- No physical Android phone, Android TV or NVIDIA Shield was available for visual/device testing.
+- CSS overlap checks are static/source-level safeguards, not screenshots from every physical screen size.
+- GM HTTP/Socket.IO administration remains intentionally unauthenticated in this project. Keep it on a trusted LAN or VPN; do not expose it directly to the public internet.

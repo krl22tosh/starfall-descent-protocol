@@ -1,0 +1,5 @@
+STARFALL 5.7.0 build
+
+Changes: practical tutorial, direct city tap-to-production flow, queue unit controls, Home Assistant offline-first setup retry behavior, clarified installation instructions.
+Android APKs are not rebuilt in this release.
+Live Home Assistant runtime/panel registration remains to be verified on the target HA installation.

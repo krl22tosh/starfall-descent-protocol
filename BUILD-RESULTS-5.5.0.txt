@@ -1,0 +1,25 @@
+STARFALL 5.5.0 BUILD AND TEST RESULTS
+====================================
+
+Automated Node tests: 68 passed, 0 failed.
+JavaScript syntax checks: passed for all release JavaScript files (server, game engine, admin helpers, browser clients, TV UI, and Home Assistant panel).
+Python integration syntax: compileall passed (Home Assistant runtime not installed here).
+Admin helper tests: full-map export, private-token exclusion, player deletion cleanup, hidden hostile fleets and full stronghold export passed.
+
+Android APK build attempt:
+  cd android && bash gradlew assembleDebug --no-daemon
+  Result: blocked while downloading https://services.gradle.org/distributions/gradle-9.6.0-bin.zip
+  Error: java.net.UnknownHostException: services.gradle.org
+
+Android TV APK build attempt:
+  cd androidtv && bash gradlew assembleDebug --no-daemon
+  Result: blocked while downloading https://services.gradle.org/distributions/gradle-9.6.0-bin.zip
+  Error: java.net.UnknownHostException: services.gradle.org
+
+Android SDK: not installed in this environment (no sdkmanager, adb, or android.jar found).
+Network: DNS/network access unavailable, so Gradle and Android SDK components could not be downloaded.
+
+No stale 2.7.x APKs have been copied or relabeled as 5.5.0. Build both APKs on a machine with Gradle distribution access, Android SDK Platform 37, Android Build Tools and Java 21. See UPGRADE-5.5.0.md.
+
+Live Node/Express server test: not run because dependencies could not be installed from npm (offline npm cache missing yargs-parser 18.1.3). API routes were syntax-checked; pure admin helper logic is covered by automated tests.
+Home Assistant runtime test: not run because Home Assistant is not installed in this build environment. Integration Python files compile successfully.

@@ -1,0 +1,21 @@
+STARFALL 12.9.2 BUILD RESULTS
+============================
+
+Implemented:
+- Removed the competing AUTO EXPLORE movement implementation from turn.js. Expansion.tick is the single authority, preventing duplicate movement and missed discovery stops.
+- AUTO EXPLORE orders issued from the map command dock are adopted into the persistent Galactic Intel explorer registry.
+- Galactic Intel lists operational Pathfinders, Scouts, Explorers and Survey Vessels. SELECT & AUTO EXPLORE assigns the unit; STOP recalls it.
+- Explorer movement emits camera-follow events. Browser player view and browser TV view follow the moving explorer while leaving the map canvas itself interactive.
+- Special-tile discovery continues to pause exploration immediately for player review.
+- Building placement highlights only valid city hexes, including resource / fertile / orbital / perimeter constraints. Clicking a non-green tile is rejected with a clear prompt.
+- City buildings remain city/settlement construction; ships cannot place city buildings. Settler Convoys remain the colony-founding unit.
+
+Validation:
+- JavaScript syntax checks passed for engine.js, turn.js, expansion.js, public/play.js and public/tv.js.
+- Targeted regression suite: 52 passed, 0 failed.
+- Full npm test was attempted but did not complete within the 300-second execution limit. The partial run showed unrelated pre-existing legacy failures, including an espionage assertion in test/10-8-0-living-systems.test.js. Do not interpret the full suite as passing.
+- Android and Android TV Gradle versionName/versionCode and APK build script are set to 12.9.2 / 12092. APK binaries were not rebuilt in this environment.
+
+Upgrade:
+- Existing save data is retained; no reset is required.
+- Restart the STARFALL server after replacing the application files.

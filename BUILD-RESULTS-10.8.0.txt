@@ -1,0 +1,29 @@
+STARFALL 10.8.0 BUILD RESULTS
+============================
+
+Package metadata: 10.8.0
+Android source metadata: versionCode 1080 / versionName 10.8.0
+Android TV source metadata: versionCode 1080 / versionName 10.8.0
+
+Implemented:
+- Server-authoritative tactical fleet engagement entry and player command panel.
+- Animated TV tactical board with interpolated unit movement, ship silhouettes, hull bars, pulsing shields and event-based weapon tracers.
+- Persistent espionage agents and four real-time covert mission types.
+- Three branching civilization story arcs with costs, rewards and campaign persistence.
+- Real-time colony production, bounded market supply/demand indicators and economic ledger.
+- Pause-aware, capped low-frequency background simulation timer.
+- Additive save initialization; existing .env and data/ are preserved.
+
+Automated verification:
+- `npm test`: 198 passed, 0 failed.
+- `node --check server.js`: passed.
+- `node --check economy.js`: passed.
+- `node --check espionage.js`: passed.
+- `node --check storylines.js`: passed.
+- `node --check battle.js`: passed.
+- `node --check public/play.js`: passed.
+- `node --check public/tv.js`: passed.
+
+Environment limitations:
+- A local live-server smoke test could not start because node_modules are not installed in this build workspace. Docker build, browser interaction, Android APK build and physical NVIDIA Shield testing were not performed.
+- Docker should install the declared dependencies during its normal image build; no new npm dependencies were introduced.

@@ -1,0 +1,26 @@
+STARFALL 12.8.1 — AUDIT AND VALIDATION RESULTS
+
+Source audited: STARFALL_Descent_Protocol_v12_8_0_AUDITED.zip
+
+FIXES
+- battle.js: undefined variable `pid` in hostile return fire threw a ReferenceError when a player ship was destroyed.
+- battle.js: encounters now close as defeat/victory immediately after the hostile phase instead of staying active with no commandable ship.
+- Removed unreachable retired-mining code (engine.js, public/play.js) and duplicate object keys (engine.js, server.js, living_frontier.js).
+- Android phone app: WebView destroyed on leave/error, pause/resume, launcher icon.
+- Android TV app: Back exits from setup screen, control bar no longer swallows keys on setup screen, Menu no longer leaves a background WebView, ExoPlayer replaced by MediaPlayer (no third-party dependency).
+- New route /get-android-tv-app; both APKs bundled in dist/ and public/.
+
+AUTOMATED VALIDATION
+- Full Node suite: see final line below.
+- Live server soak: 3 bot players, 40 turns, no server errors.
+- All 41 pre-made scenarios generated and advanced 4 turns via the GM API: 0 failures.
+- All pages and both APK routes returned HTTP 200.
+- ESLint (undefined variables, dead code) clean apart from intentional globals.
+- APKs: apksigner verify passed (v1/v2/v3); aapt dump badging checked.
+
+LIMITATIONS
+- APKs built with aapt/javac/dx/apksigner (no Gradle/SDK downloads available); not run on any physical phone, Android TV or Shield.
+- Gradle/AGP versions in the Android projects were not verified.
+- No live Home Assistant instance was available.
+# tests 278 # pass 278 # fail 0 
+12.8.2: full suite 278/278 passed
