@@ -77,10 +77,22 @@ The full Node test suite passes 239/239 tests. Engine and player-interface JavaS
 
 The mobile browser controller and both TV views share the authoritative game server state; their layouts and input affordances are intentionally separate.
 
+## Documentation
+
+- [Installation and operations](INSTALLATION.md)
+- [Player guide](PLAYER-GUIDE.md)
+- [Game Master guide](GAME-MASTER-GUIDE.md)
+- [Android and NVIDIA Shield guide](ANDROID-TV-GUIDE.md)
+- [Home Assistant integration guide](HOME-ASSISTANT-GUIDE.md)
+- [Configuration reference](CONFIGURATION-REFERENCE.md)
+- [Troubleshooting](TROUBLESHOOTING.md)
+- [Project story / article draft](docs/WORDPRESS-POST-DRAFT.md)
+
 ## Human–AI Collaboration & Credits
 
-STARFALL is a human-directed project developed through an ongoing collaboration between its creator and AI development tools.
+This is a human-directed project developed with AI assistance. I set the goals, priorities, design direction and acceptance decisions, and I review and test the work.
 
-The project creator establishes the vision, game design, requirements, priorities, platform goals, and gameplay direction; evaluates builds; tests the experience; identifies defects; and decides which changes are accepted. AI tools assist as development collaborators with software architecture, implementation, debugging, research, test development, documentation, and iterative refinement.
+I used Claude, ChatGPT, and Google AI tools, all on their free tiers. I regularly bounced ideas, proposed implementations, and answers between the assistants: I would ask one system for an approach, take it to another for critique or alternatives, compare disagreements, and iterate. This informal cross-review process helped me explore options and catch issues, but it does not guarantee correctness.
 
-The game's creative direction and product decisions are human-led. AI-assisted contributions are reviewed and directed by the project creator. This README describes a collaborative development process, not autonomous AI authorship.
+The AI tools assisted with research, architecture, implementation, troubleshooting, test ideas, and documentation. The project direction and final decisions remained mine. This is not a claim of solo hand-written development, nor a claim that AI autonomously designed, validated, or shipped the project.
+
