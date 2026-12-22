@@ -76,3 +76,11 @@ The full Node test suite passes 239/239 tests. Engine and player-interface JavaS
 - `/gm` — Game Master console.
 
 The mobile browser controller and both TV views share the authoritative game server state; their layouts and input affordances are intentionally separate.
+
+## Human–AI Collaboration & Credits
+
+STARFALL is a human-directed project developed through an ongoing collaboration between its creator and AI development tools.
+
+The project creator establishes the vision, game design, requirements, priorities, platform goals, and gameplay direction; evaluates builds; tests the experience; identifies defects; and decides which changes are accepted. AI tools assist as development collaborators with software architecture, implementation, debugging, research, test development, documentation, and iterative refinement.
+
+The game's creative direction and product decisions are human-led. AI-assisted contributions are reviewed and directed by the project creator. This README describes a collaborative development process, not autonomous AI authorship.
