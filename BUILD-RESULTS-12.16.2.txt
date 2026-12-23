@@ -1,0 +1,24 @@
+STARFALL 12.16.2 BUILD / VERIFICATION STATUS
+
+Repository changes
+- Version remains 12.16.2 and is now read dynamically from package.json by /healthz.
+- Telemetry already reads package.json; its source header is updated to 12.16.2.
+- Express X-Powered-By disclosure is disabled.
+- Added conservative HTTP response headers: X-Content-Type-Options, Referrer-Policy, X-Permitted-Cross-Domain-Policies.
+- No GM access, GM route, GM authentication, CORS, or authorization behavior was changed.
+- No save schema, simulation cadence, browser protocol, Android source, or APK was changed.
+
+Verification added
+- Release metadata consistency regression test.
+- HTTP security-header regression test.
+
+Not run in this editing session
+- npm test
+- Bot playtest / fuzz suite
+- Docker build or live server startup
+- Browser end-to-end / visual regression
+- Physical Android phone or NVIDIA Shield TV verification
+
+Deployment note
+- Keep the existing data directory and .env file. This is an additive server/web change and does not require campaign reset.
+- Existing Android 12.14.0 WebView clients remain intended to work with this backward-compatible server release.
