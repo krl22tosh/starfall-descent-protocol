@@ -17,5 +17,5 @@ test('12.16.3 equal-value frontier targets use stable coordinate tie-breaking', 
 });
 
 test('12.16.3 package metadata identifies the release', () => {
-  assert.equal(require('../package.json').version, '12.20.0');
+  assert.equal(require('../package.json').version, '12.21.0');
 });

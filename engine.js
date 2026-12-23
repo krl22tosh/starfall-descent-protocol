@@ -1015,7 +1015,7 @@ function checkTech(g, pid) {
   log(g, `CIVILIZATION TECHNOLOGY UNLOCKED: ${t.name}. ${t.desc}`, 'sys'); fx(g, 'tech', { name: t.name, desc: t.desc, branch: t.branch });
   beat(g, 'tech', `The science council unlocks ${t.name}. ${t.desc}`, 6);
   if (!g.ach.scholar) award(g, 'scholar', p || null); if (E.techs.length >= 5) award(g, 'polymath', p || null);
-  refreshAll(g); g.colonies.forEach(c => { const old = c.maxHp; c.maxHp = colonyMaxHp(g, c); c.hp += c.maxHp - old; });
+  refreshAll(g); g.colonies.forEach(c => { const old = c.maxHp; c.maxHp = colonyMaxHp(g, c); c.hp = Math.min(c.maxHp, c.hp + Math.max(0, c.maxHp - old)); });
   if (id === 'aegis') g.colonies.forEach(c => { c.hp += 30; });
   if (p) gainXp(g, p, 20); else rewardAll(g, 20);
   if (p && !startQueuedResearch(g, p)) autoResearch(g, p.id);
@@ -1447,7 +1447,7 @@ function act(g, p, type, a = {}) {
       if (!hasTech(g, b.tech, p.id)) throw Error(`Requires ${TECHS[b.tech].name}.`); if (g.wonders.includes(a.b)) throw Error('That wonder already stands somewhere in the Reach.');
       if (colony.pop < 3) throw Error('Wonders need a colony of population 3 or more.');
       pay(g, { alloys: b.alloys, crystals: b.crystals, credits: b.credits, _disc: 1 }); f.ap--;
-      colony.wonders.push(a.b); g.wonders.push(a.b); g.colonies.forEach(c => { const old = c.maxHp; c.maxHp = colonyMaxHp(g, c); c.hp += c.maxHp - old; }); refreshAll(g); gainXp(g, p, 80);
+      colony.wonders.push(a.b); g.wonders.push(a.b); g.colonies.forEach(c => { const old = c.maxHp; c.maxHp = colonyMaxHp(g, c); c.hp = Math.min(c.maxHp, c.hp + Math.max(0, c.maxHp - old)); }); refreshAll(g); gainXp(g, p, 80);
       log(g, `WONDER COMPLETED: ${b.name} at ${colony.name}!`, 'sys'); fx(g, 'wonder', { q: colony.q, r: colony.r, name: b.name, desc: b.desc, color: p.color });
       beat(g, 'wonder', `${p.name} completes the ${b.name} at ${colony.name}. Nothing like it has stood in the Reach in a thousand years.`, 8); award(g, 'wonder_maker', p); p.builds++; p.t.builds++; return {};
     }

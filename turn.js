@@ -71,7 +71,7 @@ function completeCityProject(g, p, c, q) {
   const entry = { id: q.item, q: site.q, r: site.r, level: 1, wonder }; c.buildingSites.push(entry);
   const tile = g.tiles[key(site.q, site.r)]; if (tile) tile.cityBuilding = { cityId: c.id, buildingId: q.item, level: 1, ownerPid: p.id, wonder };
   if (wonder) { c.wonders = c.wonders || []; c.wonders.push(q.item); g.wonders.push(q.item); }
-  g.colonies.forEach(x => { const old = x.maxHp; x.maxHp = E.colonyMaxHp(g, x); if (x.maxHp > old) x.hp = Math.min(x.maxHp, x.hp + (x.maxHp - old)); });
+  g.colonies.forEach(x => { const old = x.maxHp; x.maxHp = E.colonyMaxHp(g, x); x.hp = Math.min(x.maxHp, x.hp + Math.max(0, x.maxHp - old)); }); // 12.21: clamp — hull never sits over its maximum
   p.builds = (p.builds || 0) + 1; if (p.t) p.t.builds = (p.t.builds || 0) + 1; E.gainXp(g, p, wonder ? 80 : 12);
   E.log(g, wonder ? `WONDER COMPLETED: ${q.name} at ${c.name}!` : `${q.name} completed at ${c.name}.`, wonder ? 'sys' : 'econ');
   if (wonder) { E.fx(g, 'wonder', { q: site.q, r: site.r, name: q.name, desc: def.desc, color: p.color }); E.beat(g, 'wonder', `${p.name} completes the ${q.name} at ${c.name}. Nothing like it has stood in the Reach in a thousand years.`, 8); E.award(g, 'wonder_maker', p); E.refreshAll(g); }
@@ -80,6 +80,7 @@ function completeCityProject(g, p, c, q) {
 }
 
 function produce(g) {
+  g.colonies.forEach(c=>{if(c.maxHp&&c.hp>c.maxHp)c.hp=c.maxHp;}); // 12.21: hull clamp (faction capitals showed 210/120)
   const aggregate = { credits:0, alloys:0, crystals:0, food:0, research:0, influence:0 };
   const cityIncome = (c, p) => {
     const y = E.KINDS[c.kind] ? E.KINDS[c.kind].y : {}, tier=Math.max(1,Number(c.tier)||1), m = (1 + (c.pop - 1) * .2) * (1 + (tier-1)*.06), level=id=>Math.max(1,Number(c.buildingLevels?.[id])||1), scale=id=>1+.25*(level(id)-1);
@@ -166,6 +167,19 @@ function produce(g) {
     ownBeacons.forEach(b=>{if(R.credits>=1)R.credits-=1;else{b.hp-=5;if(b.hp<=0){g.beacons=g.beacons.filter(x=>x!==b);E.log(g,'A communications beacon falls dark after its upkeep is missed.','event');}}if(connectedBeaconIds.has(b.id))inc.influence+=1;});
     for(const k of ['credits','alloys','crystals','food','influence']){const n=Math.round(inc[k]||0);R[k]=Math.max(0,(R[k]||0)+n);aggregate[k]+=n;}
     p.researchIncome=Math.round(inc.research||0);p.research+=(p.researchIncome||0);E.checkTech(g,p.id);
+    // 12.21 fleet upkeep: warships beyond a free allowance (scaled by
+    // colonies and population) cost escalating credits and alloys, so a
+    // 72-ship armada is a budget decision, not a free default. A Leviathan
+    // task force still fits inside a developed civilization's allowance.
+    const warships=g.fleets.filter(f=>f.owner==='terran'&&f.playerId===p.id&&f.hp>0&&!f.noncombatant&&(f.atk||0)>0&&f.unitDesign!=='settler'&&!f.mercenary).length;
+    const allowance=6+cities.length*4+Math.floor(cities.reduce((n,c)=>n+(c.pop||1),0)/2);
+    const excess=Math.max(0,warships-allowance);
+    const upkeepCredits=excess?excess*2+Math.floor(excess*excess/20):0;
+    const upkeepAlloys=excess?Math.ceil(excess/3):0;
+    if(excess){const paidCredits=Math.min(R.credits||0,upkeepCredits),paidAlloys=Math.min(R.alloys||0,upkeepAlloys);R.credits-=paidCredits;R.alloys-=paidAlloys;
+      if(paidCredits<upkeepCredits||paidAlloys<upkeepAlloys)E.log(g,`FLEET UPKEEP SHORTFALL: ${p.name} cannot fully maintain ${warships} warships (${excess} over the ${allowance}-ship allowance). Treasury drained; consider scrapping hulls or growing the tax base.`,'econ');
+      else if(g.turn%4===0)E.log(g,`Fleet upkeep: ${p.name} pays ${upkeepCredits} credits and ${upkeepAlloys} alloys to maintain ${warships} warships (${excess} over allowance).`,'econ');}
+    p.fleetUpkeep={warships,allowance,excess,credits:upkeepCredits,alloys:upkeepAlloys};
     p.civ.income={...inc}; p.civ.score=E.civilizationScore(g,p.id);
   }
   // Legacy world treasury remains a read-only aggregate for the bridge HUD and old saves.
@@ -522,8 +536,11 @@ function executePlayerOrders(g) {
   for (const u of g.fleets.filter(x=>x.owner==='terran'&&x.hp>0&&!x.embarkedOn&&x.orders&&x.orders.mode!=='none')) {
     const o=u.orders, p=g.players.find(x=>x.id===u.playerId); if(!p) continue;
     if(o.mode==='fortify'){u.mp=0;u.orders.fortifyProgress=(u.orders.fortifyProgress||0)+1;if(u.orders.fortifyProgress>=2&&!u.orders.fortified){u.fort=Math.max(u.fort||0,3);u.orders.fortified=true;E.log(g,`${u.name} completes a fortified field camp. It will gain extra defense when attacked while holding this position.`,'sys');E.fx(g,'build',{q:u.q,r:u.r,name:'Fortified Camp',color:p.color});}continue;}
-    if(o.mode==='alert') { const threat=g.fleets.filter(x=>x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(2,u.vision||2)).sort((a,b)=>dist(a,u)-dist(b,u))[0]; if(threat&&o.lastAlertContactId!==threat.id){o.lastAlertContactId=threat.id;o.lastAlertTurn=g.turn;E.log(g,`${u.name} holds position on ALERT: hostile contact detected ${dist(threat,u)} sectors away. Issue a command to engage, retreat or reposition.`,'combat');E.fx(g,'banner',{text:'UNIT ALERT',sub:`${u.name} detected ${threat.name||'a hostile contact'}. Awaiting your command.`,color:'#ff647f'});} continue; }
-    if(o.mode==='path'&&o.target){const target=o.target;const enemy=g.fleets.find(x=>x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(1,u.vision||2));const here=g.tiles[`${u.q},${u.r}`];if(enemy||(here?.special&&!here.special.discovered)){u.orders.mode='none';E.log(g,`${u.name} paused its route: ${enemy?'hostile contact in range':'special discovery requires your decision'}.`,'combat');E.fx(g,'banner',{text:enemy?'HOSTILE CONTACT':'SPECIAL DISCOVERY',sub:`${u.name} has paused and awaits orders.`,color:'#ff647f'});}else if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');}else{moveToward(g,u,target,Math.max(1,u.move||1),true);const at=g.tiles[`${u.q},${u.r}`],threatAfter=g.fleets.some(x=>x!==u&&x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(1,u.vision||2));if(at?.special&&!at.special.discovered){u.orders.mode='none';E.log(g,`${u.name} reached a special discovery and is awaiting your command.`,'event');}else if(threatAfter){u.orders.mode='none';E.log(g,`${u.name} paused its path because an enemy entered detection range. Awaiting your command.`,'combat');E.fx(g,'banner',{text:'HOSTILE CONTACT',sub:`${u.name} has paused its route.`,color:'#ff647f'});}else if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');}}u.mp=0;continue;}
+    if(o.mode==='paused'){ // 12.21: bounded pause — resume the route after two cycles instead of silently abandoning it (settlers died this way).
+      if(g.turn-(o.pausedTurn||g.turn)>=2&&o.target){u.orders={mode:'path',target:o.target};E.log(g,`${u.name} resumes its route to ${o.target.q},${o.target.r} after pausing for ${o.reason||'review'}.`,'sys');}
+      continue; }
+    if(o.mode==='alert') { u.mp=0; const threat=g.fleets.filter(x=>x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(2,u.vision||2)).sort((a,b)=>dist(a,u)-dist(b,u))[0]; if(threat&&o.lastAlertContactId!==threat.id){o.lastAlertContactId=threat.id;o.lastAlertTurn=g.turn;E.log(g,`${u.name} holds position on ALERT: hostile contact detected ${dist(threat,u)} sectors away. Still holding on ALERT — no orders needed unless you want to engage.`,'combat');E.fx(g,'banner',{text:'UNIT ALERT',sub:`${u.name} detected ${threat.name||'a hostile contact'}. Holding position on ALERT.`,color:'#ff647f'});} continue; }
+    if(o.mode==='path'&&o.target){const target=o.target;const enemy=g.fleets.find(x=>x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(1,u.vision||2));const here=g.tiles[`${u.q},${u.r}`];if(enemy||(here?.special&&!here.special.discovered)){u.orders={mode:'paused',target,pausedTurn:g.turn,reason:enemy?'hostile contact':'special discovery'};E.log(g,`${u.name} paused its route: ${enemy?'hostile contact in range':'special discovery requires your decision'}.`,'combat');E.fx(g,'banner',{text:enemy?'HOSTILE CONTACT':'SPECIAL DISCOVERY',sub:`${u.name} has paused and awaits orders.`,color:'#ff647f'});}else if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');}else{moveToward(g,u,target,Math.max(1,u.move||1),true);const at=g.tiles[`${u.q},${u.r}`],threatAfter=g.fleets.some(x=>x!==u&&x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(1,u.vision||2));if(at?.special&&!at.special.discovered){u.orders={mode:'paused',target,pausedTurn:g.turn,reason:'special discovery'};E.log(g,`${u.name} reached a special discovery and is awaiting your command.`,'event');}else if(threatAfter){u.orders={mode:'paused',target,pausedTurn:g.turn,reason:'hostile contact'};E.log(g,`${u.name} paused its path because an enemy entered detection range. Awaiting your command.`,'combat');E.fx(g,'banner',{text:'HOSTILE CONTACT',sub:`${u.name} has paused its route.`,color:'#ff647f'});}else if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');}}u.mp=0;continue;}
     if(o.mode==='patrol'&&Array.isArray(o.route)&&o.route.length>=2){const target=o.route[(o.patrolIndex||0)%o.route.length];if(u.q===target.q&&u.r===target.r)o.patrolIndex=((o.patrolIndex||0)+1)%o.route.length;const next=o.route[o.patrolIndex||0];moveToward(g,u,next,Math.max(0,u.move||1));u.mp=0;}
     // AUTO EXPLORE is resolved by Expansion.tick only. A second resolver here caused scouts to move twice per cycle and skip special-discovery stops.
 
