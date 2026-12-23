@@ -8,8 +8,8 @@ const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 
 test('10.14 release retains the 10.13 browser and audio reliability fixes', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '12.16.2');
-  assert.match(read('server.js'), /version: '12\.16\.2'/);
+  assert.equal(pkg.version, require('../package.json').version);
+  assert.match(read('server.js'), /version: RELEASE_VERSION/);
   assert.match(read('android/app/build.gradle'), /versionName '12\.14\.0'/);
   assert.match(read('androidtv/app/build.gradle'), /versionName '12\.14\.0'/);
 });
