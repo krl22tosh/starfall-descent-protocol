@@ -131,7 +131,7 @@
     ctx.restore();
   }
   function drawEnemy(f, a, x, y) {
-    const col = FC[f.owner] || '#f55', r = size * (f.type === 'leviathan' ? 1.7 : f.type === 'brood' ? .66 : .5);
+    const col = FC[f.owner] || '#f55', r = size * (f.type === 'leviathan' ? 1.7 : f.type === 'brood' ? .72 : .66);
     ctx.save(); ctx.translate(x, y);
     if (f.type === 'leviathan') {
       glowDot(0, 0, r * 2.6, '#ff3b5c', .35 + .1 * Math.sin(T * 3));
@@ -155,14 +155,14 @@
   function drawFleet(f, a) {
     if (a.hidden) return;
     const p = P(a.q, a.r), x = p.x, y = p.y - Math.sin(T * 2 + a.q) * size * .04;
-    if (f.hp <= 0) { ctx.fillStyle = '#ff647f88'; ctx.font = `${size * .8}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('✖', x, y + size * .25); return; }
-    const player = f.owner === 'terran', col = player ? pcol(f.playerId) : FC[f.owner];
+    if (f.hp != null && Number.isFinite(Number(f.hp)) && f.hp <= 0) { ctx.save(); ctx.strokeStyle = '#9aabba'; ctx.fillStyle = '#182838'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x,y,size*.25,0,7); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x-size*.16,y-size*.16); ctx.lineTo(x+size*.16,y+size*.16); ctx.moveTo(x+size*.16,y-size*.16); ctx.lineTo(x-size*.16,y+size*.16); ctx.stroke(); ctx.restore(); return; }
+    const player = f.owner === 'terran', col = player ? pcol(f.playerId) : (FC[f.owner] || '#ff647f');
     if (player && f.relics && f.relics.length) { ctx.save(); ctx.translate(x, y); for (let i = 0; i < f.relics.length; i++) { const id = f.relics[i], relicCol = id === 'blackhole_shield' ? '#a78bfa' : id === 'precursor_lance' ? '#d36bff' : '#63eaff'; ctx.strokeStyle = relicCol; ctx.lineWidth = id === 'blackhole_shield' ? 2.4 : 1.3; ctx.globalAlpha = .7 + .25 * Math.sin(T * 3 + i); ctx.shadowColor = relicCol; ctx.shadowBlur = id === 'blackhole_shield' ? 16 : 8; ctx.beginPath(); ctx.ellipse(0, 0, size * (.8 + i * .13), size * (.38 + i * .08), T * (.2 + i * .08), T + i * 2.1, T + i * 2.1 + 4.2); ctx.stroke(); } ctx.restore(); }
     if (player) drawPlayerShip(f, a, x, y, col); else drawEnemy(f, a, x, y);
     if(f.fort>=3){ctx.save();ctx.strokeStyle='#8df5b7';ctx.lineWidth=2.5;ctx.setLineDash([5,4]);ctx.beginPath();ctx.arc(x,y,size*.92,0,7);ctx.stroke();ctx.restore();}
     if (f.stun) { ctx.strokeStyle = '#ffe36a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, size * .7, T * 6, T * 6 + 4); ctx.stroke(); }
-    const bw = size * (f.type === 'leviathan' ? 2.4 : 1.1), by = y - size * (f.type === 'leviathan' ? 1.9 : .85), pct = Math.max(0, f.hp / f.maxHp);
-    ctx.fillStyle = '#000a'; ctx.fillRect(x - bw / 2 - 1, by - 1, bw + 2, 5); ctx.fillStyle = pct < .35 ? '#ff647f' : player ? '#6cf0bc' : col; ctx.fillRect(x - bw / 2, by, bw * pct, 3);
+    const bw = size * (f.type === 'leviathan' ? 2.4 : 1.1), by = y - size * (f.type === 'leviathan' ? 1.9 : .85), pct = f.hp == null || !Number.isFinite(Number(f.hp)) || !(f.maxHp > 0) ? 1 : Math.max(0, Number(f.hp) / Number(f.maxHp));
+    ctx.fillStyle = '#000a'; ctx.fillRect(x - bw / 2 - 1, by - 1, bw + 2, 5); ctx.fillStyle = f.hp == null ? '#a9b9c8' : pct < .35 ? '#ff647f' : player ? '#6cf0bc' : col; ctx.fillRect(x - bw / 2, by, bw * pct, 3);
     if (f.maxShield && f.shield > 0) { ctx.fillStyle = '#7ec8ff'; ctx.fillRect(x - bw / 2, by - 3, bw * Math.min(1, f.shield / f.maxShield), 2); }
     if (f.nem) { ctx.save(); ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.shadowColor = '#ff3b5c'; ctx.shadowBlur = 16; ctx.globalAlpha = .7 + .3 * Math.sin(T * 5); ctx.beginPath(); ctx.arc(x, y, size * .85, 0, 7); ctx.stroke(); ctx.restore(); ctx.font = `${size * .6}px sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd166'; ctx.fillText('☠', x, by - size * .15); ctx.font = `900 ${Math.max(9, size * .3)}px "Segoe UI",sans-serif`; ctx.fillStyle = '#ffd166'; ctx.shadowColor = '#000'; ctx.shadowBlur = 5; label(`★${f.nem.rank} ${f.name.toUpperCase()}`, x, y, { px: 11, off: Math.max(16, size * cam.z * 1.05 + 4), pri: 6, minEff: 10, color: '#ffd166', weight: 900 }); ctx.shadowBlur = 0; }
     if (player) { const pl = S.players.find(z => z.id === f.playerId); label((pl && pl.ready ? '✓ ' : '') + f.name.toUpperCase(), x, y, { px: 11, off: Math.max(15, size * cam.z * .98 + 4), pri: pl && pl.fleetId === f.id ? 5 : 4, minEff: 12, color: col, weight: 800 }); }
