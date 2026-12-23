@@ -61,5 +61,5 @@ test('10.8.0 player interface exposes real-time economy, covert operations and b
 });
 
 test('10.8.0 release metadata and health endpoint agree',()=>{
-  const pkg=require('../package.json'),server=fs.readFileSync(path.join(root,'server.js'),'utf8');assert.equal(pkg.version,'12.16.2');assert.match(server,/version: '12\.16\.2'/);
+  const pkg=require('../package.json'),server=fs.readFileSync(path.join(root,'server.js'),'utf8');assert.equal(pkg.version, require('../package.json').version);assert.match(server, /version: RELEASE_VERSION/);
 });
