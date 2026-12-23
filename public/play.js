@@ -446,7 +446,7 @@
       if (col && col.ownerPid === me.id) out.push({ icon: '🏙', label: 'CITY · TRAIN UNITS', primary: true, run: () => openCityProduction(col.id) });
       (fleet.unitDesign === 'settler' ? [] : foesAt(h.q, h.r).filter(f => hostileId(f.fid))).forEach(f => {
         const d = dist(fleet, f.e);
-        if (d <= fleet.range) out.push({ icon: '⚔', label: 'ATTACK', danger: true, primary: true, disabled: ap < 1, run: () => send('attack', { kind: f.kind, id: f.id }) });
+        if (d <= fleet.range) out.push({ icon: '⚔', label: 'ATTACK', danger: true, primary: true, disabled: ap < 1, run: () => send('attack', { kind: f.kind, id: f.id, unitId: fleet.id }) });
         else out.push({ icon: '⇢', label: 'ADVANCE', run: () => advance(f.e) });
         const rng = { broadside: fleet.range, overload: 2, rift: 3 }[ab.id];
         if (rng && d <= rng) out.push({ icon: ABICON[ab.id], label: ab.name.toUpperCase().slice(0, 9), danger: true, disabled: ap < 1 || me.energy < ab.cost, run: () => send('ability', { kind: f.kind, id: f.id }) });
@@ -539,7 +539,7 @@
   function bindInspector() {
     const el = $('inspector'), mv = el.querySelector('#mv'); if (mv) mv.onclick = () => send('move', { ...sel, unitId: fleet?.id }).then(() => { navigator.vibrate && navigator.vibrate(15); });
     el.querySelector('#openCityFromInspector')?.addEventListener('click',()=>{const c=colonyAt(sel.q,sel.r);if(c)openCityProduction(c.id);});
-    el.querySelectorAll('.atk').forEach(b => b.onclick = () => send('attack', { kind: b.dataset.kind, id: b.dataset.id }).then(() => { navigator.vibrate && navigator.vibrate([30, 40, 30]); }));
+    el.querySelectorAll('.atk').forEach(b => b.onclick = () => send('attack', { kind: b.dataset.kind, id: b.dataset.id, unitId: fleet.id }).then(() => { navigator.vibrate && navigator.vibrate([30, 40, 30]); }));
     el.querySelectorAll('.adv').forEach(b => b.onclick = () => advance({ q: +b.dataset.q, r: +b.dataset.r }));
     const pb = el.querySelector('#pingBtn'); if (pb) pb.onclick = () => { socket.emit('ping', { q: sel.q, r: sel.r }); sfx('ping'); toast('Pinged on the big screen.'); };
   }
