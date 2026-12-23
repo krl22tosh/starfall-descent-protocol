@@ -60,3 +60,22 @@ body.cine::before{top:0}body.cine::after{bottom:0;animation-name:cineInB}
 @keyframes cineIn{from{transform:translateY(-100%)}}@keyframes cineInB{from{transform:translateY(100%)}}
 html.tv-large{font-size:118%}html.tv-large #banner .b-text{font-size:1.18em}html.tv-large #ticker,html.tv-large #story{font-size:1.15em}
 @media (prefers-reduced-motion:reduce){body.cine::before,body.cine::after{animation:none}#loopCard .lp-bar i{transition:none}}
+
+
+/* 12.17.0 — readable large-screen layout and safe card scrolling */
+#side{bottom:clamp(72px,8vh,96px);gap:clamp(8px,.7vw,14px)}
+#side .card,#side .card.grow{min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#side .card.grow{flex:1 1 auto}
+#side .card h3{font-size:clamp(12px,.78vw,16px);line-height:1.25}
+#researchCard .tname{font-size:clamp(18px,1.25vw,24px)}
+#researchCard .tdesc{font-size:clamp(12px,.8vw,16px);line-height:1.4}
+#crew .crew-top{font-size:clamp(13px,.85vw,17px)}
+#crew .crew-top .cl,#crew .crew-top .rd{font-size:clamp(11px,.68vw,14px)}
+#comms .msg p{font-size:clamp(13px,.85vw,17px);line-height:1.4}
+#comms .msg b{font-size:clamp(10px,.65vw,13px)}
+#unitLegend{position:fixed;left:clamp(14px,1.6vw,30px);top:clamp(104px,11vh,132px);z-index:4;display:flex;gap:clamp(10px,1vw,18px);align-items:center;padding:8px 12px;border:1px solid #36536b;border-radius:10px;background:#061323d9;color:#dceaf5;font-size:clamp(11px,.72vw,14px);letter-spacing:.05em;pointer-events:none}
+#unitLegend span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#unitLegend i{display:inline-block;width:18px;height:5px;border-radius:5px}
+#unitLegend .hull{background:#6cf0bc}#unitLegend .shield{background:#7ec8ff}#unitLegend .unknown{background:#a9b9c8}
+@media(max-height:800px){#side{bottom:clamp(62px,7vh,78px)}#unitLegend{top:clamp(92px,10vh,112px)}}
+@media(max-width:900px){#unitLegend{display:none}}
