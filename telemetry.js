@@ -1,5 +1,5 @@
 'use strict';
-/* STARFALL 12.16.0 — Telemetry. A small, bounded recorder so balance can be tuned from data.
+/* STARFALL 12.16.2 — Telemetry. A small, bounded recorder so balance can be tuned from data.
  * Records, per resolved cycle: wall-clock resolution time, and how many idle assets each captain left on the
  * table when ending the turn. `summary()` rolls that together with the directive, cache, crew, training and
  * fault counters already kept on the game. Everything is plain JSON, capped in size, and never throws.
