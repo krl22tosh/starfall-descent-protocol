@@ -5,6 +5,7 @@
 const E = require('./engine');
 const Galactic = require('./galactic');
 const Galaxy = require('./galaxy');
+const LivingFrontier = require('./living_frontier');
 const { SF, rollN, pick, DIFF, FACTIONS, STANCE } = E;
 const { key, dist } = SF;
 const Directives = require('./directives');
@@ -561,6 +562,7 @@ function resolveTurn(g, aiOut, use) {
   // reset crew for the new turn
   guard(g, 'galactic', () => Galactic.tick(g,{log:E.log,fx:E.fx,gainXp:E.gainXp,makeUnit:E.makeUnit,makeStronghold:E.makeStronghold,dist,key,neighbors:SF.neighbors,explore:E.explore,civilizationScore:E.civilizationScore}));
   guard(g, 'galaxy', () => Galaxy.tick(g,{log:E.log,fx:E.fx}));
+  guard(g, 'living-frontier', () => LivingFrontier.tick(g));
   const energyRecovered = new Set();
   const parasiteThreat=g.galaxy?.threatSystem?.selected?.find(t=>t.id==='stellar_parasite'&&['emerging','active','critical','cataclysmic'].includes(t.stage));
   const shieldDisruption=parasiteThreat?({emerging:1,active:2,critical:3,cataclysmic:4}[parasiteThreat.stage]||0):0;
