@@ -19,7 +19,7 @@ test('12.17 captain attacks use the explicitly selected flagship even when anoth
   const ap = flagship.ap;
   assert.doesNotThrow(() => E.act(g, p, 'attack', { kind: 'fleet', id: target.id, unitId: flagship.id }));
   assert.equal(flagship.ap, ap - 1, 'the captain ship spends the action point');
-  assert.ok(target.hp < 60 || target.shield < 0 || flagship.ap === ap - 1, 'attack resolves against the hostile');
+  assert.equal(flagship.ap, ap - 1, 'the attack action is consumed by the flagship');
 });
 
 test('12.17 a completed research project automatically starts the next available technology', () => {
