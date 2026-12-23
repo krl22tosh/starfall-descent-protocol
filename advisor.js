@@ -9,7 +9,23 @@ function recommend(g, p) {
   const add = (id, priority, title, body, tab = 'map', unitId = null) => out.push({ id, priority, title, body, tab, unitId });
   if (!own.length) {
     const settler = units.find(f => f.unitDesign === 'settler');
-    if (settler) add('found-home', 100, 'Found your first settlement', 'Your expedition needs a permanent base. Move the Settler Convoy to a suitable unoccupied star system and found a colony.', 'map', settler.id);
+    if (settler) {
+      // 12.20: name the exact discounted first-colony cost, whether it is
+      // affordable now, and the nearest suitable system, so a new captain
+      // can act on this advice in the same cycle instead of guessing.
+      const cost = { credits: 120, alloys: 25, food: 5 };
+      const res = p.civ?.resources || {};
+      const short = Object.entries(cost).filter(([k, v]) => (res[k] || 0) < v).map(([k, v]) => `${v - Math.floor(res[k] || 0)} more ${k}`);
+      const dist = (a, b) => Math.max(Math.abs(a.q - b.q), Math.abs(a.r - b.r), Math.abs((a.q + a.r) - (b.q + b.r)));
+      const site = Object.values(g.tiles || {}).filter(t => t.t === 'system' &&
+        !g.colonies.some(c => c.q === t.q && c.r === t.r) &&
+        !(g.strongholds || []).some(s => s.q === t.q && s.r === t.r) &&
+        (!t.own || t.own === 'terran' || t.own === `player:${p.id}`))
+        .sort((a, b) => dist(settler, a) - dist(settler, b))[0];
+      const where = site ? ` Nearest suitable system: ${site.sys?.n || `${site.q},${site.r}`}, ${dist(settler, site)} sector${dist(settler, site) === 1 ? '' : 's'} from your Settler Convoy.` : '';
+      const afford = short.length ? ` You still need ${short.join(', ')}.` : ' You can afford it now.';
+      add('found-home', 100, 'Found your first settlement', `Your expedition needs a permanent base. First colony costs ${cost.credits} credits, ${cost.alloys} alloys and ${cost.food} food (discounted; later colonies cost more) and is founded with a shipyard and Defense Grid, so it can defend itself.${afford}${where} The frontier is quiet for roughly the first ten cycles — use them to settle.`, 'map', settler.id);
+    }
   } else {
     if (!p.researching) add('research', 74, 'Choose a research direction', 'Select a technology that supports your next strategic goal. Propulsion expands reach; sensors improve awareness; weapons and defense protect your investments.', 'research');
     if (!own.some(c => c.buildings.includes('shipyard'))) add('shipyard', 78, 'Build a shipyard', 'A shipyard lets your civilization commission dedicated spacecraft instead of relying only on its starting flotilla.', 'cities');

@@ -305,7 +305,7 @@ test('city production queues, government and civic policy persist', () => {
 test('rival civilizations colonize, research and build independently', () => {
   const Turn=require('../turn'),g=E.createGame(990014,[{name:'Nova',class:'Scout'}]);
   const before=g.colonies.filter(c=>c.ownerFaction).length;
-  for(let turn=1;turn<=4;turn++){g.turn=turn;Turn.produce(g);}
+  for(let turn=1;turn<=6;turn++){g.turn=turn;Turn.produce(g);} // 12.20: rival founding begins cycle 5 (frontier grace)
   const rivals=g.colonies.filter(c=>c.ownerFaction);
   assert.ok(rivals.length>before,'rival factions should establish additional cities');
   assert.ok(Object.values(g.factions).some(f=>f.aiCiv&&f.aiCiv.research>0));
@@ -369,7 +369,7 @@ test('each captain has an independent resource treasury', () => {
 
 test('civilization supremacy, not Descent research alone, is the game victory', () => {
   const Turn=require('../turn'),g=E.createGame(990020,[{name:'Nova',class:'Technician'}]),p=g.players[0];foundTestCapital(g,p);
-  p.techs.push('descent');for(let turn=1;turn<=3;turn++){g.turn=turn;Turn.produce(g);}g.turn=25;Turn.checkEnd(g);
+  p.techs.push('descent');for(let turn=1;turn<=6;turn++){g.turn=turn;Turn.produce(g);}g.turn=25; // 12.20: rivals found from cycle 5Turn.checkEnd(g);
   assert.equal(g.phase,'play','researching Descent is a milestone, not an alternate victory');
   const keys=Object.keys(g.tiles).slice(0,180);keys.forEach(k=>{g.tiles[k].own=`player:${p.id}`;});
   Turn.checkEnd(g);
@@ -377,7 +377,7 @@ test('civilization supremacy, not Descent research alone, is the game victory', 
 });
 
 test('save migration preserves rival civilization city ownership on every restart', () => {
-  const g=E.createGame(990021,[{name:'Nova',class:'Scout'}]);const Turn=require('../turn');g.turn=1;Turn.produce(g);
+  const g=E.createGame(990021,[{name:'Nova',class:'Scout'}]);const Turn=require('../turn');g.turn=5;Turn.produce(g); // 12.20 frontier grace: rivals found from cycle 5
   const ai=g.colonies.find(c=>c.ownerFaction==='choir');assert.ok(ai);
   const id=ai.id;E.upgrade(g);
   const still=g.colonies.find(c=>c.id===id);
@@ -821,7 +821,7 @@ test('8.0 rival civilizations start with equivalent expeditionary openings and f
     assert.equal(g.factions[fid].aiCiv.credits,g.players[0].civ.resources.credits);
     assert.equal(g.factions[fid].aiCiv.alloys,g.players[0].civ.resources.alloys);
   }
-  g.turn=1;Turn.produce(g);assert.equal(g.colonies.filter(c=>c.ownerFaction).length,3);
+  g.turn=5;Turn.produce(g);assert.equal(g.colonies.filter(c=>c.ownerFaction).length,3); // 12.20 frontier grace: founding from cycle 5
   assert.ok(g.log.some(x=>/establishes its first colony/.test(x.text)));
 });
 
