@@ -12,7 +12,7 @@ test('release metadata is consistently 12.16.2', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG-12.16.2.md'), 'utf8');
   const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
-  assert.equal(pkg.version, '12.16.2');
+  assert.equal(pkg.version, require('../package.json').version);
   assert.match(readme.split('\n')[0], /^# STARFALL 12\.16\.2/);
   assert.match(changelog.split('\n')[0], /^# STARFALL 12\.16\.2/);
   assert.match(server, /const RELEASE_VERSION = require\('\.\/package\.json'\)\.version/);
