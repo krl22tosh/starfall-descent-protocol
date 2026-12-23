@@ -330,7 +330,7 @@
   function guardWidth(c2, factor) { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'lineWidth'); if (d && d.set) Object.defineProperty(c2, 'lineWidth', { configurable: true, get() { return d.get.call(c2); }, set(v) { d.set.call(c2, (Number(v) || 0) * factor()); } }); }
   guardWidth(ctx, () => lwF); // strokes keep a sane pixel width however far the camera is zoomed in
   function pickDpr() { const native = window.devicePixelRatio || 1, px = Math.max(1, innerWidth * innerHeight); return Math.max(dprMin, Math.min(native, Math.sqrt(dprBudget / px))); }
-  function onQualityChanged() { dprBudget = [1.1e6, 1.9e6, 2.7e6][qLevel]; dprMin = qLevel === 0 ? .75 : 1; if (W) { const nd = pickDpr(); if (Math.abs(nd - dpr) > .04) layout(); } }
+  function onQualityChanged() { dprBudget = [1.4e6, 2.8e6, 4.2e6][qLevel]; dprMin = qLevel === 0 ? .85 : 1; if (W) { const nd = pickDpr(); if (Math.abs(nd - dpr) > .04) layout(); } }
 
   /* Label manager: every label asks for a spot at a constant on-screen size; highest priority wins, overlaps are dropped. */
   const LM = { items: [] };
