@@ -79,3 +79,18 @@ html.tv-large{font-size:118%}html.tv-large #banner .b-text{font-size:1.18em}html
 #unitLegend .hull{background:#6cf0bc}#unitLegend .shield{background:#7ec8ff}#unitLegend .unknown{background:#a9b9c8}
 @media(max-height:800px){#side{bottom:clamp(62px,7vh,78px)}#unitLegend{top:clamp(92px,10vh,112px)}}
 @media(max-width:900px){#unitLegend{display:none}}
+
+
+/* 12.18.0 — fixed shared command theatre; no user-operated scrolling. */
+html,body{overflow:hidden!important}
+#side{min-height:0;overflow:hidden!important;display:flex;flex-direction:column;gap:clamp(5px,.55vw,10px)}
+#side .card,#side .card.grow{min-height:0;overflow:hidden!important;overscroll-behavior:none;scrollbar-width:none;flex:1 1 0}
+#side .card::-webkit-scrollbar,#council::-webkit-scrollbar,.cosmos-tv-card::-webkit-scrollbar{display:none}
+#side .card h3{margin:0 0 .35em;font-size:clamp(11px,.72vw,15px)}
+#side .card p,#side .card li,#side .card span{line-height:1.22}
+#council{overflow:hidden!important;max-height:min(24vh,210px)}
+.cosmos-tv-card{max-height:none!important;overflow:hidden!important}
+#narration p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#ticker{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+@media(max-height:800px){#side{bottom:clamp(62px,7vh,78px)}#side .card{padding:clamp(7px,.65vw,12px)}}
+@media(max-height:620px){#side{top:58px;bottom:68px;gap:4px}#side .card{padding:6px}#side .card p,#side .card li,#side .card span{font-size:10px;line-height:1.12}}
