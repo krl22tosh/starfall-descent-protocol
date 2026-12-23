@@ -102,3 +102,8 @@ Automated test coverage is added for release metadata and the HTTP security head
 ## STARFALL 12.16.3 — Living Frontier
 
 Autonomous explorers now retain the captain-selected exploration priority until explicitly changed or recalled. Equal-scoring frontier destinations use deterministic coordinate tie-breakers. This is an additive gameplay update; campaign saves, client protocols, and GM access behavior are unchanged. See `CHANGELOG-12.16.3.md` for details and verification status.
+
+
+## STARFALL 12.16.4 — Living Frontier & Economy
+
+This release adds persistent, one-time rewards for personally charted frontier discoveries, independent AI empire outposts that claim unoccupied star systems, and per-colony economic feedback covering production, food consumption, net resource rates, logistics, and shortages. Existing saves migrate additively. GM access and existing client protocols are unchanged. See `CHANGELOG-12.16.4.md`.

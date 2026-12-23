@@ -26,8 +26,8 @@ const WORKS = [
   {id:'galactic_defense',name:'Galactic Defense Network',desc:'A distributed early-warning and defensive lattice.',cost:{alloys:800,crystals:360,credits:520},turns:16,effect:'Improves crisis response across the known galaxy'}
 ];
 function ensure(g){
-  const lf=g.livingFrontier||(g.livingFrontier={version:1,regions:{},firstContacts:{},events:[],history:[],news:[],works:[],milestones:{},corporations:[],mercenaryOffers:[],rivalries:{},ancient:{cycle:3,fragments:[],revealed:false},beyond:{unlocked:false,threshold:0},planetary:{},lastEventTurn:0});
-  lf.version=1;lf.regions=lf.regions||{};lf.firstContacts=lf.firstContacts||{};lf.events=lf.events||[];lf.history=lf.history||[];lf.news=lf.news||[];lf.works=lf.works||[];lf.milestones=lf.milestones||{};lf.corporations=lf.corporations||[];lf.mercenaryOffers=lf.mercenaryOffers||[];lf.rivalries=lf.rivalries||{};lf.ancient=lf.ancient||{cycle:3,fragments:[],revealed:false};lf.beyond=lf.beyond||{unlocked:false,threshold:0};lf.planetary=lf.planetary||{};
+  const lf=g.livingFrontier||(g.livingFrontier={version:1,regions:{},firstContacts:{},events:[],history:[],news:[],works:[],milestones:{},corporations:[],mercenaryOffers:[],rivalries:{},ancient:{cycle:3,fragments:[],revealed:false},beyond:{unlocked:false,threshold:0},planetary:{},discoveries:{},lastDiscoveryScanTurn:-1,lastEventTurn:0});
+  lf.version=1;lf.regions=lf.regions||{};lf.firstContacts=lf.firstContacts||{};lf.events=lf.events||[];lf.history=lf.history||[];lf.news=lf.news||[];lf.works=lf.works||[];lf.milestones=lf.milestones||{};lf.corporations=lf.corporations||[];lf.mercenaryOffers=lf.mercenaryOffers||[];lf.rivalries=lf.rivalries||{};lf.ancient=lf.ancient||{cycle:3,fragments:[],revealed:false};lf.beyond=lf.beyond||{unlocked:false,threshold:0};lf.planetary=lf.planetary||{};lf.discoveries=lf.discoveries||{};lf.lastDiscoveryScanTurn=Number.isInteger(lf.lastDiscoveryScanTurn)?lf.lastDiscoveryScanTurn:-1;
   if(!lf.corporations.length)lf.corporations=[['Helix Dynamics','industrial'],['Meridian Exchange','trade'],['Asterion Biologics','biological'],['Peregrine Systems','logistics'],['Obsidian Research','science']].map(([name,sector],i)=>({id:`corp-${i+1}`,name,sector,capital:180+ i*45,influence:20+i*5,stance:'independent',level:1,headquarters:null}));
   if(!lf.mercenaryOffers.length)lf.mercenaryOffers=[{id:'merc-sentinel',name:'Sentinel Security Wing',role:'escort',cost:260,upkeep:8,atk:13,hp:95,move:3},{id:'merc-vanguard',name:'Frontier Vanguard Company',role:'assault',cost:340,upkeep:12,atk:17,hp:115,move:3},{id:'merc-surveyor',name:'Far Horizon Surveyors',role:'exploration',cost:220,upkeep:5,atk:7,hp:72,move:4}];
   // Preserve deterministic region descriptors for already charted frontier sectors.
@@ -42,6 +42,32 @@ function ensure(g){
 function addHistory(lf,turn,type,text){lf.history.unshift({turn,type,text});lf.history=lf.history.slice(0,100);lf.news.unshift({turn,category:type,headline:text});lf.news=lf.news.slice(0,60);}
 function tick(g){
  const lf=ensure(g),turn=g.turn||0;
+ // Convert newly charted player sectors into persistent, useful discoveries.
+ // The record is keyed by player + coordinate so reloading or revisiting never pays twice.
+ if(lf.lastDiscoveryScanTurn!==turn){
+  lf.lastDiscoveryScanTurn=turn;
+  for(const p of g.players||[]){
+   const seen=g.playerExplored?.[p.id]||{};
+   for(const [coord,flag] of Object.entries(seen)){
+    if(!flag)continue;
+    const tile=g.tiles?.[coord];if(!tile)continue;
+    const id=p.id+':'+coord;if(lf.discoveries[id])continue;
+    const special=tile.special&&tile.special.discovered;
+    const system=tile.t==='system';
+    const deposit=!!tile.res;
+    if(!special&&!system&&!deposit)continue;
+    const resources=p.civ?.resources||(p.civ={resources:{}}).resources;
+    let reward={};
+    if(special){reward={research:18,credits:35};p.research=(p.research||0)+18;resources.credits=(resources.credits||0)+35;}
+    else if(system){reward={credits:24,research:8};resources.credits=(resources.credits||0)+24;p.research=(p.research||0)+8;}
+    else if(deposit){const key=({'titanium':'alloys','helium':'energy','xenocrystal':'crystals','rare-earth':'components'})[tile.res]||tile.res;reward={[key]:12};resources[key]=(resources[key]||0)+12;}
+    const kind=special?'anomaly':system?'star_system':'resource_deposit';
+    lf.discoveries[id]={id,ownerPid:p.id,coordinate:coord,kind,name:special?String(tile.special.kind||'Unknown anomaly').replaceAll('_',' '):system?(tile.sys?.n||'Uncharted system'):`${tile.res} deposit`,turn,reward,claimed:true};
+    addHistory(lf,turn,'discovery',`${p.civ?.name||p.name} catalogued ${lf.discoveries[id].name}; survey teams secured ${Object.entries(reward).map(([k,v])=>v+' '+k).join(', ')}.`);
+    g.log=g.log||[];g.log.unshift({turn,text:`FRONTIER DISCOVERY — ${lf.discoveries[id].name}: ${Object.entries(reward).map(([k,v])=>'+'+v+' '+k).join(', ')}.`,kind:'event'});
+   }
+  }
+ }
  // Independent powers have their own small autonomous agenda and can expand without player contact.
  const ai=g.galaxy?.aiEmpires?.roster||[];
  for(const civ of ai.filter(x=>x.independent)){
@@ -71,5 +97,5 @@ function tick(g){
 function firstContact(g,pid,civId,approach){const lf=ensure(g),p=g.players.find(x=>x.id===pid);if(!p)throw Error('Captain not found.');const civ=(g.galaxy?.aiEmpires?.roster||[]).find(x=>x.id===civId&&x.independent);if(!civ)throw Error('That independent civilization is not available for contact.');const prior=lf.firstContacts[civId]||{status:'unknown',language:0,trust:0,exchanges:[]};if(prior.status==='allied')throw Error('This civilization is already allied with you.');const modes=['science','trade','culture','defense'];if(!modes.includes(approach))throw Error('Choose a valid first-contact approach.');const cost={science:{credits:35,research:10},trade:{credits:60},culture:{influence:20},defense:{alloys:25,credits:20}}[approach];for(const[k,v]of Object.entries(cost)){if(k==='research'){if((p.research||0)<v)throw Error(`Requires ${v} research.`);}else if((p.civ.resources[k]||0)<v)throw Error(`Requires ${v} ${k}.`);}for(const[k,v]of Object.entries(cost)){if(k==='research')p.research-=v;else p.civ.resources[k]-=v;}prior.language=clamp(prior.language+(approach==='science'?25:approach==='culture'?18:8),0,100);prior.trust=clamp(prior.trust+(approach==='trade'?18:approach==='defense'?14:approach==='culture'?12:8),0,100);prior.exchanges.push({turn:g.turn,approach});prior.status=prior.language>=70&&prior.trust>=55?'translated':prior.language>=25?'contact':'signal';lf.firstContacts[civId]=prior;addHistory(lf,g.turn,'contact',`${p.civ.name||p.name} initiated ${approach} contact with ${civ.name||civId}.`);return {contact:prior,civilization:{id:civ.id,name:civ.name||civ.id}};}
 function startWork(g,pid,workId){const lf=ensure(g),p=g.players.find(x=>x.id===pid),def=WORKS.find(x=>x.id===workId);if(!p||!def)throw Error('Select a valid Great Work.');if(lf.works.some(x=>x.id===workId&&x.status!=='destroyed'))throw Error('This Great Work already exists in this campaign.');for(const[k,v]of Object.entries(def.cost))if((p.civ.resources[k]||0)<v)throw Error(`Requires ${v} ${k}.`);for(const[k,v]of Object.entries(def.cost))p.civ.resources[k]-=v;const w={id:def.id,name:def.name,desc:def.desc,effect:def.effect,ownerPid:pid,cost:{...def.cost},progress:0,required:def.turns,status:'building',startedTurn:g.turn};lf.works.push(w);addHistory(lf,g.turn,'wonder',`${p.civ.name||p.name} began construction of ${w.name}.`);return w;}
 function hireMercenary(g,pid,offerId){const lf=ensure(g),p=g.players.find(x=>x.id===pid),offer=lf.mercenaryOffers.find(x=>x.id===offerId);if(!p||!offer)throw Error('Mercenary contract is unavailable.');if((p.civ.resources.credits||0)<offer.cost)throw Error(`Requires ${offer.cost} credits.`);const home=g.colonies.find(c=>c.ownerPid===pid);if(!home)throw Error('Establish a colony before hiring mercenary forces.');p.civ.resources.credits-=offer.cost;const f={id:`merc-${crypto.randomUUID()}`,owner:'terran',playerId:pid,name:offer.name,type:'Mercenary '+offer.role,domain:'space',q:home.q,r:home.r,hp:offer.hp,maxHp:offer.hp,shield:Math.floor(offer.hp*.2),maxShield:Math.floor(offer.hp*.2),atk:offer.atk,move:offer.move,vision:2,range:1,mp:0,ap:0,mercenary:true,mercenaryUpkeep:offer.upkeep,contractUntil:g.turn+8,orders:{mode:'none',route:[]}};g.fleets.push(f);addHistory(lf,g.turn,'mercenary',`${p.civ.name||p.name} hired ${offer.name} for an eight-cycle contract.`);return {fleet:f,contractUntil:f.contractUntil};}
-function publicState(g){const lf=ensure(g);return {regions:Object.values(lf.regions),events:lf.events,news:lf.news.slice(0,20),firstContacts:lf.firstContacts,works:lf.works.map(w=>({...w})),milestones:lf.milestones,corporations:lf.corporations,mercenaryOffers:lf.mercenaryOffers,rivalries:Object.values(lf.rivalries),ancient:lf.ancient,beyond:lf.beyond,planetary:lf.planetary,history:lf.history.slice(0,30),independentCivilizations:(g.galaxy?.aiEmpires?.roster||[]).filter(x=>x.independent).map(c=>({id:c.id,name:c.name,government:c.government,frontier:c.frontier||{},credits:c.credits,military:c.military,techs:(c.techs||[]).length}))};}
+function publicState(g){const lf=ensure(g);return {regions:Object.values(lf.regions),events:lf.events,news:lf.news.slice(0,20),firstContacts:lf.firstContacts,works:lf.works.map(w=>({...w})),milestones:lf.milestones,corporations:lf.corporations,mercenaryOffers:lf.mercenaryOffers,rivalries:Object.values(lf.rivalries),ancient:lf.ancient,beyond:lf.beyond,planetary:lf.planetary,history:lf.history.slice(0,30),discoveries:Object.values(lf.discoveries).slice(-60),independentCivilizations:(g.galaxy?.aiEmpires?.roster||[]).filter(x=>x.independent).map(c=>({id:c.id,name:c.name,government:c.government,frontier:c.frontier||{},credits:c.credits,military:c.military,techs:(c.techs||[]).length}))};}
 module.exports={ensure,tick,firstContact,startWork,hireMercenary,publicState,WORKS};
