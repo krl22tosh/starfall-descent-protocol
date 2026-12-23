@@ -57,12 +57,16 @@ function tick(g){
     const deposit=!!tile.res;
     if(!special&&!system&&!deposit)continue;
     const resources=p.civ?.resources||(p.civ={resources:{}}).resources;
-    let reward={};
-    if(special){reward={research:18,credits:35};p.research=(p.research||0)+18;resources.credits=(resources.credits||0)+35;}
-    else if(system){reward={credits:24,research:8};resources.credits=(resources.credits||0)+24;p.research=(p.research||0)+8;}
-    else if(deposit){const key=({'titanium':'alloys','helium':'energy','xenocrystal':'crystals','rare-earth':'components'})[tile.res]||tile.res;reward={[key]:12};resources[key]=(resources[key]||0)+12;}
+    let reward={},tier='common';
+    // Seeded rarity adds meaningful variation without introducing save-state randomness.
+    const roll=hash(String(g.seed)+':'+p.id+':'+coord+':discovery')%100;
+    tier=special?(roll<8?'legendary':roll<38?'rare':'uncommon'):(roll<3?'legendary':roll<15?'rare':roll<42?'uncommon':'common');
+    const payout={common:{credits:16,research:5},uncommon:{credits:26,research:9},rare:{credits:44,research:18},legendary:{credits:78,research:34}};
+    if(special){tier=tier==='common'?'uncommon':tier;const v=payout[tier];reward={research:v.research+8,credits:v.credits+12};p.research=(p.research||0)+reward.research;resources.credits=(resources.credits||0)+reward.credits;}
+    else if(system){const v=payout[tier];reward={credits:v.credits,research:v.research};resources.credits=(resources.credits||0)+v.credits;p.research=(p.research||0)+v.research;}
+    else if(deposit){const key=({'titanium':'alloys','helium':'credits','xenocrystal':'crystals','rare-earth':'research'})[tile.res]||tile.res;const amount=tier==='legendary'?36:tier==='rare'?24:tier==='uncommon'?16:10;reward={[key]:amount};if(key==='research')p.research=(p.research||0)+amount;else resources[key]=(resources[key]||0)+amount;}
     const kind=special?'anomaly':system?'star_system':'resource_deposit';
-    lf.discoveries[id]={id,ownerPid:p.id,coordinate:coord,kind,name:special?String(tile.special.kind||'Unknown anomaly').replaceAll('_',' '):system?(tile.sys?.n||'Uncharted system'):`${tile.res} deposit`,turn,reward,claimed:true};
+    lf.discoveries[id]={id,ownerPid:p.id,coordinate:coord,kind,tier,name:special?String(tile.special.kind||'Unknown anomaly').replaceAll('_',' '):system?(tile.sys?.n||'Uncharted system'):String(tile.res)+' deposit',turn,reward,claimed:true};
     addHistory(lf,turn,'discovery',`${p.civ?.name||p.name} catalogued ${lf.discoveries[id].name}; survey teams secured ${Object.entries(reward).map(([k,v])=>v+' '+k).join(', ')}.`);
     g.log=g.log||[];g.log.unshift({turn,text:`FRONTIER DISCOVERY — ${lf.discoveries[id].name}: ${Object.entries(reward).map(([k,v])=>'+'+v+' '+k).join(', ')}.`,kind:'event'});
    }
