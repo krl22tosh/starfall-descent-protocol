@@ -143,7 +143,7 @@ test('12.14 long autoplay with every system active stays fault-free and serializ
 test('12.14 telemetry summarises directives, caches, crew and cycle cost and stays bounded',()=>{
   const Telemetry=require('../telemetry');const {g,a}=two(141018);Directives.refill(g,a);a.dir.caches=5;for(let i=0;i<5;i++)Directives.open(g,a,H());
   for(let i=0;i<150;i++){Telemetry.record(g,{ms:10+i,idle:Telemetry.snapshotIdle(g)});}
-  const s=Telemetry.summary(g);assert.equal(s.version,'12.16.2');assert.equal(g.telemetry.cycles.length,120);assert.ok(s.cycle.avgMs>0&&s.cycle.maxMs===159);
+  const s=Telemetry.summary(g);assert.equal(s.version,require('../package.json').version);assert.equal(g.telemetry.cycles.length,120);assert.ok(s.cycle.avgMs>0&&s.cycle.maxMs===159);
   const pa=s.players.find(p=>p.id===a.id);assert.equal(pa.caches.opened,5);assert.equal(pa.caches.common+pa.caches.rare+pa.caches.epic+pa.caches.legendary+pa.caches.unique,5);assert.equal(pa.directives.issued,3);
   assert.doesNotThrow(()=>JSON.stringify(s));assert.ok(fsExists('public/telemetry.html'));
 });
