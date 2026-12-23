@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.16.2",
+  "version": "12.16.3",
   "private": true,
-  "description": "STARFALL 12.16.2 — release integrity, safer HTTP defaults, and living-galaxy stability.",
+  "description": "STARFALL 12.16.3 — persistent explorer priorities and deterministic frontier routing.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
