@@ -1018,7 +1018,7 @@ function checkTech(g, pid) {
   refreshAll(g); g.colonies.forEach(c => { const old = c.maxHp; c.maxHp = colonyMaxHp(g, c); c.hp += c.maxHp - old; });
   if (id === 'aegis') g.colonies.forEach(c => { c.hp += 30; });
   if (p) gainXp(g, p, 20); else rewardAll(g, 20);
-  if (p) startQueuedResearch(g, p);
+  if (p && !startQueuedResearch(g, p)) autoResearch(g, p.id);
 }
 // 12.10.0 — research queue: when a project finishes, begin the next available queued technology.
 function startQueuedResearch(g, p) {
@@ -1294,16 +1294,18 @@ function act(g, p, type, a = {}) {
     return { story: null };
   }
   if (type === 'attack') {
-    if (f.unitDesign === 'settler') throw Error('Settler Convoys cannot attack. Escort them with combat units.');
-    needAp(1);
+    const attacker = a.unitId || a.id ? g.fleets.find(x => x.id === (a.unitId || a.id) && x.owner === 'terran' && x.playerId === p.id && x.hp > 0 && !x.embarkedOn) : f;
+    if (!attacker) throw Error('Select an operational ship before attacking.');
+    if (attacker.unitDesign === 'settler') throw Error('Settler Convoys cannot attack. Escort them with combat units.');
+    if (attacker.ap < 1) throw Error('This ship has no action points remaining.');
     const tgt = a.kind === 'stronghold' ? g.strongholds.find(s => s.id === a.id) : a.kind === 'colony' ? g.colonies.find(c => c.id === a.id) : g.fleets.find(x => x.id === a.id && x.hp > 0 && (x.owner !== 'terran' || x.playerId !== p.id));
     if (!tgt) throw Error('Target unavailable.'); if(tgt.noncombatant)throw Error('Civilian refugee convoys are noncombatants. Escort or rescue them instead.');
     const enemyPlayer = tgt.owner === 'terran' && tgt.playerId && tgt.playerId !== p.id;
     const enemyColony = a.kind === 'colony'; const fid = tgt.owner || tgt.faction || tgt.ownerFaction;
     if (enemyPlayer ? playerRelation(g,p.id,tgt.playerId).status !== 'war' : enemyColony ? (tgt.ownerPid ? playerRelation(g,p.id,tgt.ownerPid).status !== 'war' : !isHostile(g,fid)) : !isHostile(g, fid)) throw Error(enemyPlayer || (enemyColony && tgt.ownerPid) ? 'You are not at war with that civilization.' : `That power is not at war with you.`);
     if (!vis.has(key(tgt.q, tgt.r))) throw Error('Target is hidden in the fog.');
-    if (dist(f, tgt) > f.range) throw Error(f.range > 1 ? 'Target is out of range (2 hexes).' : 'Target is out of range. Move adjacent first.');
-    f.ap--; if (enemyColony) { const hit=strike(g,f,tgt,{}); if(hit.hit){p.dmg+=hit.dmg;p.t.dmg+=hit.dmg;} fx(g,'attack',{from:{q:f.q,r:f.r},to:{q:tgt.q,r:tgt.r},dmg:hit.dmg,hit:hit.hit,crit:hit.crit,owner:'terran',color:p.color,kind:'cannon',target:tgt.id}); log(g,`${p.name} ${hit.hit?'strikes':'misses'} ${tgt.name}${hit.hit?' for '+hit.dmg:''}.`,'combat'); if(tgt.hp<=0)colonyDestroyed(g,tgt); return; } if (enemyPlayer) { const hit=strike(g,f,tgt,{}); if(hit.hit){p.dmg+=hit.dmg;p.t.dmg+=hit.dmg;} fx(g,'attack',{from:{q:f.q,r:f.r},to:{q:tgt.q,r:tgt.r},dmg:hit.dmg,hit:hit.hit,owner:'terran',color:p.color,kind:'laser',target:tgt.id}); log(g,`${p.name} attacks ${tgt.name}.`,'combat'); if(tgt.hp<=0)downFleet(g,tgt); return; } return doAttack(g, p, f, tgt, {});
+    if (dist(attacker, tgt) > attacker.range) throw Error(attacker.range > 1 ? 'Target is out of range (2 hexes).' : 'Target is out of range. Move adjacent first.');
+    attacker.ap--; if (enemyColony) { const hit=strike(g,attacker,tgt,{}); if(hit.hit){p.dmg+=hit.dmg;p.t.dmg+=hit.dmg;} fx(g,'attack',{from:{q:attacker.q,r:attacker.r},to:{q:tgt.q,r:tgt.r},dmg:hit.dmg,hit:hit.hit,crit:hit.crit,owner:'terran',color:p.color,kind:'cannon',target:tgt.id}); log(g,`${p.name} ${hit.hit?'strikes':'misses'} ${tgt.name}${hit.hit?' for '+hit.dmg:''}.`,'combat'); if(tgt.hp<=0)colonyDestroyed(g,tgt); return; } if (enemyPlayer) { const hit=strike(g,attacker,tgt,{}); if(hit.hit){p.dmg+=hit.dmg;p.t.dmg+=hit.dmg;} fx(g,'attack',{from:{q:attacker.q,r:attacker.r},to:{q:tgt.q,r:tgt.r},dmg:hit.dmg,hit:hit.hit,owner:'terran',color:p.color,kind:'laser',target:tgt.id}); log(g,`${p.name} attacks ${tgt.name}.`,'combat'); if(tgt.hp<=0)downFleet(g,tgt); return; } return doAttack(g, p, attacker, tgt, {});
   }
   if (type === 'plantBeacon') {
     needAp(1); if (!['beacon_tender','engineer'].includes(f.unitDesign)) throw Error('A Beacon Tender or Engineer Corps unit is required.');
