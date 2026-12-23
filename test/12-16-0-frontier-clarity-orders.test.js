@@ -58,13 +58,13 @@ test('12.16.0 distant path order persists and reaches its selected destination o
 });
 
 
-test('12.16.0 path order stops on a special tile and waits for a player decision', () => {
+test('12.16.0 path order pauses on a special tile (12.21: bounded pause, auto-resumes)', () => {
   const g=E.createGame(1216006,[]),p=E.addPlayer(g,'Discovery Captain','Scout',{});
   const u=g.fleets.find(x=>x.playerId===p.id&&x.unitDesign==='settler');
   const target=E.SF.neighbors(u.q,u.r).find(t=>g.tiles[E.SF.key(t.q,t.r)]?.t!=='hole'&&!g.fleets.some(x=>x!==u&&x.hp>0&&x.q===t.q&&x.r===t.r));
   assert.ok(target);g.tiles[E.SF.key(target.q,target.r)].special={kind:'ancient_knowledge',discovered:false};
   E.act(g,p,'unitOrder',{id:u.id,order:'path',q:target.q,r:target.r});Turn.executePlayerOrders(g);
-  assert.deepEqual({q:u.q,r:u.r},target);assert.equal(u.orders.mode,'none');
+  assert.deepEqual({q:u.q,r:u.r},target);assert.equal(u.orders.mode,'paused');assert.deepEqual(u.orders.target,target);
 });
 
 test('12.16.0 fortify takes two resolution cycles and creates stronger defense', () => {
