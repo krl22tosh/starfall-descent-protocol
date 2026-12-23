@@ -9,7 +9,7 @@ const root = path.join(__dirname, '..');
 
 test('ten distinct galactic threats exist and a campaign can select all ten', () => {
   assert.ok(G.THREAT_CATALOG.length >= 20, 'the catalogue retains the expanded threat roster');
-  assert.equal(new Set(G.THREAT_CATALOG.map(t => t.id)).size, 10);
+  assert.equal(new Set(G.THREAT_CATALOG.map(t => t.id)).size, G.THREAT_CATALOG.length);
   const galaxy = G.generate({ seed: 77123, threatCount: 10 });
   assert.equal(galaxy.threatSystem.selected.length, 10);
   assert.ok(galaxy.threatSystem.selected.some(t => t.kind === 'forcebound'));
