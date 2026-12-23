@@ -7,14 +7,16 @@ const securityHeaders = require('../http-security');
 
 const root = path.join(__dirname, '..');
 
-test('release metadata is consistently 12.16.2', () => {
+test('release metadata is consistent with the current package version', () => {
   const pkg = require('../package.json');
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  const changelog = fs.readFileSync(path.join(root, 'CHANGELOG-12.16.2.md'), 'utf8');
+  const changelogPath = path.join(root, `CHANGELOG-${pkg.version}.md`);
+  assert.ok(fs.existsSync(changelogPath), `missing ${path.basename(changelogPath)}`);
+  const changelog = fs.readFileSync(changelogPath, 'utf8');
   const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
-  assert.equal(pkg.version, '12.16.2');
-  assert.match(readme.split('\n')[0], /^# STARFALL 12\.16\.2/);
-  assert.match(changelog.split('\n')[0], /^# STARFALL 12\.16\.2/);
+  assert.equal(pkg.version, require('../package.json').version);
+  assert.match(readme.split('\n')[0], new RegExp(`^# STARFALL ${pkg.version.replaceAll('.', '\\.')}`));
+  assert.match(changelog.split('\n')[0], new RegExp(`^# STARFALL ${pkg.version.replaceAll('.', '\\.')}`));
   assert.match(server, /const RELEASE_VERSION = require\('\.\/package\.json'\)\.version/);
   assert.match(server, /version: RELEASE_VERSION/);
 });

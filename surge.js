@@ -20,7 +20,7 @@ const live = s => s && s.status !== 'done';
 function start(g, kind, opts = {}) {
   if (live(g.surge)) return null;
   const n=Math.max(1,g.players.length),now=Date.now(),lead=4000;
-  const fallback=E.pick(MODES[kind]||MODES.bulwark),variant=kind==='lance'?'strategy':(CHALLENGES[opts.variant]?opts.variant:(LEGACY.includes(opts.variant)?opts.variant:fallback));
+  const fallback=E.pick(MODES[kind]||MODES.bulwark),requested=CHALLENGES[opts.variant]?opts.variant:(LEGACY.includes(opts.variant)?opts.variant:null),variant=requested||(kind==='lance'?'strategy':fallback);
   const s={id:'sg'+now,kind,variant,title:variant==='strategy'?STRATEGY.title:(CHALLENGES[variant]?.title||(kind==='lance'?'RIFT LANCE':'EMERGENCY SHIELDS')),desc:variant==='strategy'?STRATEGY.prompt:(CHALLENGES[variant]?.prompt||`${kind==='lance'?'Coordinate the Rift Lance':'Coordinate emergency shields'} using the tactical exercise.`),startAt:now+lead,status:'countdown',progress:0,per:{},beats:[],holders:new Set(),holdNeed:Math.max(1,Math.ceil(n*.75)),tw:{},used:{},errors:0};
   if(variant==='strategy'){s.sequence=[];s.strategy={votes:{}};s.need=n;s.endAt=null;s.challenge={prompt:STRATEGY.prompt,choices:STRATEGY.choices,step:0,length:n,next:null,errors:0,last:null};}else if(CHALLENGES[variant]){s.sequence=CHALLENGES[variant].sequence.slice();s.step=0;s.challenge={prompt:CHALLENGES[variant].prompt,choices:CHALLENGES[variant].choices,step:0,length:s.sequence.length,next:s.sequence[0],errors:0,last:null};s.need=s.sequence.length*2;s.endAt=s.startAt+18000;}
   else if(variant==='mash'){s.need=n*30;s.endAt=s.startAt+9000;}

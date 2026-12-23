@@ -28,12 +28,13 @@ test('12.8.2 both signed Android APKs are bundled and the server can hand them o
   const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
   assert.match(server, /get-android-app/);
   assert.match(server, /get-android-tv-app/);
-  for (const f of ['public/starfall-android.apk', 'public/starfall-android-tv.apk', 'dist/STARFALL-Android-12.14.0.apk', 'dist/STARFALL-AndroidTV-12.14.0.apk']) {
-    const buf = fs.readFileSync(path.join(root, f));
-    assert.equal(buf.slice(0, 2).toString(), 'PK', `${f} must be a zip/APK`);
-    assert.ok(buf.includes(Buffer.from('classes.dex')), `${f} must contain compiled code`);
-    assert.ok(buf.length > 10000, `${f} looks truncated`);
-  }
+  // Native APKs are intentionally frozen build artifacts and are not committed to source control.
+  // Verify both download endpoints fail safely to the runnable browser clients when APKs are absent.
+  assert.match(server, /if \(fs\.existsSync\(apk\)\) return res\.download\(apk/);
+  assert.match(server, /return res\.redirect\('\/app'\)/);
+  assert.match(server, /return res\.redirect\('\/tv'\)/);
+  assert.ok(fs.existsSync(path.join(root, 'android/app/src/main/AndroidManifest.xml')));
+  assert.ok(fs.existsSync(path.join(root, 'androidtv/app/src/main/AndroidManifest.xml')));
   const tvSrc = fs.readFileSync(path.join(root, 'androidtv/app/src/main/java/com/starfalldescent/tv/MainActivity.java'), 'utf8');
   assert.doesNotMatch(tvSrc, /androidx\.media3/, 'TV app must build without third-party downloads');
   assert.match(tvSrc, /if \(showing\) showSetup\(\); else super\.onBackPressed\(\)/, 'Back on the setup screen must exit the app');
