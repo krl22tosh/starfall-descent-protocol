@@ -38,12 +38,7 @@ const app = express(), server = http.createServer(app), io = new Server(server, 
 app.disable('x-powered-by');
 // Safe HTTP response defaults. This deliberately does not change GM routes,
 // authentication, or the existing trusted-LAN access model.
-app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
-  next();
-});
+app.use(require('./http-security'));
 // STARFALL GM access intentionally has no separate application token.
 // The deployment should be kept on a trusted LAN/VPN; GM endpoints are open by design.
 try { fs.unlinkSync(path.join(DATA, 'admin-token.txt')); } catch (_) {}
