@@ -15,9 +15,9 @@
 
 const SLOT_TIERS = [0, 1, 2];
 const TIER_NAME = ['QUICK', 'MEDIUM', 'STRETCH'];
-const EXPIRY = [3, 5, 8];                 // cycles a directive stays live
-const CACHES_FOR_TIER = [0, 1, 2];
-const MAX_STREAK_MULT_STEPS = 10;         // +10% per streak step, capped at +100%
+const EXPIRY = [5, 8, 11];                // more room for real players to complete multi-step goals
+const CACHES_FOR_TIER = [0, 1, 1];         // stretch goals no longer double the cache snowball
+const MAX_STREAK_MULT_STEPS = 5;          // +10% per streak step, capped at +50%
 const SHIELD_EVERY = 5, SHIELD_MAX = 2;
 const PITY = { rare: 4, epic: 15, legendary: 40, unique: 80 }; // early-game baseline; intervals scale with campaign age
 function pityLimits(g) { const era = Math.min(4, Math.floor(Math.max(0, num(g && g.turn)) / 20)); const factor = 1 + era * 0.25; return Object.fromEntries(Object.entries(PITY).map(([k, v]) => [k, Math.round(v * factor)])); }
@@ -100,8 +100,12 @@ function makeDirective(g, p, tier) {
   let ids = eligible(g, p).filter(id => !live.has(id) && !d.recent.includes(id));
   if (!ids.length) ids = eligible(g, p).filter(id => !live.has(id));
   if (!ids.length) ids = Object.keys(TEMPLATES);
-  const tpl = ids[Math.floor(rnd() * ids.length)], T = TEMPLATES[tpl];
-  let target = T.base[tier]; if (T.scale) target = Math.round(target * (1 + Math.min(1.5, num(g.turn) / 40)));
+  const role = String(p.class || (p.civ && p.civ.class) || '').toLowerCase();
+  const weights = role.includes('scout') ? { chart: 3, probe: 3, found: 2, claim: 1.5 } : role.includes('engineer') || role.includes('technician') ? { build: 2, tech: 2, probe: 1.5 } : role.includes('builder') ? { build: 3, found: 2, claim: 2 } : role.includes('vanguard') ? { hunt: 3, claim: 2, found: 1.5 } : {};
+  const weighted = ids.flatMap(id => Array.from({ length: Math.max(1, Math.round((weights[id] || 1) * 2)) }, () => id));
+  const tpl = weighted[Math.floor(rnd() * weighted.length)], T = TEMPLATES[tpl];
+  let target = T.base[tier]; if (T.scale) target = Math.round(target * (1 + Math.min(1.2, num(g.turn) / 50)));
+  if (role.includes('scout') && (tpl === 'chart' || tpl === 'probe')) target = Math.max(1, Math.ceil(target * 0.8));
   target = Math.max(1, target);
   d.totals.issued++;
   return {
@@ -193,7 +197,7 @@ function open(g, p, H) {
   if (d.caches < 1) throw Error('You have no salvage caches to open. Complete directives to recover them.');
   d.caches--;
   const rnd = rng(hash(`${g.seed}|${p.id}|cache|${d.totals.caches}|${d.caches}|${g.turn}`));
-  const limits = pityLimits(g); const rarity = rollRarity(d, rnd, limits), m = streakMult(d) + Math.max(0, num(p.catchup));
+  const limits = pityLimits(g); const rarity = rollRarity(d, rnd, limits), m = (streakMult(d) + Math.max(0, num(p.catchup))) / (1 + Math.floor(d.totals.opened / 6) * 0.15);
   d.totals.opened++; d.totals[rarity] = num(d.totals[rarity]) + 1;
   const loot = { rarity, items: [] };
   const res = bundle(g, rnd, rarity === 'common' ? 2 : rarity === 'rare' ? 3 : rarity === 'epic' ? 4 : 5, { common: 1, rare: 2, epic: 3, legendary: 5 }[rarity] * m);
