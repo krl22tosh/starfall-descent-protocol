@@ -29,11 +29,21 @@ const Chronicle = require('./chronicle');
 const MultiplayerCampaign = require('./multiplayer_campaign');
 const Universe = require('./universe');
 
+const RELEASE_VERSION = require('./package.json').version;
 const PORT = process.env.PORT || 8080, DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
 const SAVE = path.join(DATA, 'campaign.json'), SETTINGS = path.join(DATA, 'ai-settings.json');
 fs.mkdirSync(DATA, { recursive: true });
 const app = express(), server = http.createServer(app), io = new Server(server, { cors: { origin: '*' } });
+app.disable('x-powered-by');
+// Safe HTTP response defaults. This deliberately does not change GM routes,
+// authentication, or the existing trusted-LAN access model.
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  next();
+});
 // STARFALL GM access intentionally has no separate application token.
 // The deployment should be kept on a trusted LAN/VPN; GM endpoints are open by design.
 try { fs.unlinkSync(path.join(DATA, 'admin-token.txt')); } catch (_) {}
@@ -85,7 +95,7 @@ app.get('/api/tts', async (req, res) => {
     res.type(hit.type).send(hit.buf);
   } catch (e) { res.status(502).send(e.message); }
 });
-app.get('/healthz', (_, r) => r.set('Cache-Control', 'no-store').json({ ok: true, game: 'STARFALL', version: '12.16.2', release: 'The Living Cosmos · Convergence', gmApi: 'open' }));
+app.get('/healthz', (_, r) => r.set('Cache-Control', 'no-store').json({ ok: true, game: 'STARFALL', version: RELEASE_VERSION, release: 'The Living Cosmos · Convergence', gmApi: 'open' }));
 app.get('/play', (_, r) => r.sendFile(path.join(__dirname, 'public', 'play.html')));
 // Dedicated mobile-browser controller; shares authoritative player actions/state, not the TV UI.
 app.get('/mobile', (_, r) => r.sendFile(path.join(__dirname, 'public', 'play.html')));
