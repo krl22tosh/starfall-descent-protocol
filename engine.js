@@ -1037,6 +1037,15 @@ function addResearch(g, n, pid) { const p = playerTech(g, pid); if (p) { p.resea
 
 /* ───────────────────────────── PLAYER ACTIONS ───────────────────────────── */
 const fleetOf = (g, p) => g.fleets.find(f => f.id === (p.activeFleetId || p.fleetId) && f.hp > 0 && !f.embarkedOn) || g.fleets.find(f => f.playerId===p.id && f.owner==='terran' && f.hp>0 && !f.embarkedOn);
+function firstColonyCost(g, p) {
+  // The first settlement is the campaign's onboarding gate, not a late-game
+  // resource check. Keep it reachable from the expeditionary starting stockpile
+  // even after a few exploratory turns; later colonies retain the full cost.
+  const first = !g.colonies.some(c => c.ownerPid === p.id);
+  return first
+    ? { credits: 120, alloys: 25, food: 5, _disc: 1, _exp: 1 }
+    : { credits: 200, alloys: 40, food: 10, _disc: 1, _exp: 1 };
+}
 function pay(g, cost) {
   const actor = g.players.find(x => x.id === g._actingPid), E = actor && actor.civ ? actor.civ.resources : g.empire, disc = (hasTech(g, 'fab', g._actingPid) ? .8 : 1) * (actor && actor.class === 'Builder' ? .85 : actor && actor.class === 'Settler' ? .85 : 1) * (actor && actor.civ && actor.civ.policy === 'expansion' && cost._exp ? .85 : 1) * (actor && actor.civ && actor.civ.edict && actor.civ.edict.id === 'frontier_charter' && actor.civ.edict.expires >= g.turn && cost._exp ? .8 : 1), c = {};
   for (const k of ['credits', 'alloys', 'crystals', 'food', 'influence']) if (cost[k]) c[k] = Math.ceil(cost[k] * (cost._disc ? disc : 1));
@@ -1416,7 +1425,8 @@ function act(g, p, type, a = {}) {
     if (occupiedColony || g.strongholds.some(s => s.q === settler.q && s.r === settler.r)) throw Error('This system is already occupied.');
     if (site.own && site.own !== 'terran' && site.own !== `player:${p.id}`) { const rivalPid=site.own.startsWith('player:')?site.own.slice(7):null; const atWar=rivalPid?playerRelation(g,p.id,rivalPid).status==='war':isHostile(g,site.own); if(!atWar)throw Error('This system lies in another power’s territory. Declare war to claim hostile territory.'); }
     // Colony founding is intentionally not limited by distance. Adjacent settlements are allowed; logistics never gate the founding action.
-    pay(g, { credits: 200, alloys: 40, food: 10, _disc: 1, _exp: 1 }); settler.ap--;
+    const foundingCost = firstColonyCost(g, p);
+    pay(g, foundingCost); settler.ap--;
     const firstCity = !g.colonies.some(x => x.ownerPid === p.id); const planetKind=site.sys?.k||'rocky'; const planetPerks={rocky:{label:'Balanced World',bonus:'standard industry and growth'},ocean:{label:'Oceanic World',bonus:'+food and population growth'},ice:{label:'Cryo World',bonus:'+crystals and food'},gas:{label:'Gas Giant Habitat',bonus:'+crystals and alloys'},ruins:{label:'Ancient World',bonus:'+credits and crystals'},forge:{label:'Forge World',bonus:'+alloy production'}}; const c = { id: nid(g, 'c'), name: site.sys?.n || `Colony ${settler.q},${settler.r}`, q: settler.q, r: settler.r, kind: planetKind, planetPerk:planetPerks[planetKind]||planetPerks.rocky, pop: firstCity ? 2 : 1, hp: firstCity ? 80 : 55, maxHp: firstCity ? 80 : 55, buildings: firstCity ? ['shipyard'] : [], wonders: [], growth: 0, capital: firstCity, founder: p.name, ownerPid: p.id, specialty: 'balanced', specialtyChangedTurn: 0, queue: [] };
     c.maxHp = colonyMaxHp(g, c); c.hp = c.maxHp; g.colonies.push(c); g.hasFoundedColony = true; g.stats.colonies++;
     computeTerritory(g); explore(g, settler.q, settler.r, 2, p.id); computeVisible(g); gainXp(g, p, 40);
