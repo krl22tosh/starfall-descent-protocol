@@ -84,3 +84,16 @@ STARFALL is a human-directed project developed through an ongoing collaboration 
 The project creator establishes the vision, game design, requirements, priorities, platform goals, and gameplay direction; evaluates builds; tests the experience; identifies defects; and decides which changes are accepted. AI tools assist as development collaborators with software architecture, implementation, debugging, research, test development, documentation, and iterative refinement.
 
 The game's creative direction and product decisions are human-led. AI-assisted contributions are reviewed and directed by the project creator. This README describes a collaborative development process, not autonomous AI authorship.
+
+
+## 12.16.2 — Stability & Release Integrity
+
+- The repository release version is consistently read from `package.json`; the health endpoint and telemetry report the same value.
+- Added safe default HTTP response headers and disabled Express's `X-Powered-By` disclosure. These changes do **not** alter Game Master routes, GM access, authentication, or the existing trusted-LAN access model.
+- Preserved the current server-authoritative simulation, campaign saves, browser/TV protocols, and Android client compatibility.
+- Added release-integrity and HTTP-header regression tests.
+- Priorities for this release: make version reporting dependable, improve safe HTTP defaults, document known verification limits, and preserve the living frontier and existing campaign data.
+
+## 12.16.2 verification status
+
+Automated test coverage is added for release metadata and the HTTP security headers. This GitHub edit session did not execute the Node test suite, Docker build, bot playtest, browser visual tests, or physical Android / NVIDIA Shield checks. Treat those as pending verification before deployment.
