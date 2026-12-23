@@ -59,7 +59,7 @@ function tick(g){
     const resources=p.civ?.resources||(p.civ={resources:{}}).resources;
     let reward={},tier='common';
     // Seeded rarity adds meaningful variation without introducing save-state randomness.
-    const roll=hash(String(g.seed)+':'+p.id+':'+coord+':discovery')%100;
+    const roll=hash(String(g.seed)+':'+p.id+':'+coord+':discovery').readUInt32BE(0)%100;
     tier=special?(roll<8?'legendary':roll<38?'rare':'uncommon'):(roll<3?'legendary':roll<15?'rare':roll<42?'uncommon':'common');
     const payout={common:{credits:16,research:5},uncommon:{credits:26,research:9},rare:{credits:44,research:18},legendary:{credits:78,research:34}};
     if(special){tier=tier==='common'?'uncommon':tier;const v=payout[tier];reward={research:v.research+8,credits:v.credits+12};p.research=(p.research||0)+reward.research;resources.credits=(resources.credits||0)+reward.credits;}
