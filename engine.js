@@ -1018,7 +1018,7 @@ function checkTech(g, pid) {
   refreshAll(g); g.colonies.forEach(c => { const old = c.maxHp; c.maxHp = colonyMaxHp(g, c); c.hp += c.maxHp - old; });
   if (id === 'aegis') g.colonies.forEach(c => { c.hp += 30; });
   if (p) gainXp(g, p, 20); else rewardAll(g, 20);
-  if (p) startQueuedResearch(g, p);
+  if (p && !startQueuedResearch(g, p)) autoResearch(g, p.id);
 }
 // 12.10.0 — research queue: when a project finishes, begin the next available queued technology.
 function startQueuedResearch(g, p) {
