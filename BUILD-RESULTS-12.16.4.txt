@@ -1,0 +1,23 @@
+STARFALL 12.16.4 — IMPLEMENTATION / VERIFICATION
+
+Implemented:
+- Persistent per-captain discovery records and one-time survey rewards for newly charted star systems, deposits, and resolved anomalies.
+- Independent AI empires establish persistent outposts on unoccupied star-system tiles, claim AI territory, spend resources, grow their colony count, and add chronicle entries.
+- Economic feedback exposes per-colony output, food consumption, net rates, logistics counts, market prices/trends, and resource-shortage alerts.
+- Updated telemetry regression to compare against package.json instead of a stale hardcoded release number.
+- Added regression tests and release notes.
+
+Compatibility:
+- Existing campaign saves and maps migrate additively; no reset or regeneration.
+- Browser, Android and Android TV protocols unchanged.
+- GM access, routes, authentication/token behavior and CORS unchanged.
+
+Not executed in this GitHub editing session:
+- npm test
+- npm run playtest
+- npm run fuzz
+- Docker build/start
+- Browser gameplay/visual verification
+- Physical Android and Android TV / NVIDIA Shield verification
+
+This is implemented code with pending runtime verification, not a claim of a fully validated production build.
