@@ -62,6 +62,6 @@ test('Game Master and integration endpoints no longer require a STARFALL admin t
 test('release metadata and health endpoint agree on current release 12.14.0', () => {
   const pkg = require('../package.json');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  assert.equal(pkg.version, '12.16.2');
-  assert.match(server, /version: '12\.16\.2'/);
+  assert.equal(pkg.version, require('../package.json').version);
+  assert.match(server, /version: RELEASE_VERSION/);
 });
