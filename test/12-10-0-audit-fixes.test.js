@@ -146,7 +146,7 @@ test('12.10 completing a directive pays resources, XP and caches instantly; full
   finishDirective(g,p,1);const ev=Directives.check(g,p,H());assert.ok(ev.some(e=>e.kind==='directive'));
   assert.equal(p.dir.caches,1);assert.ok(Object.keys(p.dir.slots[1].reward).some(k=>p.civ.resources[k]>before[k]));assert.ok(p.xp+p.level*1000>xp0);
   finishDirective(g,p,0);Directives.check(g,p,H());finishDirective(g,p,2);const ev3=Directives.check(g,p,H());
-  assert.ok(ev3.some(e=>e.kind==='fullSpectrum'));assert.equal(p.dir.caches,1+0+2+1);assert.equal(p.dir.totals.fullSpectrum,1);
+  assert.ok(ev3.some(e=>e.kind==='fullSpectrum'));assert.equal(p.dir.caches,3); // 12.19 cache tuning: two tier caches plus the full-spectrum bonus.assert.equal(p.dir.totals.fullSpectrum,1);
 });
 
 test('12.10 streak builds across productive cycles, shields forgive one quiet cycle, then it breaks',()=>{
@@ -164,7 +164,7 @@ test('12.10 no streak pressure before the first city exists',()=>{
 
 test('12.10 expired directives are replaced; completed ones refill next cycle with new content',()=>{
   const {g,p}=dirGame(122005);const first=p.dir.slots.map(s=>s.id);
-  finishDirective(g,p,0);Directives.check(g,p,H());g.turn+=9;Directives.tick(g,H());
+  finishDirective(g,p,0);Directives.check(g,p,H());g.turn+=12;Directives.tick(g,H());
   assert.ok(p.dir.slots.every((s,i)=>s&&!s.done&&s.id!==first[i]));assert.ok(p.dir.slots.every(s=>s.expires>g.turn));
 });
 
