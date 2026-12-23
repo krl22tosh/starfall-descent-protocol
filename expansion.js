@@ -68,3 +68,4 @@ function tick(g){const x=ensure(g);
  for(const d of x.districts){const p=g.players.find(z=>z.id===d.ownerPid);if(!p)continue;const c=g.colonies.find(z=>z.id===d.colonyId);if(!c)continue;const w=wallet(p),n=Math.max(1,d.level||1);if(d.kind==='industrial')w.alloys=(w.alloys||0)+n;if(d.kind==='agriculture')w.food=(w.food||0)+n*2;if(d.kind==='science')p.research=(p.research||0)+n*2;if(d.kind==='commercial'||d.kind==='financial')w.credits=(w.credits||0)+n*2;if(d.kind==='mining')w.alloys=(w.alloys||0)+n*2;if(d.kind==='energy')w.crystals=(w.crystals||0)+n;if(d.kind==='cultural')w.influence=(w.influence||0)+n;if(d.kind==='military')w.alloys=(w.alloys||0)+n;if(d.kind==='logistics')w.credits=(w.credits||0)+n;}
 }
 module.exports={ensure,publicState,action,tick,UNIT_ROSTER,BUILDINGS,TECH,TERRAIN,RESOURCE_META,ACADEMY};
+}
