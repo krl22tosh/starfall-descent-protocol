@@ -1,0 +1,22 @@
+STARFALL 12.16.3 — BUILD / VERIFICATION STATUS
+
+Implemented:
+- Autonomous explorers retain the captain-selected priority after extended exploration.
+- Equal-scoring frontier destinations use deterministic coordinate tie-breakers.
+- Added regression coverage for priority persistence, deterministic routing, and package version.
+- Updated package version and release documentation to 12.16.3.
+
+Compatibility:
+- Existing campaign/save data is not reset or regenerated.
+- Existing browser, mobile-browser, Android, and Android TV protocols are unchanged.
+- GM routes, GM access, authentication/token behavior, and CORS are unchanged.
+
+Not yet verified in this editing session:
+- npm test
+- scripts/playtest.js
+- scripts/fuzz.js
+- Docker build/start
+- Browser visual/gameplay testing
+- Physical Android and Android TV / Shield testing
+
+Do not treat this change as a fully validated production release until the above checks are run.
