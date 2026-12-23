@@ -2,7 +2,7 @@
   "name": "starfall-descent-protocol",
   "version": "12.16.2",
   "private": true,
-  "description": "STARFALL 12.16.1 — shared-map clarity, settlement, mining, research and autonomous orders.",
+  "description": "STARFALL 12.16.2 — release integrity, safer HTTP defaults, and living-galaxy stability.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
