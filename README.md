@@ -97,3 +97,8 @@ The game's creative direction and product decisions are human-led. AI-assisted c
 ## 12.16.2 verification status
 
 Automated test coverage is added for release metadata and the HTTP security headers. This GitHub edit session did not execute the Node test suite, Docker build, bot playtest, browser visual tests, or physical Android / NVIDIA Shield checks. Treat those as pending verification before deployment.
+
+
+## STARFALL 12.16.3 — Living Frontier
+
+Autonomous explorers now retain the captain-selected exploration priority until explicitly changed or recalled. Equal-scoring frontier destinations use deterministic coordinate tie-breakers. This is an additive gameplay update; campaign saves, client protocols, and GM access behavior are unchanged. See `CHANGELOG-12.16.3.md` for details and verification status.
