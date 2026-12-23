@@ -267,4 +267,4 @@ function view(g, p) {
   };
 }
 
-module.exports = { ensure, refill, check, tick, open, view, reroll, addCache, metric, grant, bundle, scale, REROLL_COST, TEMPLATES, PITY, pityLimits, RARITY, EXPIRY, SHIELD_EVERY, SHIELD_MAX };
+module.exports = { ensure, refill, check, tick, open, view, reroll, addCache, metric, grant, bundle, scale, REROLL_COST, TEMPLATES, PITY, pityLimits, RARITY, EXPIRY, CACHES_FOR_TIER, SHIELD_EVERY, SHIELD_MAX };
