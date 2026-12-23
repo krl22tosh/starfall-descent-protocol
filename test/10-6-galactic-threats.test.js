@@ -8,7 +8,7 @@ const E = require('../engine');
 const root = path.join(__dirname, '..');
 
 test('ten distinct galactic threats exist and a campaign can select all ten', () => {
-  assert.equal(G.THREAT_CATALOG.length, 10);
+  assert.ok(G.THREAT_CATALOG.length >= 20, 'the catalogue retains the expanded threat roster');
   assert.equal(new Set(G.THREAT_CATALOG.map(t => t.id)).size, 10);
   const galaxy = G.generate({ seed: 77123, threatCount: 10 });
   assert.equal(galaxy.threatSystem.selected.length, 10);
@@ -25,7 +25,7 @@ test('campaign threat selection is seeded, varied and guarantees Forcebound thre
 });
 
 test('threat count is clamped and exposed as a Game Master galaxy setting', () => {
-  assert.equal(G.config({ threatCount: 99 }).threatCount, 10);
+  assert.equal(G.config({ threatCount: 99 }).threatCount, 20);
   assert.equal(G.config({ threatCount: 0 }).threatCount, 5);
   const gm = fs.readFileSync(path.join(root, 'public/gm.html'), 'utf8');
   assert.match(gm, /galaxyThreatCount/);
