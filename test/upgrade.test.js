@@ -237,8 +237,11 @@ test('cities grow beyond population five but frontier territory requires communi
   Turn.produce(g);
   assert.equal(city.pop, 6, 'cities must grow beyond the old population-five cap');
   const afterGrowthTerritory = Object.values(g.tiles).filter(t => t.own === `player:${p.id}`).length;
-  assert.equal(afterGrowthTerritory, beforeTerritory, 'population alone must not claim frontier territory');
-  assert.equal(E.publicState(g).colonies.find(c=>c.id===city.id).territoryRadius, 2);
+  // 12.22: reaching population thresholds auto-advances city tier, and
+  // territory expands with the tier (Karl: cities definitely expand).
+  assert.ok(city.tier >= 3, 'city auto-advanced tier at population 5+');
+  assert.ok(afterGrowthTerritory > beforeTerritory, 'tier expansion claims more territory');
+  assert.equal(E.publicState(g).colonies.find(c=>c.id===city.id).territoryRadius, 3);
   const tender = E.makePlayerUnit(g,p,city,'beacon_tender');
   const tile = Object.values(g.tiles).find(t=>t.own===`player:${p.id}`&&!g.colonies.some(c=>c.q===t.q&&c.r===t.r)&&t.t!=='hole');
   tender.q=tile.q;tender.r=tile.r;g.fleets.filter(f=>f.owner!=='terran').forEach(f=>{f.q=tile.q+14;f.r=tile.r+12;});

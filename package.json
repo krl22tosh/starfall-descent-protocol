@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.21.0",
+  "version": "12.22.0",
   "private": true,
-  "description": "STARFALL 12.21.0 — boot fix, threatening mid-game threats, fleet upkeep, and settler route resume.",
+  "description": "STARFALL 12.22.0 \u2014 city expansion, settler loop fix, reachable Ascension, victory pacing.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

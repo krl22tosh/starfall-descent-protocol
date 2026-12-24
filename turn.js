@@ -132,7 +132,16 @@ function produce(g) {
       const ci=cityIncome(c,p); for(const k in ci) inc[k]+=ci[k];
       c.growth=Number(c.growth)||0; c.queue=c.queue||[];
       const cap=5+(c.capital?2:0)+(c.buildings.includes('housing')?3+Math.max(0,(c.buildingLevels?.housing||1)-1):0)+(c.buildings.includes('biosphere')?2+Math.max(0,(c.buildingLevels?.biosphere||1)-1):0)+((Math.max(1,Number(c.tier)||1)-1)*2), threshold=4+Math.floor(Math.max(0,(c.pop||1)-1)/3)*2;
-      if(R.food>20 && c.pop<cap){c.growth+=Math.max(0,(p.civ.policy==='prosperity'?2:1)+(c.specialty==='agriculture'?1:0)+(c.buildings.includes('biosphere')?1:0)-(c.growthPenalty||0));if(c.growth>=threshold){c.pop++;c.growth-=threshold;E.log(g,`${c.name} grows to population ${c.pop}.`, 'econ');E.fx(g,'found',{q:c.q,r:c.r,name:c.name,growth:true});}}
+      // 12.22 city expansion: population grows when fed and below cap;
+      // each new citizen consumes 10 food, and reaching a tier population
+      // threshold (3/5/7/9/10) automatically advances the city tier —
+      // territory, district slots, pop cap and hull all expand with it.
+      // Tier-up used to be a manual button scripted/new captains never
+      // pressed, so cities visibly never expanded.
+      c.growthState = R.food<=20 ? 'hungry' : c.pop>=cap ? 'capped' : (c.growthPenalty||0)>0 && Math.max(0,(p.civ.policy==='prosperity'?2:1)+(c.specialty==='agriculture'?1:0)+(c.buildings.includes('biosphere')?1:0)-(c.growthPenalty||0))===0 ? 'penalized' : 'growing';
+      if(R.food>20 && c.pop<cap){c.growth+=Math.max(0,(p.civ.policy==='prosperity'?2:1)+(c.specialty==='agriculture'?1:0)+(c.buildings.includes('biosphere')?1:0)-(c.growthPenalty||0));if(c.growth>=threshold){c.pop++;c.growth-=threshold;R.food=Math.max(0,R.food-10);E.log(g,`${c.name} grows to population ${c.pop}.`, 'econ');E.fx(g,'found',{q:c.q,r:c.r,name:c.name,growth:true});}}
+      { const minPop=[0,1,3,5,7,9,10], names=['','Orbital Space Station','Planetary Colony','Planetary City','Metropolis','Megalopolis','Planetopia']; let tier=Math.max(1,Math.min(6,Number(c.tier)||1));
+        while(tier<6 && (c.pop||1)>=minPop[tier+1]){ tier++; c.tier=tier; const oldMax=c.maxHp||0; c.maxHp=E.colonyMaxHp(g,c); c.hp=Math.min(c.maxHp,(c.hp||0)+Math.max(0,c.maxHp-oldMax)+15); E.log(g,`${c.name} expands into a ${names[tier]} (tier ${tier}). Territory, district slots and population capacity grow with it.`,'econ'); E.fx(g,'found',{q:c.q,r:c.r,name:`${names[tier].toUpperCase()} RISING`,color:p.color}); E.beat(g,'wonder',`${c.name} becomes a ${names[tier]}, a new landmark of your civilization.`,6); } }
       if(c.queue.length){const q=c.queue[0], industry=2+(c.pop||1)+(c.buildings.includes('foundry')?2:0)+(p.civ.policy==='industrial'?2:0);q.progress+=industry;if(q.progress>=q.required){completeCityProject(g,p,c,q);c.queue.shift();}}
       if(!g.fleets.some(f=>f.owner!=='terran'&&f.hp>0&&dist(f,c)<=2))c.hp=Math.min(c.maxHp,c.hp+5+(c.buildings.includes('shieldDome')?8*(1+.25*((c.buildingLevels?.shieldDome||1)-1)):0)+E.colonyRelicBonus(c,'regen'));
     }
@@ -166,6 +175,11 @@ function produce(g) {
     p.civ.diplomacyIncome=diplomacyAP; p.civ.diplomacyAP=Math.min(20,(p.civ.diplomacyAP||0)+diplomacyAP);
     ownBeacons.forEach(b=>{if(R.credits>=1)R.credits-=1;else{b.hp-=5;if(b.hp<=0){g.beacons=g.beacons.filter(x=>x!==b);E.log(g,'A communications beacon falls dark after its upkeep is missed.','event');}}if(connectedBeaconIds.has(b.id))inc.influence+=1;});
     for(const k of ['credits','alloys','crystals','food','influence']){const n=Math.round(inc[k]||0);R[k]=Math.max(0,(R[k]||0)+n);aggregate[k]+=n;}
+    // 12.22 food sink: granaries hold 150 + 50/colony + 10/population;
+    // surplus above storage spoils at 25%/cycle, so feeding growing
+    // cities — not hoarding thousands — is the food game.
+    { const storage=150+cities.length*50+cities.reduce((n,c)=>n+(c.pop||1),0)*10; p.foodStorage=storage;
+      if(R.food>storage){ const spoiled=Math.ceil((R.food-storage)*.25); R.food-=spoiled; if(g.turn%4===0)E.log(g,`Food spoilage: ${p.name} loses ${spoiled} food above granary storage (${storage}). Grow cities or build more colonies to use the surplus.`,'econ'); } }
     p.researchIncome=Math.round(inc.research||0);p.research+=(p.researchIncome||0);E.checkTech(g,p.id);
     // 12.21 fleet upkeep: warships beyond a free allowance (scaled by
     // colonies and population) cost escalating credits and alloys, so a
@@ -174,8 +188,8 @@ function produce(g) {
     const warships=g.fleets.filter(f=>f.owner==='terran'&&f.playerId===p.id&&f.hp>0&&!f.noncombatant&&(f.atk||0)>0&&f.unitDesign!=='settler'&&!f.mercenary).length;
     const allowance=6+cities.length*4+Math.floor(cities.reduce((n,c)=>n+(c.pop||1),0)/2);
     const excess=Math.max(0,warships-allowance);
-    const upkeepCredits=excess?excess*2+Math.floor(excess*excess/20):0;
-    const upkeepAlloys=excess?Math.ceil(excess/3):0;
+    const upkeepCredits=excess?excess*3+Math.floor(excess*excess/8):0; // 12.22 steepened: extreme armadas genuinely drain
+    const upkeepAlloys=excess?Math.ceil(excess/2):0;
     if(excess){const paidCredits=Math.min(R.credits||0,upkeepCredits),paidAlloys=Math.min(R.alloys||0,upkeepAlloys);R.credits-=paidCredits;R.alloys-=paidAlloys;
       if(paidCredits<upkeepCredits||paidAlloys<upkeepAlloys)E.log(g,`FLEET UPKEEP SHORTFALL: ${p.name} cannot fully maintain ${warships} warships (${excess} over the ${allowance}-ship allowance). Treasury drained; consider scrapping hulls or growing the tax base.`,'econ');
       else if(g.turn%4===0)E.log(g,`Fleet upkeep: ${p.name} pays ${upkeepCredits} credits and ${upkeepAlloys} alloys to maintain ${warships} warships (${excess} over allowance).`,'econ');}
@@ -349,7 +363,7 @@ function leviathanRoar(g) {
     if (!hit.length && !cols.length) return;
     E.fx(g, 'roar', { q: l.q, r: l.r });
     E.log(g, 'The Void Leviathan ROARS. The sector shudders.', 'combat'); E.beat(g, 'roar', 'The Leviathan roars, and every hull in the sector rings like a struck bell.', 5);
-    hit.forEach(x => { E.applyDamage(x, 6, 1); if (x.hp <= 0) E.downFleet(g, x); });
+    hit.forEach(x => { E.applyDamage(x, 6+phase*4, 1); if (x.hp <= 0) E.downFleet(g, x); }); // 12.22 roar scales with phase: 10/14/18
     cols.slice().forEach(c => { const mitigation=(c.buildings.includes('shieldGenerator')?.45:1)*(c.buildings.includes('bastion')?.75:1); c.hp -= Math.ceil(8*mitigation); if (c.hp <= 0) E.colonyDestroyed(g, c); });
   });
 }
@@ -436,7 +450,7 @@ function doomPhase(g) {
 }
 function spawnLeviathan(g) {
   const b = g.beaconPos, spot = E.pick(freeAdj(g, b.q, b.r, 2)) || b, d = DIFF[g.diff] || 1;
-  const u = E.makeUnit(g, 'leviathan', 'leviathan', spot.q, spot.r); u.maxHp = u.hp = Math.round(u.hp * (0.8 + 0.2 * d)); g.fleets.push(u);
+  const u = E.makeUnit(g, 'leviathan', 'leviathan', spot.q, spot.r); u.maxHp = u.hp = Math.round(u.hp * 1.35 * (0.8 + 0.2 * d)); u.shield = u.maxShield = Math.round(u.maxShield * 1.2); g.fleets.push(u); // 12.22 +35% hull: a maxed armada pays a price, a prepared fleet still kills it
   g.doom.spawned = true; g.factions.leviathan.met = true; g.factions.leviathan.doctrine = 'hunt';
   g.explored[key(spot.q, spot.r)] = 1;
   E.log(g, 'THE VOID LEVIATHAN AWAKENS AT THE SHATTERED SIGNAL.', 'sys'); E.beat(g, 'doom', 'The derelict splits like a seed. The Void Leviathan unfolds from the wreck, and turns toward the lights of your colonies.', 10);
@@ -536,12 +550,14 @@ function executePlayerOrders(g) {
   for (const u of g.fleets.filter(x=>x.owner==='terran'&&x.hp>0&&!x.embarkedOn&&x.orders&&x.orders.mode!=='none')) {
     const o=u.orders, p=g.players.find(x=>x.id===u.playerId); if(!p) continue;
     if(o.mode==='fortify'){u.mp=0;u.orders.fortifyProgress=(u.orders.fortifyProgress||0)+1;if(u.orders.fortifyProgress>=2&&!u.orders.fortified){u.fort=Math.max(u.fort||0,3);u.orders.fortified=true;E.log(g,`${u.name} completes a fortified field camp. It will gain extra defense when attacked while holding this position.`,'sys');E.fx(g,'build',{q:u.q,r:u.r,name:'Fortified Camp',color:p.color});}continue;}
-    if(o.mode==='paused'){ // 12.21: bounded pause — resume the route after two cycles instead of silently abandoning it (settlers died this way).
-      if(g.turn-(o.pausedTurn||g.turn)>=2&&o.target){u.orders={mode:'path',target:o.target};E.log(g,`${u.name} resumes its route to ${o.target.q},${o.target.r} after pausing for ${o.reason||'review'}.`,'sys');}
+    if(o.mode==='paused'){ // 12.21 bounded pause; 12.22: mark the special reviewed for this unit so resume cannot re-pause on the same hex forever.
+      if(g.turn-(o.pausedTurn||g.turn)>=2&&o.target){const here=g.tiles[`${u.q},${u.r}`]; if(here?.special&&!here.special.discovered){u.reviewedSpecials=u.reviewedSpecials||[]; const sk=`${u.q},${u.r}`; if(!u.reviewedSpecials.includes(sk))u.reviewedSpecials.push(sk);} u.orders={mode:'path',target:o.target};E.log(g,`${u.name} resumes its route to ${o.target.q},${o.target.r} after pausing for ${o.reason||'review'}.`,'sys');
+        // fall through and move this same cycle instead of waiting another turn on the special hex
+        const target=o.target; if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');} else moveToward(g,u,target,Math.max(1,u.move||1),true); u.mp=0; }
       continue; }
     if(o.mode==='alert') { u.mp=0; const threat=g.fleets.filter(x=>x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(2,u.vision||2)).sort((a,b)=>dist(a,u)-dist(b,u))[0]; if(threat&&o.lastAlertContactId!==threat.id){o.lastAlertContactId=threat.id;o.lastAlertTurn=g.turn;E.log(g,`${u.name} holds position on ALERT: hostile contact detected ${dist(threat,u)} sectors away. Still holding on ALERT — no orders needed unless you want to engage.`,'combat');E.fx(g,'banner',{text:'UNIT ALERT',sub:`${u.name} detected ${threat.name||'a hostile contact'}. Holding position on ALERT.`,color:'#ff647f'});} continue; }
-    if(o.mode==='path'&&o.target){const target=o.target;const enemy=g.fleets.find(x=>x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(1,u.vision||2));const here=g.tiles[`${u.q},${u.r}`];if(enemy||(here?.special&&!here.special.discovered)){u.orders={mode:'paused',target,pausedTurn:g.turn,reason:enemy?'hostile contact':'special discovery'};E.log(g,`${u.name} paused its route: ${enemy?'hostile contact in range':'special discovery requires your decision'}.`,'combat');E.fx(g,'banner',{text:enemy?'HOSTILE CONTACT':'SPECIAL DISCOVERY',sub:`${u.name} has paused and awaits orders.`,color:'#ff647f'});}else if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');}else{moveToward(g,u,target,Math.max(1,u.move||1),true);const at=g.tiles[`${u.q},${u.r}`],threatAfter=g.fleets.some(x=>x!==u&&x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(1,u.vision||2));if(at?.special&&!at.special.discovered){u.orders={mode:'paused',target,pausedTurn:g.turn,reason:'special discovery'};E.log(g,`${u.name} reached a special discovery and is awaiting your command.`,'event');}else if(threatAfter){u.orders={mode:'paused',target,pausedTurn:g.turn,reason:'hostile contact'};E.log(g,`${u.name} paused its path because an enemy entered detection range. Awaiting your command.`,'combat');E.fx(g,'banner',{text:'HOSTILE CONTACT',sub:`${u.name} has paused its route.`,color:'#ff647f'});}else if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');}}u.mp=0;continue;}
-    if(o.mode==='patrol'&&Array.isArray(o.route)&&o.route.length>=2){const target=o.route[(o.patrolIndex||0)%o.route.length];if(u.q===target.q&&u.r===target.r)o.patrolIndex=((o.patrolIndex||0)+1)%o.route.length;const next=o.route[o.patrolIndex||0];moveToward(g,u,next,Math.max(0,u.move||1));u.mp=0;}
+    if(o.mode==='path'&&o.target){const target=o.target;const enemy=g.fleets.find(x=>x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(1,u.vision||2));const here=g.tiles[`${u.q},${u.r}`];if(enemy||(here?.special&&!here.special.discovered&&!(u.reviewedSpecials||[]).includes(`${u.q},${u.r}`))){u.orders={mode:'paused',target,pausedTurn:g.turn,reason:enemy?'hostile contact':'special discovery'};E.log(g,`${u.name} paused its route: ${enemy?'hostile contact in range':'special discovery requires your decision'}.`,'combat');E.fx(g,'banner',{text:enemy?'HOSTILE CONTACT':'SPECIAL DISCOVERY',sub:`${u.name} has paused and awaits orders.`,color:'#ff647f'});}else if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');}else{moveToward(g,u,target,Math.max(1,u.move||1),true);const at=g.tiles[`${u.q},${u.r}`],threatAfter=g.fleets.some(x=>x!==u&&x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(1,u.vision||2));if(at?.special&&!at.special.discovered&&!(u.reviewedSpecials||[]).includes(`${u.q},${u.r}`)){u.orders={mode:'paused',target,pausedTurn:g.turn,reason:'special discovery'};E.log(g,`${u.name} reached a special discovery and is awaiting your command.`,'event');}else if(threatAfter){u.orders={mode:'paused',target,pausedTurn:g.turn,reason:'hostile contact'};E.log(g,`${u.name} paused its path because an enemy entered detection range. Awaiting your command.`,'combat');E.fx(g,'banner',{text:'HOSTILE CONTACT',sub:`${u.name} has paused its route.`,color:'#ff647f'});}else if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');}}u.mp=0;continue;}
+    if(o.mode==='patrol'&&Array.isArray(o.route)&&o.route.length>=2){o.patrolIndex=(o.patrolIndex||0)%o.route.length;const target=o.route[o.patrolIndex];if(u.q===target.q&&u.r===target.r)o.patrolIndex=(o.patrolIndex+1)%o.route.length;const next=o.route[o.patrolIndex],before={q:u.q,r:u.r};moveToward(g,u,next,Math.max(0,u.move||1));if(u.q===before.q&&u.r===before.r&&!(u.q===next.q&&u.r===next.r)){o.patrolIndex=(o.patrolIndex+1)%o.route.length;if(o.lastStuckTurn!==g.turn){o.lastStuckTurn=g.turn;E.log(g,`${u.name} cannot reach its patrol waypoint ${next.q},${next.r}; advancing to the next leg of its patrol.`,'sys');}}u.mp=0;}
     // AUTO EXPLORE is resolved by Expansion.tick only. A second resolver here caused scouts to move twice per cycle and skip special-discovery stops.
 
   }
@@ -609,6 +625,7 @@ function resolveTurn(g, aiOut, use) {
 }
 function checkEnd(g) {
   if (g.phase !== 'play') return;
+  if (g.doom?.defeated && /DESTROY THE VOID LEVIATHAN/.test(g.objective||'')) g.objective = g.galaxy?.endgame?.unlocked ? 'THE LEVIATHAN IS DEAD. Research Exotic Propulsion and complete three frontier discoveries to ascend — or win by conquest, economy or diplomacy.' : 'THE LEVIATHAN IS DEAD. Complete the Descent Protocol to open the Beyond, or win by conquest, economy or diplomacy.';
   const end = (type, title, text, color) => { g.phase = type === 'defeat' ? 'defeat' : 'victory'; g.victory = { type, title, text }; E.log(g, `${title}: ${text}`, 'sys'); E.beat(g, 'end', `${title.toLowerCase()}. ${text}`, 10); E.fx(g, 'victory', { type, title, text, color }); };
   if(g.traitor&&!g.traitor.exposed&&g.traitor.objectiveComplete&&g.turn>=12){const spy=g.players.find(p=>p.id===g.traitor.pid);if(spy)return end('traitor','THE CHOIR CLAIMS A VICTORY',`${spy.name} completes the secret sabotage objective and survives undetected. The Concord's command network falls to the Choir.`,'#ff647f');}
   if (g.hasFoundedColony && !g.colonies.some(c => c.ownerPid)) { g.phase = 'defeat'; g.victory = { type: 'defeat', title: 'THE CONCORD HAS FALLEN', text: 'Every colony is lost. The Reach goes dark.' }; E.log(g, 'DEFEAT — every colony is lost.', 'sys'); E.beat(g, 'end', 'The last colony falls silent. The Reach goes dark, and the Signal keeps counting.', 10); E.fx(g, 'victory', { type: 'defeat', title: 'THE CONCORD HAS FALLEN', text: 'Every colony is lost. The Reach goes dark.', color: '#ff647f' }); return; }
@@ -618,7 +635,10 @@ function checkEnd(g) {
     const rivals=['choir','syndicate','helix'].map(fid=>({fid,cities:g.colonies.filter(c=>c.ownerFaction===fid),tiles:Object.values(g.tiles).filter(t=>t.own===fid).length,alive:g.fleets.some(f=>f.owner===fid&&f.hp>0)}));
     for(const h of humanScores){const p=h.p,resources=p.civ?.resources||{};let won=null;
       if(enabled.includes('military')&&rivals.every(r=>!r.alive&&r.cities.length===0))won=['MILITARY CONQUEST','All rival empires have been defeated or absorbed.'];
-      if(!won&&enabled.includes('economic')&&(resources.credits||0)>=5000&&(resources.alloys||0)>=1200&&(resources.crystals||0)>=700&&E.civilizationScore(g,p.id)>=1500)won=['ECONOMIC DOMINANCE','Your industrial and commercial network has become the galaxy’s leading economic power.'];
+      // 12.22: economic victory cannot pre-empt the Leviathan finale; it
+      // unlocks when the doom is defeated (or 15 cycles after awakening
+      // if the crew cannot kill it, so games still end).
+      if(!won&&enabled.includes('economic')&&(g.doom.defeated||g.turn>=(g.doom.turn||45)+15)&&(resources.credits||0)>=5000&&(resources.alloys||0)>=1200&&(resources.crystals||0)>=700&&E.civilizationScore(g,p.id)>=1500)won=['ECONOMIC DOMINANCE','Your industrial and commercial network has become the galaxy’s leading economic power.'];
       if(!won&&enabled.includes('ascension')&&p.techs?.includes('exoticdrive')&&(gx.endgame?.progress?.[p.id]||0)>=3)won=['TECHNOLOGICAL ASCENSION','Your civilization has crossed the Beyond, completed its frontier trials, and entered a new technological age.'];
       if(!won&&enabled.includes('diplomatic')){const allied=Object.values(g.playerDiplomacy||{}).filter(r=>r.status==='allied').length;const friendly=['choir','syndicate','helix'].filter(fid=>g.factions[fid]?.stance>=4).length;if(allied+friendly>=3)won=['DIPLOMATIC UNITY','A lasting galactic federation recognizes your civilization as its leading architect.'];}
       if(won)return end('victory',won[0],won[1],'#ffd166');

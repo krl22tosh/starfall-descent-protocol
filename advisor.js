@@ -49,6 +49,19 @@ function recommend(g, p) {
   if (enemies.length) add('threat', 96, 'Hostile contacts nearby', `${enemies.length} hostile contact${enemies.length===1?'':'s'} detected near your forces. Consider reinforcing, retreating damaged units or assigning an Alert order.`, 'map');
   const uncontacted = Object.values(g.factions || {}).filter(f => !f.met && f.id !== 'leviathan');
   if (uncontacted.length && units.some(u=>u.unitDesign==='scout'||u.unitDesign==='explorer')) add('contact', 45, 'Seek new diplomatic contacts', 'A dedicated scout or explorer can uncover independent powers and open new communication and trade opportunities.', 'diplomacy');
+  // 12.22 city expansion legibility: say why a city is not growing.
+  if (own.length) {
+    const capOf = c => 5+(c.capital?2:0)+(c.buildings.includes('housing')?3+Math.max(0,(c.buildingLevels?.housing||1)-1):0)+(c.buildings.includes('biosphere')?2+Math.max(0,(c.buildingLevels?.biosphere||1)-1):0)+((Math.max(1,Number(c.tier)||1)-1)*2);
+    const food = p.civ?.resources?.food || 0;
+    const capped = own.filter(c => (c.pop||1) >= capOf(c));
+    if (food <= 20) add('city-hungry', 86, 'Cities cannot grow: food at or below 20', `Population growth needs a food stockpile above 20 (now ${Math.floor(food)}). Build farms or a biosphere, or set a colony to agriculture specialty. Each new citizen also eats 10 food, and surplus above granary storage spoils — feed growth, don't hoard.`, 'cities');
+    else if (capped.length) add('city-capped', 76, `${capped[0].name} is at its population cap`, `${capped.map(c=>c.name).slice(0,3).join(', ')} cannot grow past the cap. Habitat Arcology (+3) and Biosphere (+2) raise it, and cities now advance tier automatically at population 3/5/7/9/10, expanding territory, district slots and capacity.`, 'cities');
+    const penalized = own.filter(c => (c.growthPenalty||0) > 0);
+    if (penalized.length && food > 20) add('city-penalty', 68, `${penalized[0].name} growth is penalized`, `A growth penalty is slowing ${penalized[0].name}. Prosperity policy, agriculture specialty and a biosphere each add +1 growth per cycle to outpace it.`, 'cities');
+    const res = p.civ?.resources || {};
+    if (!g.doom?.defeated && (res.credits||0) >= 4000 && (res.alloys||0) >= 960 && (res.crystals||0) >= 560)
+      add('economic-gate', 92, 'Economic Dominance is close — but gated', 'Your economy is nearing Economic Dominance thresholds, but that victory cannot trigger until the Void Leviathan is defeated (or 15 cycles after it awakens). Spend the surplus on the task force that kills it.', 'cities');
+  }
   if ((g.galaxy?.threats?.selected||[]).some(t=>['active','critical','cataclysmic'].includes(t.stage))) add('galactic-threat', 94, 'Galactic threat activity', 'A major threat is active and will strike a colony every few cycles. Defense Grids halve the damage and warships stationed nearby cut it further — defend expansions, and contribute to countermeasures to end it.', 'diplomacy');
   if (!out.length) add('frontier', 35, 'The frontier awaits', 'Survey unexplored systems, develop specialized colonies and build relationships with civilizations you have encountered.', 'map');
   return out.sort((a,b)=>b.priority-a.priority).slice(0,4);

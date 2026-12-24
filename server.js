@@ -563,5 +563,5 @@ function SFring(c) { return E.SF.ring(c.q, c.r, 2).filter(t => !(t.q === c.q && 
 const bye = async () => { saveNow(); try { await Promise.race([HA.restore(), new Promise(r => setTimeout(r, 2500))]); } catch (e) { } process.exit(0); };
 process.on('SIGTERM', bye);
 process.on('SIGINT', bye);
-server.listen(PORT, '0.0.0.0', () => { console.log(`STARFALL 12.16.1 listening on ${PORT}`); console.log('STARFALL GM API: open (no application token).'); });
+server.listen(PORT, '0.0.0.0', () => { console.log(`STARFALL ${require('./package.json').version} listening on ${PORT}`); console.log('STARFALL GM API: open (no application token).'); });
 module.exports = { get game() { return g; } };

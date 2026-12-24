@@ -76,7 +76,8 @@ test('12.21 paused settler route resumes after two cycles instead of dying', () 
   const g = E.createGame(122113, []);
   const p = E.addPlayer(g, 'Paused Captain', 'Scout', {});
   const settler = g.fleets.find(f => f.playerId === p.id && f.unitDesign === 'settler');
-  settler.orders = { mode: 'paused', target: { q: settler.q + 3, r: settler.r }, pausedTurn: g.turn, reason: 'special discovery' };
+  const dest = { q: settler.q + 3, r: settler.r };
+  settler.orders = { mode: 'paused', target: dest, pausedTurn: g.turn, reason: 'special discovery' };
   const advice = Advisor.recommend(g, p).find(x => x.id === 'paused-route');
   assert.ok(advice, 'advisor flags the paused settler');
   Turn.executePlayerOrders(g);
@@ -84,7 +85,7 @@ test('12.21 paused settler route resumes after two cycles instead of dying', () 
   g.turn += 2;
   Turn.executePlayerOrders(g);
   assert.equal(settler.orders.mode, 'path', 'route resumes on its own');
-  assert.deepEqual(settler.orders.target, { q: settler.q + 3, r: settler.r });
+  assert.deepEqual(settler.orders.target, dest); // 12.22: settler also moves on the resume cycle
 });
 
 test('12.21 paused auto-explorer resumes after two cycles', () => {
