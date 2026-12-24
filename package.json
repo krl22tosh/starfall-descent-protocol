@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.24.1",
+  "version": "12.25.0",
   "private": true,
-  "description": "STARFALL 12.24.1 — Galactic Network live spectator broadcast renderer.",
+  "description": "STARFALL 12.25.0 \u2014 ENGAGE attacks during resolution, First Voyage quick play at join, ignorable early systems, Galactic Network broadcast with repaired TV shared view.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

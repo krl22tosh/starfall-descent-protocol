@@ -23,6 +23,12 @@
     <input id="civName" maxlength="28" placeholder="CIVILIZATION NAME" autocomplete="off">
     <div id="civCreator"></div>
     <div class="creator-subhead">CHOOSE YOUR EXPEDITION COMMANDER</div><div id="classes"></div>
+    <div class="creator-subhead">CHOOSE YOUR CAMPAIGN</div>
+    <div id="modeChoice" role="radiogroup" aria-label="Campaign mode">
+      <button type="button" class="mode-card on" data-mode="quick" aria-pressed="true"><b>FIRST VOYAGE · QUICK PLAY</b><span>Recommended for a first game: a shorter campaign, faster research, and the Signal wakes on cycle 30.</span></button>
+      <button type="button" class="mode-card" data-mode="standard" aria-pressed="false"><b>STANDARD CAMPAIGN</b><span>The full-length campaign: standard research pace, and the Signal wakes on cycle 45.</span></button>
+    </div>
+    <div id="modeNote" class="mode-note"></div>
     <button id="joinBtn" class="primary big">LAUNCH</button>
     <div id="joinError" class="error"></div>
   </div>
