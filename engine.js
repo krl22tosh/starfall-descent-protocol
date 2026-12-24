@@ -1061,7 +1061,7 @@ function pay(g, cost) {
 }
 const visSet = g => g._vis || computeVisible(g);
 
-function act(g, p, type, a = {}) {
+function act(g, p, type, a = {}, opts = {}) { // opts is server-internal only: socket handlers never pass it, so clients cannot spoof it via msg fields
   g.tradeRoutes = g.tradeRoutes || [];
   p.loot = p.loot || []; p.heroCreated = !!p.heroCreated;
   g._actingPid = p.id;
@@ -1087,7 +1087,10 @@ function act(g, p, type, a = {}) {
   }
   if (g.phase !== 'play') throw Error('The campaign is over. Ask the host to restart.');
   if (g.paused) throw Error('The game is paused.');
-  if (g.resolving) throw Error('The galaxy is moving — wait for the new turn.');
+  // 12.25: standing ENGAGE orders resolve during turn resolution (g.resolving=true);
+  // their auto-attack is the one action allowed through. Manual player actions
+  // during resolution stay blocked exactly as before.
+  if (g.resolving && !(opts.standingOrder && type === 'attack')) throw Error('The galaxy is moving — wait for the new turn.');
   if (type === 'threatContribute') { return Galaxy.contributeThreat(g,p,String(a.threatId||''),{log,fx}); }
   if (type === 'selectFleet') { const owned = g.fleets.find(x => x.id === a.id && x.owner === 'terran' && x.playerId === p.id && x.hp > 0 && !x.embarkedOn); if (!owned) throw Error('That ship is not in your fleet.'); p.activeFleetId = owned.id; return; }
   if (type === 'unitOrder') { const u=g.fleets.find(x=>x.id===a.id&&x.owner==='terran'&&x.playerId===p.id&&x.hp>0&&!x.embarkedOn); if(!u)throw Error('Select an operational unit you own.'); const order=String(a.order||'none'); if(!['none','alert','patrol','auto_explore','fortify','path','engage'].includes(order))throw Error('Unknown unit order.'); u.orders=u.orders||{}; u.orders.mode=order; u.orders.issuedTurn=g.turn; u.orders.patrolIndex=0; if(order==='path'||order==='engage'){const foe=a.targetId?g.fleets.find(x=>x.id===a.targetId&&x.hp>0&&x.owner!=='terran'):null;if(order==='engage'&&a.targetId&&!foe)throw Error('Engage target unavailable.');const target=foe?{q:foe.q,r:foe.r}:{q:Number(a.q),r:Number(a.r)};if(!Number.isInteger(target.q)||!Number.isInteger(target.r)||!SF.inMap(target.q,target.r)||!g.tiles[key(target.q,target.r)]||g.tiles[key(target.q,target.r)].t==='hole')throw Error('Choose a known, traversable destination hex.');if(order==='path'&&target.q===u.q&&target.r===u.r)throw Error('Choose a different destination.');u.orders.target=target;u.orders.route=[];

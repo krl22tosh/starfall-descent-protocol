@@ -1,4 +1,4 @@
-# STARFALL 12.24.0 — The Leviathan Does Not Feed
+# STARFALL 12.25.0 — First Voyage
 
 A server-authoritative, multiplayer 3D galactic strategy game for browser, Android phones and Android TV / NVIDIA Shield. See `CHANGELOG-12.20.0.md` for this release, `INSTALL-12.8.0.md` / `UPGRADE-12.9.1.md` for installation, and `dist/README.md` for the prebuilt Android and Android TV APKs.
 

@@ -63,7 +63,7 @@ app.get('/api/broadcast/state', (req, res) => {
 // separate renderer/encoder; STARFALL never pretends its JSON feed is a video stream.
 app.get('/broadcast.m3u', (req, res) => {
   const streamUrl = String(process.env.STARFALL_BROADCAST_STREAM_URL || '').trim();
-  if (!/^https?:\\/\\//i.test(streamUrl)) {
+  if (!/^https?:\/\//i.test(streamUrl)) {
     return res.status(503).type('text/plain').send('STARFALL broadcast renderer is not configured. Set STARFALL_BROADCAST_STREAM_URL to its HLS or MPEG-TS output URL.');
   }
   const base = (PUBLIC_URL || `${req.protocol}://${req.get('host')}`);
@@ -416,9 +416,16 @@ const curTimes = new Map();
 const kickedPlayers = new Map();
 io.on('connection', socket => {
   socket.emit('state', E.publicState(g, pubExtra()));
-  socket.on('join', ({ name, cls, civ } = {}, cb) => {
+  socket.on('join', ({ name, cls, civ, mode } = {}, cb) => {
     if (g.phase !== 'play') { cb && cb({ ok: false, error: 'This campaign has ended. The Game Master must start a new campaign.' }); return; }
-    try { const lateJoin = g.players.length > 0 || g.turn > 1; const p = E.addPlayer(g, String(name || 'Crew'), cls, { civ: { name:String(civ?.name||'').slice(0,48), profile: civ||{} }, frontierJoin: lateJoin }); MultiplayerCampaign.onPlayerJoin(g,p,{lateJoin}); E.computeVisible(g); socket.data.playerId = p.id; emit(); cb && cb({ ok: true, id: p.id, token: p.token, lateJoin, frontierRegionId:p.frontierRegionId||null, campaign:MultiplayerCampaign.publicState(g) }); }
+    try {
+      // 12.25 First Voyage: the first captain joining a fresh campaign may
+      // choose Quick Play at join instead of needing the GM console. The
+      // choice is honored only before anyone has joined / cycle 1, so it can
+      // never restart a campaign other captains are already playing.
+      const wantMode = mode === 'quick' ? 'quick' : mode === 'standard' ? 'standard' : null;
+      if (wantMode && wantMode !== g.mode && g.players.length === 0 && g.turn === 1 && !g.colonies.some(c => c.ownerPid)) restart(true, wantMode);
+      const lateJoin = g.players.length > 0 || g.turn > 1; const p = E.addPlayer(g, String(name || 'Crew'), cls, { civ: { name:String(civ?.name||'').slice(0,48), profile: civ||{} }, frontierJoin: lateJoin }); MultiplayerCampaign.onPlayerJoin(g,p,{lateJoin}); E.computeVisible(g); socket.data.playerId = p.id; emit(); cb && cb({ ok: true, id: p.id, token: p.token, lateJoin, mode: g.mode, frontierRegionId:p.frontierRegionId||null, campaign:MultiplayerCampaign.publicState(g) }); }
     catch (e) { cb && cb({ ok: false, error: e.message }); }
   });
   socket.on('identify', ({ id, token } = {}, cb) => {
