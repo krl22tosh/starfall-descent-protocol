@@ -320,7 +320,8 @@
   const QLV = [{ name: 'LOW', glow: 0, parts: .25, cap: 140, fancy: false }, { name: 'MEDIUM', glow: .5, parts: .6, cap: 320, fancy: true }, { name: 'HIGH', glow: 1, parts: 1, cap: 700, fancy: true }];
   let qLevel = pref.gfx === 'low' ? 0 : pref.gfx === 'medium' ? 1 : pref.gfx === 'high' ? 2 : (REDUCED ? 1 : 2), qGood = 0, qLastDrop = -1e9, qAcc = 0, qN = 0, qT = 0;
   const Q = () => QLV[qLevel];
-  { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur'); // one choke point throttles every glow draw    if (d && d.set) Object.defineProperty(ctx, 'shadowBlur', { configurable: true, get() { return d.get.call(ctx); }, set(v) { d.set.call(ctx, (Number(v) || 0) * Q().glow); } }); }
+  { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur'); // one choke point throttles every glow draw
+    if (d && d.set) Object.defineProperty(ctx, 'shadowBlur', { configurable: true, get() { return d.get.call(ctx); }, set(v) { d.set.call(ctx, (Number(v) || 0) * Q().glow); } }); }
   function applyPrefs() {
     const src = pref.pal === 'cb' ? PCOL_CB : PCOL_STD; src.forEach((c, i) => { PCOL[i] = c; });
     document.documentElement.classList.toggle('tv-large', pref.text === 'large');

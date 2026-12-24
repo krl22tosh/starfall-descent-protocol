@@ -35,7 +35,10 @@ test('10.14 TV narration retains the queued audio-unlock behavior', () => {
   assert.match(tv, /Math\.max\(0, \(S\.narrSeq \|\| 0\) - 1\)/);
   assert.match(tv, /speechSynthesis\.speak\(u\)/);
   assert.doesNotMatch(tv, /speechSynthesis\.cancel\(\)/);
-  assert.match(html, /id="enableSound"/);
+  // 12.24.1 removed the blocking audio gate on purpose: no enableSound
+  // overlay may return, and tv.js must tolerate its absence.
+  assert.doesNotMatch(html, /id="enableSound"/);
+  assert.match(tv, /\$\('enableSound'\)\?\.addEventListener/);
   assert.match(server, /voice: true/);
   assert.match(server, /aiSettings\.aiNarrator = true/);
 });

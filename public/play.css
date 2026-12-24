@@ -696,3 +696,18 @@ button,select,input{border-radius:11px}
     font-size: 12px; }
   .empire-subnav button.on { color: #fff; }
 }
+
+/* 12.25 First Voyage: join-time campaign choice + ignorable early systems */
+#modeChoice{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.mode-card{border:1px solid #23506f;border-radius:12px;padding:10px 12px;background:#0a1c30;color:inherit;text-align:left;cursor:pointer}
+.mode-card b{display:block;letter-spacing:.08em;font-size:.8rem}
+.mode-card span{font-size:.74rem;color:var(--muted);display:block;margin-top:3px;line-height:1.35}
+.mode-card.on{border-color:var(--cyan);background:#0f2c47;box-shadow:0 0 18px #63eaff30}
+.mode-card:disabled{opacity:.45;cursor:default}
+.mode-note{font-size:.74rem;color:var(--muted);margin-bottom:12px;line-height:1.4}
+.later-system{border:1px dashed #31506b;border-radius:12px;padding:8px 10px;margin:8px 0;opacity:.82}
+.later-system summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+.later-system summary b{letter-spacing:.1em;font-size:.78rem}
+.later-system summary em{font-style:normal;font-size:.66rem;color:var(--gold,#ffd166);letter-spacing:.08em}
+.later-badge{font-size:.62rem;color:var(--gold,#ffd166);letter-spacing:.08em;margin-left:8px}
+@media(max-width:650px){#modeChoice{grid-template-columns:1fr}}
