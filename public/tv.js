@@ -115,8 +115,15 @@
 
   /* ───────── entity drawing ───────── */
   const pcol = id => { const p = S && S.players.find(x => x.id === id); return PCOL[p ? p.color : 0]; };
+  const withHexAlpha = (color, alpha) => {
+    const value = String(color || '#ffffff').trim();
+    const shortHex = /^#([0-9a-f]{3})$/i.exec(value);
+    if (shortHex) return '#' + shortHex[1].split('').map(ch => ch + ch).join('') + alpha;
+    if (/^#[0-9a-f]{6}$/i.test(value)) return value + alpha;
+    return value;
+  };
   const territoryColor = id => id && id.startsWith('player:') ? pcol(id.slice(7)) : (FC[id] || '#fff');
-  function glowDot(x, y, r, col, a = 1) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col + 'ff'); g.addColorStop(1, col + '00'); ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+  function glowDot(x, y, r, col, a = 1) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, withHexAlpha(col, 'ff')); g.addColorStop(1, withHexAlpha(col, '00')); ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
   function poly(pts, r) { ctx.beginPath(); pts.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p[0] * r, p[1] * r)); ctx.closePath(); }
   const SHIPS = { Vanguard: [[1, 0], [-.7, .75], [-.35, 0], [-.7, -.75]], Scout: [[1.2, 0], [-.6, .38], [-.3, 0], [-.6, -.38]], Medic: [[.8, 0], [.2, .55], [-.7, .55], [-.5, 0], [-.7, -.55], [.2, -.55]], Technician: [[1, 0], [0, .6], [-.8, .25], [-.8, -.25], [0, -.6]], Psion: [[1, 0], [0, .7], [-.8, 0], [0, -.7]], Infiltrator: [[1.1, 0], [-.2, .35], [-.8, .6], [-.5, 0], [-.8, -.6], [-.2, -.35]], gunboat: [[1.15, 0], [.1, .35], [-.25, .2], [-.7, .55], [-.55, 0], [-.7, -.55], [-.25, -.2], [.1, -.35]], frigate: [[1.1, 0], [.3, .5], [-.25, .25], [-.7, .45], [-.55, 0], [-.7, -.45], [-.25, -.25], [.3, -.5]], destroyer: [[1.25, 0], [.4, .45], [.05, .15], [-.65, .5], [-.9, 0], [-.65, -.5], [.05, -.15], [.4, -.45]], cruiser: [[.95, 0], [.45, .6], [-.1, .38], [-.65, .6], [-.9, 0], [-.65, -.6], [-.1, -.38], [.45, -.6]] };
   function drawPlayerShip(f, a, x, y, col) {
@@ -131,7 +138,7 @@
     ctx.restore();
   }
   function drawEnemy(f, a, x, y) {
-    const col = FC[f.owner] || '#f55', r = size * (f.type === 'leviathan' ? 1.7 : f.type === 'brood' ? .72 : .66);
+    const col = FC[f.owner] || '#ff5555', r = size * (f.type === 'leviathan' ? 1.7 : f.type === 'brood' ? .72 : .66);
     ctx.save(); ctx.translate(x, y);
     if (f.type === 'leviathan') {
       glowDot(0, 0, r * 2.6, '#ff3b5c', .35 + .1 * Math.sin(T * 3));
@@ -141,14 +148,13 @@
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0, 0, r * .28, r * .1, T, 0, 7); ctx.fill();
     } else {
       ctx.rotate(a.ang); glowDot(0, 0, r * 1.9, col, .3);
-      ctx.fillStyle = col + 'dd'; ctx.strokeStyle = '#fff6'; ctx.lineWidth = 1; ctx.shadowColor = col; ctx.shadowBlur = 12;
+      ctx.fillStyle = withHexAlpha(col, 'dd'); ctx.strokeStyle = '#fff6'; ctx.lineWidth = 1; ctx.shadowColor = col; ctx.shadowBlur = 12;
       if (f.owner === 'choir') {
         if (f.type === 'brood') { ctx.beginPath(); for (let i = 0; i < 12; i++) { const rr = i % 2 ? r * .55 : r * 1.05; ctx.lineTo(Math.cos(i * .5236) * rr, Math.sin(i * .5236) * rr); } ctx.closePath(); }
         else if (f.type === 'spitter') poly([[1, 0], [0, .55], [-.8, .2], [-1.1, 0], [-.8, -.2], [0, -.55]], r);
         else { ctx.beginPath(); ctx.moveTo(r, 0); ctx.quadraticCurveTo(-r * .2, r * .7, -r * 1.1 + Math.sin(T * 10 + a.q) * 3, 0); ctx.quadraticCurveTo(-r * .2, -r * .7, r, 0); }
         ctx.fill(); ctx.shadowBlur = 0; ctx.stroke();
-      } else if (f.owner === 'syndicate') { poly(f.type === 'corsair' ? [[1.1, 0], [.2, .45], [-.3, 1], [-.5, .3], [-.9, 0], [-.5, -.3], [-.3, -1], [.2, -.45]] : [[1, 0], [-.6, .7], [-.3, 0], [-.6, -.7]], r); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); }
-      else { poly([[1.1, 0], [.4, .6], [-.7, .6], [-1, 0], [-.7, -.6], [.4, -.6]], r); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(0, 0, r * 1.2, 0, 7); ctx.stroke(); }
+      } else if (f.owner === 'syndicate') { poly(f.type === 'corsair' ? [[1.1, 0], [.2, .45], [-.3, 1], [-.5, .3], [-.9, 0], [-.5, -.3], [-.3, -1], [.2, -.45]] : [[1, 0], [-.6, .7], [-.3, 0], [-.6, -.7]], r); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); }      else { poly([[1.1, 0], [.4, .6], [-.7, .6], [-1, 0], [-.7, -.6], [.4, -.6]], r); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(0, 0, r * 1.2, 0, 7); ctx.stroke(); }
     }
     ctx.restore();
   }
@@ -297,8 +303,7 @@
   const QLV = [{ name: 'LOW', glow: 0, parts: .25, cap: 140, fancy: false }, { name: 'MEDIUM', glow: .5, parts: .6, cap: 320, fancy: true }, { name: 'HIGH', glow: 1, parts: 1, cap: 700, fancy: true }];
   let qLevel = pref.gfx === 'low' ? 0 : pref.gfx === 'medium' ? 1 : pref.gfx === 'high' ? 2 : (REDUCED ? 1 : 2), qGood = 0, qLastDrop = -1e9, qAcc = 0, qN = 0, qT = 0;
   const Q = () => QLV[qLevel];
-  { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur'); // one choke point throttles every glow draw
-    if (d && d.set) Object.defineProperty(ctx, 'shadowBlur', { configurable: true, get() { return d.get.call(ctx); }, set(v) { d.set.call(ctx, (Number(v) || 0) * Q().glow); } }); }
+  { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur'); // one choke point throttles every glow draw    if (d && d.set) Object.defineProperty(ctx, 'shadowBlur', { configurable: true, get() { return d.get.call(ctx); }, set(v) { d.set.call(ctx, (Number(v) || 0) * Q().glow); } }); }
   function applyPrefs() {
     const src = pref.pal === 'cb' ? PCOL_CB : PCOL_STD; src.forEach((c, i) => { PCOL[i] = c; });
     document.documentElement.classList.toggle('tv-large', pref.text === 'large');
@@ -447,8 +452,7 @@
     else if (k === 'raceEnd') { snd('achieve'); bannerQ.push({ text: fx.winner ? `${String(fx.winner).toUpperCase()} WINS` : 'RACE UNCLAIMED', sub: fx.title, color: colFor(fx, '#ffd166'), small: true }); }
     else if (k === 'directive') { if (fx.kind === 'fullSpectrum') { snd('achieve'); bannerQ.push({ text: 'FULL SPECTRUM', sub: `${fx.name || 'A captain'} cleared every directive`, color: colFor(fx, '#ffd166'), small: true }); } }
     else if (k === 'training') { if (fx.graduated) { snd('tech'); bannerQ.push({ text: 'TRAINING COMPLETE', sub: `${fx.name || 'A captain'} is ready for the Reach`, color: colFor(fx, '#63eaff'), small: true }); } }
-    else if (k === 'wonder') { const p = P(fx.q, fx.r); snd('wonder'); focus(p.x, p.y, 1.7, 3.4); ringFx(p.x, p.y, size * 4, '#ffd166', 1.8, 5); ringFx(p.x, p.y, size * 2.6, '#fff', 1.2, 2); burst(p.x, p.y, '#ffd166', 70, 200, 1.6, 3); bannerQ.push({ text: 'WONDER COMPLETED', sub: fx.name + ' — ' + fx.desc, color: '#ffd166' }); }
-    else if (k === 'achievement') { snd('achieve'); $('atName').textContent = fx.title; $('atDesc').textContent = (fx.by ? fx.by + ' · ' : '') + fx.desc; const el = $('achToast'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
+    else if (k === 'wonder') { const p = P(fx.q, fx.r); snd('wonder'); focus(p.x, p.y, 1.7, 3.4); ringFx(p.x, p.y, size * 4, '#ffd166', 1.8, 5); ringFx(p.x, p.y, size * 2.6, '#fff', 1.2, 2); burst(p.x, p.y, '#ffd166', 70, 200, 1.6, 3); bannerQ.push({ text: 'WONDER COMPLETED', sub: fx.name + ' — ' + fx.desc, color: '#ffd166' }); }    else if (k === 'achievement') { snd('achieve'); $('atName').textContent = fx.title; $('atDesc').textContent = (fx.by ? fx.by + ' · ' : '') + fx.desc; const el = $('achToast'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
     return fx;
   }
   const BLOCK = { move: 1, attack: 1, spawn: 1, destroy: 1, roar: 1, doom: 1 };
@@ -597,8 +601,7 @@
       if (!a) { a = anims[f.id] = { q: f.q, r: f.r, ang: f.owner === 'terran' ? 0 : Math.PI, path: [], pending: 0, hidden: !!spawns[f.id] }; }
       a.pending = moves[f.id] || 0; a.col = colr;
       if (!a.pending && !a.path.length && (a.q !== f.q || a.r !== f.r)) { a.path = [{ q: f.q, r: f.r }]; a.speed = 8; }
-    });
-    for (const id in anims) { if (ids.has(id)) continue; const d = destroyed[id]; if (d && old) { const of = old.fleets.find(x => x.id === id); if (of) ghosts[id] = { kind: 'fleet', e: of, born: T }; else delete anims[id]; } else if (!ghosts[id]) delete anims[id]; }
+    });    for (const id in anims) { if (ids.has(id)) continue; const d = destroyed[id]; if (d && old) { const of = old.fleets.find(x => x.id === id); if (of) ghosts[id] = { kind: 'fleet', e: of, born: T }; else delete anims[id]; } else if (!ghosts[id]) delete anims[id]; }
     if (old) {
       old.colonies.forEach(c => { if (destroyed[c.id] && !S.colonies.some(x => x.id === c.id)) ghosts[c.id] = { kind: 'colony', e: c, born: T }; });
       old.strongholds.forEach(s => { if (destroyed[s.id] && !S.strongholds.some(x => x.id === s.id)) ghosts[s.id] = { kind: 'stronghold', e: s, born: T }; });
