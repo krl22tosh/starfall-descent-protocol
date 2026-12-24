@@ -20,6 +20,7 @@ html.sf-broadcast-mode #joinPanel,
 html.sf-broadcast-mode #appPanel,
 html.sf-broadcast-mode #lobby,
 html.sf-broadcast-mode #soundGate,
+html.sf-broadcast-mode #soundPill,
 html.sf-broadcast-mode #side,
 html.sf-broadcast-mode #bottom {
   display: none !important;
