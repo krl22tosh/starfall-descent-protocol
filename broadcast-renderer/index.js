@@ -165,6 +165,8 @@ async function startPipeline() {
   } catch (_) {
     console.log('[renderer] no audio gate found; continuing');
   }
+  // Never let an autoplay-permission prompt become the channel's picture.
+  await page.locator('#soundGate').evaluate(el => el.classList.add('off')).catch(() => {});
 
   // Read-only: this process visits the shared TV presentation only. It does
   // not issue player, GM, or campaign mutation commands.
