@@ -45,6 +45,40 @@ try { fs.unlinkSync(path.join(DATA, 'admin-token.txt')); } catch (_) {}
 
 app.use(express.json({ limit: '256kb' }));
 app.get('/api/universe', (req,res) => { const pid=String(req.query.playerId||''); res.set('Cache-Control','no-store').json(Universe.publicState(g,pid)); });
+
+// Read-only broadcast interface for external spectator renderers and TV providers.
+// It exposes the same public, fog-of-war-aware state as the shared TV surface;
+// no player tokens, private missions, GM controls, or mutation routes are exposed.
+app.get('/api/broadcast/state', (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate')
+      .set('Access-Control-Allow-Origin', '*')
+      .json({ ok: true, game: 'STARFALL', version: RELEASE_VERSION, generatedAt: Date.now(), state: E.publicState(g, pubExtra()) });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: 'Broadcast state unavailable' });
+  }
+});
+
+// A DirectCastTV-compatible M3U entry. The actual live video is supplied by a
+// separate renderer/encoder; STARFALL never pretends its JSON feed is a video stream.
+app.get('/broadcast.m3u', (req, res) => {
+  const streamUrl = String(process.env.STARFALL_BROADCAST_STREAM_URL || '').trim();
+  if (!/^https?:\\/\\//i.test(streamUrl)) {
+    return res.status(503).type('text/plain').send('STARFALL broadcast renderer is not configured. Set STARFALL_BROADCAST_STREAM_URL to its HLS or MPEG-TS output URL.');
+  }
+  const base = (PUBLIC_URL || `${req.protocol}://${req.get('host')}`);
+  const logo = `${base}/broadcast-logo.svg`;
+  const playlist = `#EXTM3U
+#EXTINF:-1 tvg-id="starfall-live" tvg-name="STARFALL — Galactic Network" tvg-chno="879" tvg-logo="${logo}" group-title="STARFALL",STARFALL — Galactic Network
+${streamUrl}
+`;
+  res.set('Cache-Control', 'no-store').type('audio/x-mpegurl').send(playlist);
+});
+
+app.get('/broadcast-logo.svg', (req, res) => {
+  res.type('image/svg+xml').send(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><radialGradient id="g"><stop stop-color="#173c70"/><stop offset="1" stop-color="#030712"/></radialGradient></defs><rect width="512" height="512" rx="72" fill="url(#g)"/><path d="M256 54 300 190 444 256 300 322 256 458 212 322 68 256 212 190Z" fill="none" stroke="#70e7ff" stroke-width="13"/><circle cx="256" cy="256" r="42" fill="#70e7ff"/><text x="256" y="400" fill="#fff" font-family="sans-serif" font-size="38" font-weight="700" text-anchor="middle">STARFALL</text></svg>`);
+});
+
 // 12.15.1: balance telemetry (directive completion, cache distribution, idle assets, cycle time, faults).
 app.get('/api/telemetry', (req, res) => { try { res.set('Cache-Control', 'no-store').json(Telemetry.summary(g)); } catch (e) { res.status(500).json({ ok: false, error: e.message }); } });
 app.get('/api/join-qr', async (req, res) => {

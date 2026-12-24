@@ -107,3 +107,8 @@ Autonomous explorers now retain the captain-selected exploration priority until 
 ## STARFALL 12.16.4 — Living Frontier & Economy
 
 This release adds persistent, one-time rewards for personally charted frontier discoveries, independent AI empire outposts that claim unoccupied star systems, and per-colony economic feedback covering production, food consumption, net resource rates, logistics, and shortages. Existing saves migrate additively. GM access and existing client protocols are unchanged. See `CHANGELOG-12.16.4.md`.
+
+
+## DirectCastTV broadcast interface
+
+This release adds a read-only spectator state endpoint at `/api/broadcast/state` and an M3U handoff at `/broadcast.m3u`. The M3U is enabled by setting `STARFALL_BROADCAST_STREAM_URL` to a separately produced HLS or MPEG-TS stream. A dedicated spectator renderer and video encoder are still required; the state API is not a video stream. See [docs/DIRECTCASTTV-BROADCAST.md](docs/DIRECTCASTTV-BROADCAST.md).
