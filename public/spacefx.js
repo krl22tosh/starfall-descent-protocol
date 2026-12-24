@@ -15,7 +15,7 @@
       float stars=step(.9975,hash(floor(uv*res*.34))); col+=vec3(.5,.72,1.)*stars*(.55+.45*sin(time*2.0+uv.x*80.));
       float vign=1.0-smoothstep(.35,1.5,length(p)); col*=.55+.45*vign; gl_FragColor=vec4(col,1.0); }`;
   function shader(type, source) { const s=gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s)); return s; }
-  function resize(){ dpr=Math.min(devicePixelRatio||1,.9); w=innerWidth; h=innerHeight; canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr); canvas.style.width=w+'px'; canvas.style.height=h+'px'; if(gl)gl.viewport(0,0,canvas.width,canvas.height); if(ctx){ctx.setTransform(dpr,0,0,dpr,0,0);stars=Array.from({length:180},()=>({x:Math.random()*w,y:Math.random()*h,r:.3+Math.random()*1.1,a:.2+Math.random()*.65,s:.15+Math.random()*.6}));}}
+  function resize(){ dpr=Math.min(devicePixelRatio||1,1); w=innerWidth; h=innerHeight; canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr); canvas.style.width=w+'px'; canvas.style.height=h+'px'; if(gl)gl.viewport(0,0,canvas.width,canvas.height); if(ctx){ctx.setTransform(dpr,0,0,dpr,0,0);stars=Array.from({length:180},()=>({x:Math.random()*w,y:Math.random()*h,r:.3+Math.random()*1.1,a:.2+Math.random()*.65,s:.15+Math.random()*.6}));}}
   try {
     gl=canvas.getContext('webgl',{alpha:false,antialias:false,powerPreference:'low-power'});
     if(gl){ program=gl.createProgram(); gl.attachShader(program,shader(gl.VERTEX_SHADER,vertex)); gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragment)); gl.linkProgram(program); if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link failed'); gl.useProgram(program);

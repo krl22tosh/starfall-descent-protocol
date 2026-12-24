@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.26.0",
+  "version": "12.26.1",
   "private": true,
-  "description": "STARFALL 12.26.0 \u2014 Civ-style broadcast shared screen with camera director, phone command deck, telegraphed probes and a scripted first battle.",
+  "description": "STARFALL 12.26.1 \u2014 broadcast shared screen with sound pill + crisp drift rendering, phone command deck, telegraphed probes, scripted first battle.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

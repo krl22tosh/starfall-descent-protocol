@@ -7,7 +7,7 @@
   const KCOL = { rocky: ['#e0b184', '#7a4f33'], ocean: ['#78c2ff', '#1a4f8f'], ice: ['#e8fbff', '#6aa6c9'], gas: ['#ffd29a', '#a5622a'], ruins: ['#d9b8ff', '#4a2c7a'], forge: ['#ffb070', '#8f2410'], beacon: ['#ff8a9b', '#5b1020'] };
   const EDGE = [[0, 1], [5, 0], [4, 5], [3, 4], [2, 3], [1, 2]];
   const stage = $('stage'), ctx = stage.getContext('2d');
-  let S = null, vis = new Set(), first = true, lastFx = 0, W = 0, H = 0, dpr = 1, size = 30, ox = 0, oy = 0, T = 0, dprBudget = 2.7e6, dprMin = 1, mapBox = { x: 0, y: 0, w: 0, h: 0 };
+  let S = null, vis = new Set(), first = true, lastFx = 0, W = 0, H = 0, dpr = 1, size = 30, ox = 0, oy = 0, T = 0, dprBudget = 8.3e6, dprMin = 1, mapBox = { x: 0, y: 0, w: 0, h: 0 };
   let stat = null, statOld = null, statFade = 1, statDirty = true, lastTileCount = -1, bgLayer = null, starLayer = null, vignette = null;
   const anims = {}, ghosts = {}, cursors = {}, fxQueue = [], bannerQ = [], parts = [], floats = [], rings = [], beams = [];
   let curFx = null, bannerBusy = false, shake = 0, flash = 0;
@@ -29,7 +29,7 @@
     mapBox = { x: mx, y: my, w: mw, h: mh };
     size = Math.min(mw / (S3 * (SFx.W + .5)), mh / (1.5 * SFx.H + .5));
     ox = mx + (mw - S3 * size * (SFx.W + .5)) / 2 + S3 * size / 2; oy = my + (mh - size * (1.5 * SFx.H + .5)) / 2 + size;
-    if (!window.STARFALL_SPACEFX || !window.STARFALL_SPACEFX.ready) buildBackground(); stat = null; statOld = null; statView = null; statDirty = true;
+    if (!window.STARFALL_SPACEFX || !window.STARFALL_SPACEFX.ready) buildBackground(); stat = null; statOld = null; statView = null; statViewCam = null; statDirty = true;
   }
   const P = (q, r) => ({ x: ox + S3 * size * (q + r / 2), y: oy + 1.5 * size * r });
   function hexPath(g, x, y, s) { g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 30); g[i ? 'lineTo' : 'moveTo'](x + s * Math.cos(a), y + s * Math.sin(a)); } g.closePath(); }
@@ -109,7 +109,7 @@
         g.strokeStyle = col; g.lineWidth = 2.4; g.shadowColor = col; g.shadowBlur = 10; g.stroke(); g.shadowBlur = 0;
       }
     }
-    if (viewMode) { statView = c; statViewKey = viewKeyNow(); return; }
+    if (viewMode) { statView = c; statViewKey = viewKeyNow(); statViewCam = { x: cam.x, y: cam.y, z: cam.z }; return; }
     const tc = Object.keys(S.tiles).length; statOld = stat; stat = c; statFade = (statOld && tc !== lastTileCount) ? 0 : 1; lastTileCount = tc;
   }
 
@@ -261,30 +261,66 @@
     el.volume = volume; if (unlocked) el.play().catch(() => { /* the Shield's first remote key unlocks playback */ });
   }
   function applyAudio(a) { voiceOn = a.voice !== false; ttsMode = a.ttsMode || 'browser'; if (window.SFX) { SFX.setVolume(a.volume == null ? .8 : a.volume); SFX.setFlags({ music: a.music !== false, sfx: a.sfx !== false }); } }
-  let unlocked = false;
-  function unlockAudio() {
-    if (unlocked) return;
-    // A gesture dismisses the gate even on TV browsers with no supported audio
-    // engine. Audio is optional; it must never block the shared-screen picture.
-    unlocked = true;
-    $('soundGate')?.classList.add('off');
+  let unlocked = false, soundPill = null;
+  // 12.26.1: the blocking sound gate Karl removed (12.24.1) was also the only
+  // visible way to unlock audio, so the shared view sat silent forever with no
+  // hint. A small corner pill now says what to press; the map stays fully
+  // visible and playable behind it, and any remote key / tap / click works.
+  function ensureSoundPill() {
+    if (soundPill || unlocked) return soundPill;
     try {
-      if (window.SFX) {
-        SFX.unlock();
-        if (SFX.ready) SFX.play('ok');
-      }
-    } catch (err) { console.warn('STARFALL audio unavailable; continuing silently.', err); }
+      const el = document.createElement('button');
+      el.id = 'soundPill'; el.type = 'button';
+      el.textContent = '🔊 Press OK / tap for sound';
+      if (el.setAttribute) el.setAttribute('aria-label', 'Enable music and narration');
+      el.style.cssText = 'position:fixed;right:1.2rem;bottom:1.2rem;z-index:30;pointer-events:auto;cursor:pointer;padding:.65rem 1.1rem;border:1px solid rgba(111,218,255,.65);border-radius:999px;background:rgba(3,13,27,.88);color:#e9f8ff;font:800 .95rem/1 system-ui,sans-serif;letter-spacing:.04em;box-shadow:0 5px 24px #000a';
+      if (el.addEventListener) el.addEventListener('click', unlockAudio);
+      document.body.appendChild(el);
+      soundPill = el;
+    } catch (_) { /* audio hint is optional; never break the picture */ }
+    return soundPill;
+  }
+  function hideSoundPill() {
+    if (soundPill) { try { soundPill.remove(); } catch (_) {} soundPill = null; }
+    $('soundGate')?.classList.add('off');
+  }
+  function finishUnlock() {
+    if (unlocked) return;
+    unlocked = true;
+    hideSoundPill();
+    try { if (window.SFX && SFX.ready) SFX.play('ok'); } catch (_) {}
     try { applySubwave(S && S.subwave); } catch (_) {}
     if (window.speechSynthesis) {
       try { speechSynthesis.getVoices(); speechSynthesis.resume?.(); } catch (_) {}
     }
     try { pumpSpeech(); } catch (_) {}
   }
+  function unlockAudio() {
+    if (unlocked) return;
+    // Only call it unlocked once the AudioContext is actually running (or
+    // there is no audio engine to wait for). If the TV browser keeps the
+    // context suspended, the pill stays up and the next gesture retries —
+    // previously `unlocked` flipped first and no gesture ever retried, so
+    // music and narration stayed dead for the whole session.
+    let running = !window.SFX;
+    try {
+      if (window.SFX) {
+        SFX.unlock();
+        running = !SFX.ctx || SFX.ctx.state === 'running';
+        if (!running && SFX.ctx.resume) {
+          SFX.ctx.resume().then(() => { if (SFX.ctx.state === 'running') finishUnlock(); }).catch(() => {});
+        }
+      }
+    } catch (err) { console.warn('STARFALL audio unavailable; continuing silently.', err); running = true; }
+    if (running) finishUnlock();
+    else ensureSoundPill();
+  }
   // Narration waits for a real remote/touch/click gesture so browser autoplay
   // restrictions cannot silently discard the first spoken story beat. The map
-  // remains visible behind a small persistent activation prompt.
+  // remains visible behind the small persistent sound pill.
   ['keydown', 'click', 'touchstart', 'pointerdown'].forEach(e => addEventListener(e, unlockAudio, { once: false, passive: true }));
   $('enableSound')?.addEventListener('click', unlockAudio);
+  ensureSoundPill();
   socket.on('surgeTick', t => { sgLive = t; renderSurge(); });
   socket.on('ping', p => { pings.push({ ...p, t: T }); const q = P(p.q, p.r); ringFx(q.x, q.y, size * 2.2, PCOL[p.color] || '#fff', 1.2, 3); snd('ping', p.q, p.r); focus(q.x, q.y, 1.3, 1.6); });
 
@@ -346,14 +382,18 @@
 
 
   /* ───────── 12.16.1 clarity: readable framing, crisp terrain, label manager ───────── */
-  let lwF = 1, statView = null, statViewKey = '', lastViewBuild = -1e9, lmMc = { x: 0, y: 0 }, tourIdx = 0, tourT = 0, sysList = null, sysSig = '';
+  let lwF = 1, statView = null, statViewKey = '', statViewCam = null, lastViewBuild = -1e9, lmMc = { x: 0, y: 0 }, tourIdx = 0, tourT = 0, sysList = null, sysSig = '';
   let viewMode = store.get('sfTvView', 'auto'), homeCache = { x: 0, y: 0, z: 1.08, eff: 0 };
   const MIN_EFF = 15, MAX_EFF = 38, MARGIN_HEX = 5;
   const viewKeyNow = () => `${Math.round(cam.x * 4)}|${Math.round(cam.y * 4)}|${Math.round(cam.z * 200)}|${W}|${H}|${dpr}`;
   function guardWidth(c2, factor) { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'lineWidth'); if (d && d.set) Object.defineProperty(c2, 'lineWidth', { configurable: true, get() { return d.get.call(c2); }, set(v) { d.set.call(c2, (Number(v) || 0) * factor()); } }); }
   guardWidth(ctx, () => lwF); // strokes keep a sane pixel width however far the camera is zoomed in
   function pickDpr() { const native = window.devicePixelRatio || 1, px = Math.max(1, innerWidth * innerHeight); return Math.max(dprMin, Math.min(native, Math.sqrt(dprBudget / px))); }
-  function onQualityChanged() { dprBudget = [1.4e6, 2.8e6, 4.2e6][qLevel]; dprMin = qLevel === 0 ? .85 : 1; if (W) { const nd = pickDpr(); if (Math.abs(nd - dpr) > .04) layout(); } }
+  // 12.26.1: HIGH budgets enough backing pixels for native DPR 2 at 1080p CSS
+  // (1920x1080x4 = 8.3M); the old 4.2M cap rendered a 4K TV at ~1.42x and
+  // upscaled, which read as blur. Floor is 1.0 at every level — adaptive
+  // quality sheds glow/particles first, resolution last.
+  function onQualityChanged() { dprBudget = [1.4e6, 4.2e6, 8.3e6][qLevel]; dprMin = 1; if (W) { const nd = pickDpr(); if (Math.abs(nd - dpr) > .04) layout(); } }
 
   /* Label manager: every label asks for a spot at a constant on-screen size; highest priority wins, overlaps are dropped. */
   const LM = { items: [] };
@@ -574,10 +614,17 @@
     processFx(dt); stepAnims(dt); updateFx(dt); qualityTick(dt); if (REDUCED) shake = 0;
     moodT += dt; if (moodT > 1) { moodT = 0; updateMood(); }
     const mc0 = mapCenter(); lmMc = mc0; if (!cam.ready) { const h0 = homeView(0); cam.x = cam.tx = h0.x; cam.y = cam.ty = h0.y; cam.z = cam.tz = h0.z; cam.ready = true; } cam.hold -= dt; if (cam.hold <= 0) { const hv = homeView(dt); cam.tx = hv.x; cam.ty = hv.y; cam.tz = hv.z; } const ck = 1 - Math.exp(-dt * 2.6); cam.z += (cam.tz - cam.z) * ck; cam.x += (cam.tx - cam.x) * ck; cam.y += (cam.ty - cam.y) * ck; for (const id in ghosts) if (T - ghosts[id].born > 25) { delete ghosts[id]; if (anims[id] && !S.fleets.some(f => f.id === id)) delete anims[id]; }
-    if (!stat || statDirty) { buildStatic(); statDirty = false; statView = null; }
-    const settled = Math.abs(cam.tz - cam.z) < .004 * cam.z && Math.hypot(cam.tx - cam.x, cam.ty - cam.y) < .4;
-    if (settled && cam.z > 1.25 && (!statView || statViewKey !== viewKeyNow()) && T - lastViewBuild > .45) { buildStatic(true); lastViewBuild = T; }
-    const viewOk = settled && statView && statViewKey === viewKeyNow(); if (statFade < 1) statFade = Math.min(1, statFade + dt * 1.6);
+    if (!stat || statDirty) { buildStatic(); statDirty = false; statView = null; statViewCam = null; }
+    // 12.26.1 crisp shared view: the terrain layer is re-rendered at the
+    // camera's own zoom at ANY zoom (the old settled && z>1.25 gate meant the
+    // home view never sharpened and the slow drift rarely settled, so the
+    // baked map was always stretched = blurry). Between rebuilds the layer is
+    // drawn with the exact residual transform for the camera's drift, and it
+    // is rebuilt (throttled) once drift/zoom would resample it noticeably.
+    const viewDrift = statViewCam ? Math.hypot(cam.x - statViewCam.x, cam.y - statViewCam.y) * cam.z : Infinity;
+    const viewZoomOff = statViewCam ? Math.abs(cam.z / statViewCam.z - 1) : Infinity;
+    if ((!statView || viewDrift > Math.min(48, size * 1.2) || viewZoomOff > .05) && T - lastViewBuild > .35) { buildStatic(true); lastViewBuild = T; }
+    const viewOk = !!(statView && statViewCam); if (statFade < 1) statFade = Math.min(1, statFade + dt * 1.6);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     const shx = shake ? (Math.random() - .5) * shake : 0, shy = shake ? (Math.random() - .5) * shake : 0;
     ctx.save(); ctx.translate(shx, shy);
@@ -586,7 +633,7 @@
     for (let i = 0, nStars = Q().fancy ? 40 : 12; i < nStars; i++) { const x = hash(i, 1) * W, y = hash(i, 2) * H, a = .3 + .7 * Math.abs(Math.sin(T * (.6 + hash(i, 3)) + i)); ctx.fillStyle = `rgba(220,240,255,${a})`; ctx.fillRect(x, y, 1.6, 1.6); }
     if (Q().fancy) drawComets(dt);
     ctx.save(); ctx.translate(mc0.x, mc0.y); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y); lmBegin(); lwF = Math.min(cam.z, 2.2) / cam.z;
-    if (viewOk) { ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, shx * dpr, shy * dpr); ctx.drawImage(statView, 0, 0, W, H); ctx.restore(); }
+    if (viewOk) { const k = cam.z / statViewCam.z; ctx.save(); ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * (mc0.x * (1 - k) + (statViewCam.x - cam.x) * cam.z + shx), dpr * (mc0.y * (1 - k) + (statViewCam.y - cam.y) * cam.z + shy)); ctx.drawImage(statView, 0, 0, W, H); ctx.restore(); }
     else { if (statOld && statFade < 1) { ctx.globalAlpha = 1 - statFade; ctx.drawImage(statOld, 0, 0, W, H); ctx.globalAlpha = statFade; }
       ctx.drawImage(stat, 0, 0, W, H); ctx.globalAlpha = 1; }
     drawRadar(); drawMoons();
@@ -623,7 +670,8 @@
     fetch('/api/universe',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(u=>{if(!u)return;cosmosTvData=u;const el=$('cosmosTv');if(!el)return;const stars=u.stars||[],levs=u.leviathans||[],um=u.umbral||{},forces=u.forces||{},crew=u.crew||{};const top=stars.slice(0,4).map(s=>`<div class="ctv-star"><i class="ctv-sun ${String(s.stage).replace(/[^a-z_]/g,'')}"></i><span><b>${String(s.name||'Unnamed Star').replace(/[&<>]/g,'')}</b><small>${String(s.stage||'stellar').replaceAll('_',' ')} · ${Math.round(s.stability||0)}% stable</small></span></div>`).join('');const life=levs.slice(0,3).map(l=>`<div class="ctv-life"><b>◉ ${String(l.name).replace(/[&<>]/g,'')}</b><small>${l.discovered?'CONTACT':'DEEP FIELD'} · ${String(l.temperament||'unknown')}</small></div>`).join('');el.innerHTML=`<div class="ctv-topline"><span>${stars.length} STARS</span><span>${levs.length} LIFE SIGNS</span><span>${(u.chronicle||[]).length} EVENTS</span></div><div class="ctv-stars">${top||'<small>Stellar survey pending</small>'}</div><div class="ctv-forces"><div><span>DEVOURING</span><b>${forces.devouring||0}%</b><i><em style="width:${forces.devouring||0}%"></em></i></div><div><span>RADIANCE</span><b>${forces.radiance||0}%</b><i><em style="width:${forces.radiance||0}%"></em></i></div></div><div class="ctv-umbral"><b>THE UM­BRAL</b><span>${um.unlocked?'GATEWAY ACTIVE':'DIMENSIONAL SIGNAL'} · ${Math.round(um.stability??100)}% STABILITY</span></div><div class="ctv-life-list">${life||'<small>No confirmed Leviathan contacts</small>'}</div>`;}).catch(()=>{}).finally(()=>cosmosTvBusy=false);
   }
   function onState(ns) {
-    const old = S; S = ns; if (!old || old.turn !== ns.turn) lastActionT = T; // new cycle = action to frame vis = new Set(S.vis); updateCosmosTV(); try { renderLoopCard(); } catch (err) { console.error('Loop card failed', err); }
+    const old = S; S = ns; if (!old || old.turn !== ns.turn) lastActionT = T; // new cycle = action to frame
+    vis = new Set(S.vis); updateCosmosTV(); try { renderLoopCard(); } catch (err) { console.error('Loop card failed', err); }
     if (window.StarfallNative && window.StarfallNative.gameStateReady) window.StarfallNative.gameStateReady();
     if (!old || !stat || W !== innerWidth) layout();
     const fresh = first ? [] : S.fx.filter(f => f.id > lastFx); lastFx = S.fxSeq;
