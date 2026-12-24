@@ -4,13 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#02050d">
-<title>STARFALL | Browser TV Command Theatre</title>
+<title>STARFALL | Galactic Network Live</title>
+<script>if(new URLSearchParams(location.search).get("broadcast")==="1")document.documentElement.classList.add("sf-broadcast-mode");</script>
 <link rel="stylesheet" href="/tv.css">
 <link rel="stylesheet" href="/tv-ui.css">
 <link rel="stylesheet" href="/browser-tv.css">
+<link rel="stylesheet" href="/broadcast.css">
 <script>if(location.hash==='#player')location.replace('/play');else if(location.hash==='#gm')location.replace('/gm');</script>
 </head>
 <body class="browser-tv">
+<div id="broadcastBug" aria-label="STARFALL Galactic Network live broadcast"><i></i><b>STARFALL</b><span>GALACTIC NETWORK</span><em>LIVE</em></div>
 <button id="browserTvFullscreen" class="browser-tv-fullscreen" type="button" aria-label="Enter full screen" title="Enter full screen" aria-pressed="false">⛶ <span>FULL SCREEN</span></button>
 <canvas id="spacefx" aria-hidden="true"></canvas>
 <canvas id="stage"></canvas><canvas id="stage3d" aria-hidden="true"></canvas>
