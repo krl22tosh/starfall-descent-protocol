@@ -2,6 +2,7 @@ FROM mcr.microsoft.com/playwright:v1.55.0-noble
 
 ENV DEBIAN_FRONTEND=noninteractive \
     DISPLAY=:99 \
+    XDG_RUNTIME_DIR=/tmp/runtime-pwuser \
     PORT=8088 \
     BROADCAST_WIDTH=1280 \
     BROADCAST_HEIGHT=720 \
@@ -17,7 +18,7 @@ COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
 COPY index.js ./
 
-RUN mkdir -p /data/live/starfall && chown -R pwuser:pwuser /app /data
+RUN mkdir -p /data/live/starfall /tmp/runtime-pwuser && chmod 700 /tmp/runtime-pwuser && chown -R pwuser:pwuser /app /data /tmp/runtime-pwuser
 USER pwuser
 
 EXPOSE 8088
