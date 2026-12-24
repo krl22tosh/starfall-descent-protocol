@@ -40,7 +40,8 @@ test('browser TV contains the dedicated broadcast presentation and styles', () =
   assert.match(html, /get\("broadcast"\)/);
   assert.match(html, /broadcastBug/);
   assert.match(css, /sf-broadcast-mode/);
-  assert.match(css, /#soundGate/);
+  assert.match(css, /#joinPanel/);
+  assert.match(css, /#lobby/);
 });
 
 test('broadcast renderer is included as a Docker Compose service', () => {
