@@ -17,5 +17,5 @@ test('12.16.3 equal-value frontier targets use stable coordinate tie-breaking', 
 });
 
 test('package metadata retains a valid semantic version', () => {
-  assert.match(require('../package.json').version, /^\\d+\\.\\d+\\.\\d+$/);
+  assert.match(require('../package.json').version, /^\d+\.\d+\.\d+$/);
 });
