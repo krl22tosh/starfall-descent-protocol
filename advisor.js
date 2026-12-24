@@ -6,7 +6,7 @@ function recommend(g, p) {
   const own = g.colonies.filter(c => c.ownerPid === p.id);
   const units = g.fleets.filter(f => f.owner === 'terran' && f.playerId === p.id && f.hp > 0);
   const has = id => (p.techs || []).includes(id);
-  const add = (id, priority, title, body, tab = 'map', unitId = null) => out.push({ id, priority, title, body, tab, unitId });
+  const add = (id, priority, title, body, tab = 'map', unitId = null, extra = null) => out.push({ id, priority, title, body, tab, unitId, ...(extra || {}) });
   if (!own.length) {
     const settler = units.find(f => f.unitDesign === 'settler');
     if (settler) {
@@ -58,8 +58,16 @@ function recommend(g, p) {
     if (!rivalsAlive && g.turn >= 25) ready.push('Military Conquest');
     if (ready.length) add('victory-gate', 95, `${ready[0]} is ready — the Leviathan must fall first`, `Your civilization has earned ${ready.join(' and ')}, but no victory can be claimed while the Void Leviathan lives. It awakens on cycle ${g.doom?.turn || 45}; destroy it, or outlast it for 15 cycles after awakening, and the victory is yours the moment the doom resolves.`, 'map');
   }
-  const enemies = g.fleets.filter(f => f.hp > 0 && f.owner !== 'terran' && (f.owner === 'leviathan' || f.owner === 'choir' || f.owner === 'syndicate' || f.owner === 'helix') && units.some(u=>Math.max(Math.abs(u.q-f.q),Math.abs(u.r-f.r),Math.abs((u.q+u.r)-(f.q+f.r)))<=3));
-  if (enemies.length) add('threat', 96, 'Hostile contacts nearby', `${enemies.length} hostile contact${enemies.length===1?'':'s'} detected near your forces. Consider reinforcing, retreating damaged units or assigning an Alert order.`, 'map');
+  const hexDist = (a, b) => Math.max(Math.abs(a.q-b.q), Math.abs(a.r-b.r), Math.abs((a.q+a.r)-(b.q+b.r)));
+  // 12.26 sensor warning: telegraphed inbound hostiles get a countdown card.
+  const inbound = (g.galactic?.incoming || []).filter(i => i.ownerPid === p.id);
+  if (inbound.length) { const inc = inbound[0], left = Math.max(0, inc.arriveTurn - g.turn);
+    add('inbound-warning', 98, `Sensors: hostiles inbound to ${inc.targetName}`, `${inc.kind === 'first-battle' ? 'Frontier raiders are' : 'A hostile probe is'} expected to warp in at the territory edge in ${left} cycle${left === 1 ? '' : 's'}. Keep a warship near ${inc.targetName}; when they arrive, tap ENGAGE and your ship will close and attack on its own. Your Defense Grid helps too — this is a fight you can win.`, 'map'); }
+  const enemies = g.fleets.filter(f => f.hp > 0 && f.owner !== 'terran' && (f.owner === 'leviathan' || f.owner === 'choir' || f.owner === 'syndicate' || f.owner === 'helix') && (units.some(u=>hexDist(u,f)<=3) || own.some(c=>hexDist(c,f)<=4)));
+  if (enemies.length) { const foe = enemies.slice().sort((a,b)=>Math.min(...own.map(c=>hexDist(c,a)),99)-Math.min(...own.map(c=>hexDist(c,b)),99))[0];
+    const warship = units.filter(u => (u.atk || 0) > 0 && u.domain !== 'ground').sort((a,b)=>hexDist(a,foe)-hexDist(b,foe))[0];
+    const first = foe.firstBattle;
+    add('threat', 99, first ? 'Raiders approaching — your first battle' : 'Hostile contact — ENGAGE', `${foe.name || 'A hostile ship'} is ${own.length ? Math.min(...own.map(c=>hexDist(c,foe))) : '?'} sectors from your colony and closing. ${warship ? `Tap ENGAGE and ${warship.name} will close with it and attack every cycle without pausing — no need to steer.` : 'Commission or move a warship to intercept.'} ${first ? 'These raiders are weaker than your Defense Grid plus one warship. Win this and your civilization has proven it can defend itself.' : ''}`, 'map', warship ? warship.id : null, warship ? { action: 'engage', targetId: foe.id } : null); }
   const uncontacted = Object.values(g.factions || {}).filter(f => !f.met && f.id !== 'leviathan');
   if (uncontacted.length && units.some(u=>u.unitDesign==='scout'||u.unitDesign==='explorer')) add('contact', 45, 'Seek new diplomatic contacts', 'A dedicated scout or explorer can uncover independent powers and open new communication and trade opportunities.', 'diplomacy');
   // 12.22 city expansion legibility: say why a city is not growing.

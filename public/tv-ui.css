@@ -94,3 +94,21 @@ html,body{overflow:hidden!important}
 #ticker{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
 @media(max-height:800px){#side{bottom:clamp(62px,7vh,78px)}#side .card{padding:clamp(7px,.65vw,12px)}}
 @media(max-height:620px){#side{top:58px;bottom:68px;gap:4px}#side .card{padding:6px}#side .card p,#side .card li,#side .card span{font-size:10px;line-height:1.12}}
+
+/* 12.26 — Civ-style broadcast discipline, STARFALL identity: map is hero,
+   HUD hugs the edges, side panels retired from the shared screen. */
+#side{display:none!important}
+#topbar{height:clamp(52px,6vh,76px);background:linear-gradient(180deg,#030a16e8,#030a1666 75%,transparent);border-bottom:1px solid #2b5a7a55}
+#captainChips{display:flex;gap:.45rem;flex-wrap:nowrap;overflow:hidden}
+.cap-chip{display:inline-flex;align-items:center;gap:.35rem;padding:.28rem .6rem;border:1px solid var(--c);border-radius:999px;background:#04101fee;color:#eaf7ff;font-size:clamp(11px,.8vw,15px);font-weight:700;white-space:nowrap}
+.cap-chip i{width:.55rem;height:.55rem;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
+.cap-chip b{color:var(--c)} .cap-chip em{color:#6cf0bc;font-style:normal}
+#eraBox{text-align:center;color:#9fd8ef}#eraBox small{display:block;font-size:.55rem;letter-spacing:.18em}#eraBox b{font-size:clamp(11px,.85vw,16px);letter-spacing:.08em}
+#resources{flex:0 1 auto}#resources .res{min-width:0}
+#doom{margin-left:auto}
+#bottom{left:clamp(14px,1.6vw,32px);right:clamp(14px,1.6vw,32px);bottom:clamp(10px,1.6vh,20px);max-height:12vh}
+#narration{max-width:min(46vw,720px);background:linear-gradient(90deg,#04101fd9,transparent);border-left:3px solid #63eaff}
+#ticker{justify-content:flex-end}
+#ticker .tk{transition:opacity 2.5s;opacity:1}#ticker .tk-old{opacity:0}
+#joinPanel,#appPanel{right:clamp(14px,1.6vw,32px)}
+@media(max-width:1100px){#resources{display:none}#eraBox{display:none}}
