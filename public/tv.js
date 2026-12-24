@@ -549,7 +549,24 @@
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(.06, (now - last) / 1000); last = now; T += dt; requestAnimationFrame(frame);
-    if (!S) return;
+    if (!S) {
+      // Draw a standby scene while waiting for the first game-state event.
+      if (!W || !H) layout();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      if (window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.ready) {
+        window.STARFALL_SPACEFX.draw(T);
+      } else if (bgLayer && starLayer) {
+        ctx.drawImage(bgLayer, 0, 0, W, H);
+        const off = (T * 4) % W;
+        ctx.globalAlpha = .9;
+        ctx.drawImage(starLayer, -off, 0, W * 2, H);
+        ctx.drawImage(starLayer, W * 2 - off, 0, W * 2, H);
+        ctx.globalAlpha = 1;
+      }
+      $('lobby')?.classList.add('on');
+      return;
+    }
     processFx(dt); stepAnims(dt); updateFx(dt); qualityTick(dt); if (REDUCED) shake = 0;
     moodT += dt; if (moodT > 1) { moodT = 0; updateMood(); }
     const mc0 = mapCenter(); lmMc = mc0; if (!cam.ready) { const h0 = homeView(0); cam.x = cam.tx = h0.x; cam.y = cam.ty = h0.y; cam.z = cam.tz = h0.z; cam.ready = true; } cam.hold -= dt; if (cam.hold <= 0) { const hv = homeView(dt); cam.tx = hv.x; cam.ty = hv.y; cam.tz = hv.z; } const ck = 1 - Math.exp(-dt * 2.6); cam.z += (cam.tz - cam.z) * ck; cam.x += (cam.tx - cam.x) * ck; cam.y += (cam.ty - cam.y) * ck; for (const id in ghosts) if (T - ghosts[id].born > 25) { delete ghosts[id]; if (anims[id] && !S.fleets.some(f => f.id === id)) delete anims[id]; }
@@ -807,6 +824,9 @@
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   fetch('/api/join-url').then(r => r.json()).then(d => { $('joinUrl').textContent = d.url.replace(/^https?:\/\//, ''); $('lobbyUrl').textContent = d.url.replace(/^https?:\/\//, ''); }).catch(() => { });
+  // Initialize the canvas and lobby before the first socket/REST state arrives.
+  layout();
+  $('lobby')?.classList.add('on');
   requestAnimationFrame(frame);
   window.__tv = { get state() { return S; }, anims, fxQueue };
 })();
