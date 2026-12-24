@@ -59,4 +59,7 @@ services:
       HLS_LIST_SIZE: ${HLS_LIST_SIZE:-8}
       AUDIO_ENABLED: ${BROADCAST_AUDIO_ENABLED:-true}
     volumes:
-      - ./broadcast-data:/data
+      - broadcast-data:/data
+
+volumes:
+  broadcast-data:
