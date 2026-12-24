@@ -25,6 +25,18 @@ html.sf-broadcast-mode #bottom {
   display: none !important;
 }
 
+
+/* Keep the HLS capture free of STARFALL's interactive command chrome.
+   Chromium window controls/address bars are outside the DOM and are not
+   captured by the page renderer; these selectors remove the in-page toolbar. */
+html.sf-broadcast-mode #topbar,
+html.sf-broadcast-mode .sf3d-toggle,
+html.sf-broadcast-mode #dispBtn,
+html.sf-broadcast-mode #dispPanel,
+html.sf-broadcast-mode #unitLegend {
+  display: none !important;
+}
+
 /* Keep the actual game/galaxy artwork edge-to-edge at the renderer's 16:9 size. */
 html.sf-broadcast-mode #spacefx,
 html.sf-broadcast-mode #stage,

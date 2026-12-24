@@ -262,7 +262,24 @@
   }
   function applyAudio(a) { voiceOn = a.voice !== false; ttsMode = a.ttsMode || 'browser'; if (window.SFX) { SFX.setVolume(a.volume == null ? .8 : a.volume); SFX.setFlags({ music: a.music !== false, sfx: a.sfx !== false }); } }
   let unlocked = false;
-  function unlockAudio() { if (unlocked) return; const ok = window.SFX ? (SFX.unlock() || !!window.speechSynthesis || !!window.StarfallNative) : true; if (ok) { unlocked = true; $('soundGate')?.classList.add('off'); if (window.SFX) SFX.play('ok'); applySubwave(S && S.subwave); if (window.speechSynthesis) { speechSynthesis.getVoices(); speechSynthesis.resume?.(); } pumpSpeech(); } }
+  function unlockAudio() {
+    if (unlocked) return;
+    // A gesture dismisses the gate even on TV browsers with no supported audio
+    // engine. Audio is optional; it must never block the shared-screen picture.
+    unlocked = true;
+    $('soundGate')?.classList.add('off');
+    try {
+      if (window.SFX) {
+        SFX.unlock();
+        if (SFX.ready) SFX.play('ok');
+      }
+    } catch (err) { console.warn('STARFALL audio unavailable; continuing silently.', err); }
+    try { applySubwave(S && S.subwave); } catch (_) {}
+    if (window.speechSynthesis) {
+      try { speechSynthesis.getVoices(); speechSynthesis.resume?.(); } catch (_) {}
+    }
+    try { pumpSpeech(); } catch (_) {}
+  }
   // Narration waits for a real remote/touch/click gesture so browser autoplay
   // restrictions cannot silently discard the first spoken story beat. The map
   // remains visible behind a small persistent activation prompt.
@@ -636,6 +653,33 @@
   addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)||e.target?.matches?.('input,textarea,select,[contenteditable=true]'))return;e.preventDefault();if(e.key==='ArrowLeft'||e.key==='ArrowUp')tvView=(tvView+9)%10;else tvView=(tvView+1)%10;renderViewDeck();});
 
   socket.on('state', onState);
+
+  // Socket.IO is the primary live transport. Poll the read-only public state
+  // endpoint as a recovery path for TV browsers where the socket handshake or
+  // initial state event is blocked. This endpoint exposes the same public,
+  // fog-of-war-aware state used by the shared TV view.
+  let broadcastPollBusy = false;
+  async function pollBroadcastState() {
+    if (broadcastPollBusy || document.visibilityState === 'hidden') return;
+    broadcastPollBusy = true;
+    try {
+      const response = await fetch('/api/broadcast/state', {
+        cache: 'no-store',
+        headers: { Accept: 'application/json' }
+      });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const payload = await response.json();
+      if (payload && payload.ok && payload.state) onState(payload.state);
+    } catch (err) {
+      console.warn('STARFALL shared-view state poll failed:', err);
+    } finally {
+      broadcastPollBusy = false;
+    }
+  }
+  pollBroadcastState();
+  setInterval(pollBroadcastState, 5000);
+  socket.on('connect_error', err => console.warn('STARFALL TV socket unavailable; REST state fallback active.', err));
+
   { const db = document.getElementById('dispBtn'), dp = document.getElementById('dispPanel');
     if (db && dp) { db.addEventListener('click', () => dp.classList.toggle('open')); document.getElementById('dispGfx').addEventListener('click', cycleGfx); document.getElementById('dispPal').addEventListener('click', cyclePal); document.getElementById('dispTxt').addEventListener('click', cycleText); const dv = document.getElementById('dispView'); if (dv) dv.addEventListener('click', cycleView); }
     addEventListener('keydown', e => { if (e.target && e.target.matches && e.target.matches('input,textarea,select')) return; const k = String(e.key).toLowerCase(); if (k === 'g') cycleGfx(); else if (k === 'p') cyclePal(); else if (k === 't') cycleText(); else if (k === 'm') cycleView(); });
