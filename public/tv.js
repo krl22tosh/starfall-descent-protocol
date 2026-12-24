@@ -50,8 +50,8 @@
   /* ───────── static map layer (rebuilt whenever state changes) ───────── */
   function planet(g, x, y, r, kind, seed) {
     const [lt, dk] = KCOL[kind] || KCOL.rocky;
-    const halo = g.createRadialGradient(x, y, r * .6, x, y, r * 2.4); halo.addColorStop(0, lt + '55'); halo.addColorStop(1, lt + '00'); g.fillStyle = halo; g.beginPath(); g.arc(x, y, r * 2.4, 0, 7); g.fill();
-    if (kind === 'gas') { g.strokeStyle = lt + 'aa'; g.lineWidth = 1.6; g.beginPath(); g.ellipse(x, y, r * 1.8, r * .5, -.4, 0, 7); g.stroke(); }
+    const halo = g.createRadialGradient(x, y, r * .6, x, y, r * 2.4); halo.addColorStop(0, withHexAlpha(lt, '55')); halo.addColorStop(1, withHexAlpha(lt, '00')); g.fillStyle = halo; g.beginPath(); g.arc(x, y, r * 2.4, 0, 7); g.fill();
+    if (kind === 'gas') { g.strokeStyle = withHexAlpha(lt, 'aa'); g.lineWidth = 1.6; g.beginPath(); g.ellipse(x, y, r * 1.8, r * .5, -.4, 0, 7); g.stroke(); }
     const gr = g.createRadialGradient(x - r * .4, y - r * .4, r * .1, x, y, r); gr.addColorStop(0, lt); gr.addColorStop(1, dk); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
     // Stable seeded surface detail keeps the map painterly without flicker.
     g.save(); g.beginPath(); g.arc(x, y, r * .98, 0, 7); g.clip();
