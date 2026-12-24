@@ -37,7 +37,7 @@ test('browser TV contains the dedicated broadcast presentation and styles', () =
   const root = path.join(__dirname, '..');
   const html = fs.readFileSync(path.join(root, 'public/browsertv.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'public/broadcast.css'), 'utf8');
-  assert.match(html, /broadcast=.{0,4}1/);
+  assert.match(html, /get\("broadcast"\)/);
   assert.match(html, /broadcastBug/);
   assert.match(css, /sf-broadcast-mode/);
   assert.match(css, /#soundGate/);
