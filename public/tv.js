@@ -50,8 +50,8 @@
   /* ───────── static map layer (rebuilt whenever state changes) ───────── */
   function planet(g, x, y, r, kind, seed) {
     const [lt, dk] = KCOL[kind] || KCOL.rocky;
-    const halo = g.createRadialGradient(x, y, r * .6, x, y, r * 2.4); halo.addColorStop(0, lt + '55'); halo.addColorStop(1, lt + '00'); g.fillStyle = halo; g.beginPath(); g.arc(x, y, r * 2.4, 0, 7); g.fill();
-    if (kind === 'gas') { g.strokeStyle = lt + 'aa'; g.lineWidth = 1.6; g.beginPath(); g.ellipse(x, y, r * 1.8, r * .5, -.4, 0, 7); g.stroke(); }
+    const halo = g.createRadialGradient(x, y, r * .6, x, y, r * 2.4); halo.addColorStop(0, withHexAlpha(lt, '55')); halo.addColorStop(1, withHexAlpha(lt, '00')); g.fillStyle = halo; g.beginPath(); g.arc(x, y, r * 2.4, 0, 7); g.fill();
+    if (kind === 'gas') { g.strokeStyle = withHexAlpha(lt, 'aa'); g.lineWidth = 1.6; g.beginPath(); g.ellipse(x, y, r * 1.8, r * .5, -.4, 0, 7); g.stroke(); }
     const gr = g.createRadialGradient(x - r * .4, y - r * .4, r * .1, x, y, r); gr.addColorStop(0, lt); gr.addColorStop(1, dk); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
     // Stable seeded surface detail keeps the map painterly without flicker.
     g.save(); g.beginPath(); g.arc(x, y, r * .98, 0, 7); g.clip();
@@ -115,8 +115,15 @@
 
   /* ───────── entity drawing ───────── */
   const pcol = id => { const p = S && S.players.find(x => x.id === id); return PCOL[p ? p.color : 0]; };
+  const withHexAlpha = (color, alpha) => {
+    const value = String(color || '#ffffff').trim();
+    const shortHex = /^#([0-9a-f]{3})$/i.exec(value);
+    if (shortHex) return '#' + shortHex[1].split('').map(ch => ch + ch).join('') + alpha;
+    if (/^#[0-9a-f]{6}$/i.test(value)) return value + alpha;
+    return value;
+  };
   const territoryColor = id => id && id.startsWith('player:') ? pcol(id.slice(7)) : (FC[id] || '#fff');
-  function glowDot(x, y, r, col, a = 1) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col + 'ff'); g.addColorStop(1, col + '00'); ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+  function glowDot(x, y, r, col, a = 1) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, withHexAlpha(col, 'ff')); g.addColorStop(1, withHexAlpha(col, '00')); ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
   function poly(pts, r) { ctx.beginPath(); pts.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p[0] * r, p[1] * r)); ctx.closePath(); }
   const SHIPS = { Vanguard: [[1, 0], [-.7, .75], [-.35, 0], [-.7, -.75]], Scout: [[1.2, 0], [-.6, .38], [-.3, 0], [-.6, -.38]], Medic: [[.8, 0], [.2, .55], [-.7, .55], [-.5, 0], [-.7, -.55], [.2, -.55]], Technician: [[1, 0], [0, .6], [-.8, .25], [-.8, -.25], [0, -.6]], Psion: [[1, 0], [0, .7], [-.8, 0], [0, -.7]], Infiltrator: [[1.1, 0], [-.2, .35], [-.8, .6], [-.5, 0], [-.8, -.6], [-.2, -.35]], gunboat: [[1.15, 0], [.1, .35], [-.25, .2], [-.7, .55], [-.55, 0], [-.7, -.55], [-.25, -.2], [.1, -.35]], frigate: [[1.1, 0], [.3, .5], [-.25, .25], [-.7, .45], [-.55, 0], [-.7, -.45], [-.25, -.25], [.3, -.5]], destroyer: [[1.25, 0], [.4, .45], [.05, .15], [-.65, .5], [-.9, 0], [-.65, -.5], [.05, -.15], [.4, -.45]], cruiser: [[.95, 0], [.45, .6], [-.1, .38], [-.65, .6], [-.9, 0], [-.65, -.6], [-.1, -.38], [.45, -.6]] };
   function drawPlayerShip(f, a, x, y, col) {
@@ -131,7 +138,7 @@
     ctx.restore();
   }
   function drawEnemy(f, a, x, y) {
-    const col = FC[f.owner] || '#f55', r = size * (f.type === 'leviathan' ? 1.7 : f.type === 'brood' ? .72 : .66);
+    const col = FC[f.owner] || '#ff5555', r = size * (f.type === 'leviathan' ? 1.7 : f.type === 'brood' ? .72 : .66);
     ctx.save(); ctx.translate(x, y);
     if (f.type === 'leviathan') {
       glowDot(0, 0, r * 2.6, '#ff3b5c', .35 + .1 * Math.sin(T * 3));
@@ -141,14 +148,13 @@
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0, 0, r * .28, r * .1, T, 0, 7); ctx.fill();
     } else {
       ctx.rotate(a.ang); glowDot(0, 0, r * 1.9, col, .3);
-      ctx.fillStyle = col + 'dd'; ctx.strokeStyle = '#fff6'; ctx.lineWidth = 1; ctx.shadowColor = col; ctx.shadowBlur = 12;
+      ctx.fillStyle = withHexAlpha(col, 'dd'); ctx.strokeStyle = '#fff6'; ctx.lineWidth = 1; ctx.shadowColor = col; ctx.shadowBlur = 12;
       if (f.owner === 'choir') {
         if (f.type === 'brood') { ctx.beginPath(); for (let i = 0; i < 12; i++) { const rr = i % 2 ? r * .55 : r * 1.05; ctx.lineTo(Math.cos(i * .5236) * rr, Math.sin(i * .5236) * rr); } ctx.closePath(); }
         else if (f.type === 'spitter') poly([[1, 0], [0, .55], [-.8, .2], [-1.1, 0], [-.8, -.2], [0, -.55]], r);
         else { ctx.beginPath(); ctx.moveTo(r, 0); ctx.quadraticCurveTo(-r * .2, r * .7, -r * 1.1 + Math.sin(T * 10 + a.q) * 3, 0); ctx.quadraticCurveTo(-r * .2, -r * .7, r, 0); }
         ctx.fill(); ctx.shadowBlur = 0; ctx.stroke();
-      } else if (f.owner === 'syndicate') { poly(f.type === 'corsair' ? [[1.1, 0], [.2, .45], [-.3, 1], [-.5, .3], [-.9, 0], [-.5, -.3], [-.3, -1], [.2, -.45]] : [[1, 0], [-.6, .7], [-.3, 0], [-.6, -.7]], r); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); }
-      else { poly([[1.1, 0], [.4, .6], [-.7, .6], [-1, 0], [-.7, -.6], [.4, -.6]], r); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(0, 0, r * 1.2, 0, 7); ctx.stroke(); }
+      } else if (f.owner === 'syndicate') { poly(f.type === 'corsair' ? [[1.1, 0], [.2, .45], [-.3, 1], [-.5, .3], [-.9, 0], [-.5, -.3], [-.3, -1], [.2, -.45]] : [[1, 0], [-.6, .7], [-.3, 0], [-.6, -.7]], r); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); }      else { poly([[1.1, 0], [.4, .6], [-.7, .6], [-1, 0], [-.7, -.6], [.4, -.6]], r); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(0, 0, r * 1.2, 0, 7); ctx.stroke(); }
     }
     ctx.restore();
   }
@@ -256,7 +262,24 @@
   }
   function applyAudio(a) { voiceOn = a.voice !== false; ttsMode = a.ttsMode || 'browser'; if (window.SFX) { SFX.setVolume(a.volume == null ? .8 : a.volume); SFX.setFlags({ music: a.music !== false, sfx: a.sfx !== false }); } }
   let unlocked = false;
-  function unlockAudio() { if (unlocked) return; const ok = window.SFX ? (SFX.unlock() || !!window.speechSynthesis || !!window.StarfallNative) : true; if (ok) { unlocked = true; $('soundGate')?.classList.add('off'); if (window.SFX) SFX.play('ok'); applySubwave(S && S.subwave); if (window.speechSynthesis) { speechSynthesis.getVoices(); speechSynthesis.resume?.(); } pumpSpeech(); } }
+  function unlockAudio() {
+    if (unlocked) return;
+    // A gesture dismisses the gate even on TV browsers with no supported audio
+    // engine. Audio is optional; it must never block the shared-screen picture.
+    unlocked = true;
+    $('soundGate')?.classList.add('off');
+    try {
+      if (window.SFX) {
+        SFX.unlock();
+        if (SFX.ready) SFX.play('ok');
+      }
+    } catch (err) { console.warn('STARFALL audio unavailable; continuing silently.', err); }
+    try { applySubwave(S && S.subwave); } catch (_) {}
+    if (window.speechSynthesis) {
+      try { speechSynthesis.getVoices(); speechSynthesis.resume?.(); } catch (_) {}
+    }
+    try { pumpSpeech(); } catch (_) {}
+  }
   // Narration waits for a real remote/touch/click gesture so browser autoplay
   // restrictions cannot silently discard the first spoken story beat. The map
   // remains visible behind a small persistent activation prompt.
@@ -447,8 +470,7 @@
     else if (k === 'raceEnd') { snd('achieve'); bannerQ.push({ text: fx.winner ? `${String(fx.winner).toUpperCase()} WINS` : 'RACE UNCLAIMED', sub: fx.title, color: colFor(fx, '#ffd166'), small: true }); }
     else if (k === 'directive') { if (fx.kind === 'fullSpectrum') { snd('achieve'); bannerQ.push({ text: 'FULL SPECTRUM', sub: `${fx.name || 'A captain'} cleared every directive`, color: colFor(fx, '#ffd166'), small: true }); } }
     else if (k === 'training') { if (fx.graduated) { snd('tech'); bannerQ.push({ text: 'TRAINING COMPLETE', sub: `${fx.name || 'A captain'} is ready for the Reach`, color: colFor(fx, '#63eaff'), small: true }); } }
-    else if (k === 'wonder') { const p = P(fx.q, fx.r); snd('wonder'); focus(p.x, p.y, 1.7, 3.4); ringFx(p.x, p.y, size * 4, '#ffd166', 1.8, 5); ringFx(p.x, p.y, size * 2.6, '#fff', 1.2, 2); burst(p.x, p.y, '#ffd166', 70, 200, 1.6, 3); bannerQ.push({ text: 'WONDER COMPLETED', sub: fx.name + ' — ' + fx.desc, color: '#ffd166' }); }
-    else if (k === 'achievement') { snd('achieve'); $('atName').textContent = fx.title; $('atDesc').textContent = (fx.by ? fx.by + ' · ' : '') + fx.desc; const el = $('achToast'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
+    else if (k === 'wonder') { const p = P(fx.q, fx.r); snd('wonder'); focus(p.x, p.y, 1.7, 3.4); ringFx(p.x, p.y, size * 4, '#ffd166', 1.8, 5); ringFx(p.x, p.y, size * 2.6, '#fff', 1.2, 2); burst(p.x, p.y, '#ffd166', 70, 200, 1.6, 3); bannerQ.push({ text: 'WONDER COMPLETED', sub: fx.name + ' — ' + fx.desc, color: '#ffd166' }); }    else if (k === 'achievement') { snd('achieve'); $('atName').textContent = fx.title; $('atDesc').textContent = (fx.by ? fx.by + ' · ' : '') + fx.desc; const el = $('achToast'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
     return fx;
   }
   const BLOCK = { move: 1, attack: 1, spawn: 1, destroy: 1, roar: 1, doom: 1 };
@@ -528,7 +550,24 @@
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(.06, (now - last) / 1000); last = now; T += dt; requestAnimationFrame(frame);
-    if (!S) return;
+    if (!S) {
+      // Draw a standby scene while waiting for the first game-state event.
+      if (!W || !H) layout();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      if (window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.ready) {
+        window.STARFALL_SPACEFX.draw(T);
+      } else if (bgLayer && starLayer) {
+        ctx.drawImage(bgLayer, 0, 0, W, H);
+        const off = (T * 4) % W;
+        ctx.globalAlpha = .9;
+        ctx.drawImage(starLayer, -off, 0, W * 2, H);
+        ctx.drawImage(starLayer, W * 2 - off, 0, W * 2, H);
+        ctx.globalAlpha = 1;
+      }
+      $('lobby')?.classList.add('on');
+      return;
+    }
     processFx(dt); stepAnims(dt); updateFx(dt); qualityTick(dt); if (REDUCED) shake = 0;
     moodT += dt; if (moodT > 1) { moodT = 0; updateMood(); }
     const mc0 = mapCenter(); lmMc = mc0; if (!cam.ready) { const h0 = homeView(0); cam.x = cam.tx = h0.x; cam.y = cam.ty = h0.y; cam.z = cam.tz = h0.z; cam.ready = true; } cam.hold -= dt; if (cam.hold <= 0) { const hv = homeView(dt); cam.tx = hv.x; cam.ty = hv.y; cam.tz = hv.z; } const ck = 1 - Math.exp(-dt * 2.6); cam.z += (cam.tz - cam.z) * ck; cam.x += (cam.tx - cam.x) * ck; cam.y += (cam.ty - cam.y) * ck; for (const id in ghosts) if (T - ghosts[id].born > 25) { delete ghosts[id]; if (anims[id] && !S.fleets.some(f => f.id === id)) delete anims[id]; }
@@ -597,8 +636,7 @@
       if (!a) { a = anims[f.id] = { q: f.q, r: f.r, ang: f.owner === 'terran' ? 0 : Math.PI, path: [], pending: 0, hidden: !!spawns[f.id] }; }
       a.pending = moves[f.id] || 0; a.col = colr;
       if (!a.pending && !a.path.length && (a.q !== f.q || a.r !== f.r)) { a.path = [{ q: f.q, r: f.r }]; a.speed = 8; }
-    });
-    for (const id in anims) { if (ids.has(id)) continue; const d = destroyed[id]; if (d && old) { const of = old.fleets.find(x => x.id === id); if (of) ghosts[id] = { kind: 'fleet', e: of, born: T }; else delete anims[id]; } else if (!ghosts[id]) delete anims[id]; }
+    });    for (const id in anims) { if (ids.has(id)) continue; const d = destroyed[id]; if (d && old) { const of = old.fleets.find(x => x.id === id); if (of) ghosts[id] = { kind: 'fleet', e: of, born: T }; else delete anims[id]; } else if (!ghosts[id]) delete anims[id]; }
     if (old) {
       old.colonies.forEach(c => { if (destroyed[c.id] && !S.colonies.some(x => x.id === c.id)) ghosts[c.id] = { kind: 'colony', e: c, born: T }; });
       old.strongholds.forEach(s => { if (destroyed[s.id] && !S.strongholds.some(x => x.id === s.id)) ghosts[s.id] = { kind: 'stronghold', e: s, born: T }; });
@@ -633,6 +671,33 @@
   addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)||e.target?.matches?.('input,textarea,select,[contenteditable=true]'))return;e.preventDefault();if(e.key==='ArrowLeft'||e.key==='ArrowUp')tvView=(tvView+9)%10;else tvView=(tvView+1)%10;renderViewDeck();});
 
   socket.on('state', onState);
+
+  // Socket.IO is the primary live transport. Poll the read-only public state
+  // endpoint as a recovery path for TV browsers where the socket handshake or
+  // initial state event is blocked. This endpoint exposes the same public,
+  // fog-of-war-aware state used by the shared TV view.
+  let broadcastPollBusy = false;
+  async function pollBroadcastState() {
+    if (broadcastPollBusy || document.visibilityState === 'hidden') return;
+    broadcastPollBusy = true;
+    try {
+      const response = await fetch('/api/broadcast/state', {
+        cache: 'no-store',
+        headers: { Accept: 'application/json' }
+      });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const payload = await response.json();
+      if (payload && payload.ok && payload.state) onState(payload.state);
+    } catch (err) {
+      console.warn('STARFALL shared-view state poll failed:', err);
+    } finally {
+      broadcastPollBusy = false;
+    }
+  }
+  pollBroadcastState();
+  setInterval(pollBroadcastState, 5000);
+  socket.on('connect_error', err => console.warn('STARFALL TV socket unavailable; REST state fallback active.', err));
+
   { const db = document.getElementById('dispBtn'), dp = document.getElementById('dispPanel');
     if (db && dp) { db.addEventListener('click', () => dp.classList.toggle('open')); document.getElementById('dispGfx').addEventListener('click', cycleGfx); document.getElementById('dispPal').addEventListener('click', cyclePal); document.getElementById('dispTxt').addEventListener('click', cycleText); const dv = document.getElementById('dispView'); if (dv) dv.addEventListener('click', cycleView); }
     addEventListener('keydown', e => { if (e.target && e.target.matches && e.target.matches('input,textarea,select')) return; const k = String(e.key).toLowerCase(); if (k === 'g') cycleGfx(); else if (k === 'p') cyclePal(); else if (k === 't') cycleText(); else if (k === 'm') cycleView(); });
@@ -760,6 +825,9 @@
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   fetch('/api/join-url').then(r => r.json()).then(d => { $('joinUrl').textContent = d.url.replace(/^https?:\/\//, ''); $('lobbyUrl').textContent = d.url.replace(/^https?:\/\//, ''); }).catch(() => { });
+  // Initialize the canvas and lobby before the first socket/REST state arrives.
+  layout();
+  $('lobby')?.classList.add('on');
   requestAnimationFrame(frame);
   window.__tv = { get state() { return S; }, anims, fxQueue };
 })();

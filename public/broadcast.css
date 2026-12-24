@@ -1,0 +1,93 @@
+/* STARFALL Galactic Network — clean, edge-to-edge broadcast presentation. */
+html.sf-broadcast-mode,
+html.sf-broadcast-mode body {
+  width: 100%;
+  height: 100%;
+  min-width: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden !important;
+  overscroll-behavior: none;
+  cursor: none;
+  background: #02050d;
+}
+
+/* The HLS renderer captures this page, not the browser's window chrome.
+   Remove every interactive/browser-only prompt from the transmitted picture. */
+html.sf-broadcast-mode #browserTvFullscreen,
+html.sf-broadcast-mode #joinPanel,
+html.sf-broadcast-mode #appPanel,
+html.sf-broadcast-mode #lobby,
+html.sf-broadcast-mode #soundGate,
+html.sf-broadcast-mode #side,
+html.sf-broadcast-mode #bottom {
+  display: none !important;
+}
+
+
+/* Keep the HLS capture free of STARFALL's interactive command chrome.
+   Chromium window controls/address bars are outside the DOM and are not
+   captured by the page renderer; these selectors remove the in-page toolbar. */
+html.sf-broadcast-mode #topbar,
+html.sf-broadcast-mode .sf3d-toggle,
+html.sf-broadcast-mode #dispBtn,
+html.sf-broadcast-mode #dispPanel,
+html.sf-broadcast-mode #unitLegend {
+  display: none !important;
+}
+
+/* Keep the actual game/galaxy artwork edge-to-edge at the renderer's 16:9 size. */
+html.sf-broadcast-mode #spacefx,
+html.sf-broadcast-mode #stage,
+html.sf-broadcast-mode #stage3d {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+}
+
+/* A small channel bug is the only broadcast-specific overlay. */
+html.sf-broadcast-mode #broadcastBug {
+  position: fixed;
+  z-index: 80;
+  top: 1rem;
+  right: 1.2rem;
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .48rem .75rem;
+  border: 1px solid rgba(111, 218, 255, .45);
+  border-radius: 8px;
+  color: #e9f8ff;
+  background: rgba(3, 13, 27, .84);
+  box-shadow: 0 5px 24px #0008;
+  backdrop-filter: blur(8px);
+  font: 800 .68rem/1 system-ui, sans-serif;
+  letter-spacing: .12em;
+  pointer-events: none;
+}
+html.sf-broadcast-mode #broadcastBug i {
+  width: .48rem;
+  height: .48rem;
+  border-radius: 50%;
+  background: #ff4d67;
+  box-shadow: 0 0 12px #ff4d67;
+  animation: sf-broadcast-pulse 1.8s ease-in-out infinite;
+}
+html.sf-broadcast-mode #broadcastBug span {
+  color: #91b6ca;
+  font-size: .58rem;
+}
+html.sf-broadcast-mode #broadcastBug em {
+  padding: .24rem .34rem;
+  border-radius: 3px;
+  background: #a71936;
+  color: white;
+  font-style: normal;
+  font-size: .56rem;
+}
+@keyframes sf-broadcast-pulse {
+  50% { opacity: .42; }
+}
+#broadcastBug { display: none; }

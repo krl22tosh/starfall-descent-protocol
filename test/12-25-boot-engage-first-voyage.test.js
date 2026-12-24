@@ -10,14 +10,19 @@ const Turn = require('../turn');
 const root = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 
-test('12.25 server.js parses (boot regression: double-escaped broadcast regex)', () => {
+test('12.25 server.js and every public/*.js parse (boot + TV shared-view regressions)', () => {
   // Explicitly parse-check the entry point, not just library modules: the
   // 12.24 broadcast feed shipped a SyntaxError in server.js itself.
   execFileSync(process.execPath, ['--check', path.join(root, 'server.js')]);
   for (const f of fs.readdirSync(root).filter(x => x.endsWith('.js'))) {
     execFileSync(process.execPath, ['--check', path.join(root, f)]);
   }
-  execFileSync(process.execPath, ['--check', path.join(root, 'public', 'play.js')]);
+  // Every browser script too: 12.24.1 shipped a SyntaxError in public/tv.js
+  // (a collapsed line hid a closing brace inside a // comment), which killed
+  // the /tv and /browsertv shared view while the HTML still served 200.
+  for (const f of fs.readdirSync(path.join(root, 'public')).filter(x => x.endsWith('.js'))) {
+    execFileSync(process.execPath, ['--check', path.join(root, 'public', f)]);
+  }
 });
 
 test('12.25 ENGAGE standing order attacks during turn resolution', () => {

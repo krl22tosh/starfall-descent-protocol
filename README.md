@@ -1,6 +1,6 @@
-# STARFALL 12.25.0 — First Voyage
+# STARFALL 12.25.0 — First Voyage + Galactic Network Live Broadcast
 
-A server-authoritative, multiplayer 3D galactic strategy game for browser, Android phones and Android TV / NVIDIA Shield. See `CHANGELOG-12.20.0.md` for this release, `INSTALL-12.8.0.md` / `UPGRADE-12.9.1.md` for installation, and `dist/README.md` for the prebuilt Android and Android TV APKs.
+A server-authoritative, multiplayer 3D galactic strategy game for browser, Android phones and Android TV / NVIDIA Shield, with a read-only spectator renderer that publishes live HLS video for Jellyfin DirectCastTV. See `CHANGELOG-12.25.0.md` for this release, `INSTALL-12.8.0.md` / `UPGRADE-12.9.1.md` for installation, and `dist/README.md` for the prebuilt Android and Android TV APKs.
 
 The sections below describe the feature history this release builds on.
 
@@ -112,3 +112,10 @@ This release adds persistent, one-time rewards for personally charted frontier d
 ## DirectCastTV broadcast interface
 
 This release adds a read-only spectator state endpoint at `/api/broadcast/state` and an M3U handoff at `/broadcast.m3u`. The M3U is enabled by setting `STARFALL_BROADCAST_STREAM_URL` to a separately produced HLS or MPEG-TS stream. A dedicated spectator renderer and video encoder are still required; the state API is not a video stream. See [docs/DIRECTCASTTV-BROADCAST.md](docs/DIRECTCASTTV-BROADCAST.md).
+
+
+## 12.24.1 — Galactic Network Live Broadcast
+
+- Adds a dedicated broadcast presentation mode and a Dockerized Chromium/FFmpeg spectator renderer that captures the live STARFALL Browser TV display and publishes HLS on port 8088.
+- Adds the DirectCastTV channel 879 playlist handoff at `/broadcast.m3u`, persistent HLS segments, renderer health checks, and setup documentation in `docs/DIRECTCASTTV-BROADCAST.md`.
+- The spectator is read-only: it follows the shared TV presentation and does not join as a player or issue game commands. See `CHANGELOG-12.24.1.md` for deployment and verification notes.

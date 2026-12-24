@@ -28,6 +28,7 @@ const LivingWorlds = require('./living_worlds');
 const Chronicle = require('./chronicle');
 const MultiplayerCampaign = require('./multiplayer_campaign');
 const Universe = require('./universe');
+const Broadcast = require('./broadcast');
 
 const RELEASE_VERSION = require('./package.json').version;
 const PORT = process.env.PORT || 8080, DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -62,17 +63,13 @@ app.get('/api/broadcast/state', (req, res) => {
 // A DirectCastTV-compatible M3U entry. The actual live video is supplied by a
 // separate renderer/encoder; STARFALL never pretends its JSON feed is a video stream.
 app.get('/broadcast.m3u', (req, res) => {
-  const streamUrl = String(process.env.STARFALL_BROADCAST_STREAM_URL || '').trim();
-  if (!/^https?:\/\//i.test(streamUrl)) {
-    return res.status(503).type('text/plain').send('STARFALL broadcast renderer is not configured. Set STARFALL_BROADCAST_STREAM_URL to its HLS or MPEG-TS output URL.');
+  const streamUrl = Broadcast.normalizeHttpUrl(process.env.STARFALL_BROADCAST_STREAM_URL);
+  if (!streamUrl) {
+    return res.status(503).type('text/plain').send('STARFALL broadcast renderer is not configured. Set STARFALL_BROADCAST_STREAM_URL to the renderer HLS playlist URL, for example http://YOUR-STARFALL-HOST:8088/live/starfall/index.m3u8.');
   }
-  const base = (PUBLIC_URL || `${req.protocol}://${req.get('host')}`);
-  const logo = `${base}/broadcast-logo.svg`;
-  const playlist = `#EXTM3U
-#EXTINF:-1 tvg-id="starfall-live" tvg-name="STARFALL — Galactic Network" tvg-chno="879" tvg-logo="${logo}" group-title="STARFALL",STARFALL — Galactic Network
-${streamUrl}
-`;
-  res.set('Cache-Control', 'no-store').type('audio/x-mpegurl').send(playlist);
+  const base = PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+  const playlist = Broadcast.buildM3u({ streamUrl, baseUrl: base });
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate').type('audio/x-mpegurl').send(playlist);
 });
 
 app.get('/broadcast-logo.svg', (req, res) => {

@@ -69,3 +69,22 @@ public state); the early-game collapsing/badging is wired for
 contracts, expeditions, threats, and diplomacy. The ENGAGE test
 fails on the pre-fix code (target hull unchanged at 500) and passes
 after.
+
+## TV shared view repaired (merged with the 12.24.1 broadcast stack)
+- `public/tv.js` shipped a SyntaxError in 12.24.1: a collapsed line
+  put the shadowBlur choke-point block's closing brace inside a `//`
+  comment, so the script died on load and `/`, `/tv`, and
+  `/browsertv` served HTML that never rendered live state. The
+  comment and the code it swallowed are separate lines again; the
+  broadcast state feed itself was healthy throughout.
+- The parse regression test now covers **every** `public/*.js`
+  file, not just `play.js`, so a dead shared-view script cannot
+  merge silently again.
+- This branch was merged up to current main (12.24.1 Galactic
+  Network broadcast renderer) before landing, keeping both the
+  broadcast stack and the 12.25 changes; the newer
+  `Broadcast.normalizeHttpUrl` stream-URL handling supersedes the
+  original regex boot fix.
+- Updated the stale 10.14 audio test that still asserted the
+  `enableSound` overlay Karl deliberately removed in 12.24.1; it
+  now asserts the blocking gate stays gone.

@@ -1,0 +1,9 @@
+{
+  "name": "starfall-broadcast-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Read-only STARFALL Browser TV capture to HLS for Jellyfin DirectCastTV.",
+  "main": "index.js",
+  "scripts": { "start": "node index.js" },
+  "dependencies": { "express": "4.21.2", "playwright-core": "1.55.0" }
+}
