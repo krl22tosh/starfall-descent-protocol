@@ -193,9 +193,16 @@ function produce(g) {
     const warships=g.fleets.filter(f=>f.owner==='terran'&&f.playerId===p.id&&f.hp>0&&!f.noncombatant&&(f.atk||0)>0&&f.unitDesign!=='settler'&&!f.mercenary).length;
     const allowance=4+cities.length*3+Math.floor(cities.reduce((n,c)=>n+(c.pop||1),0)/3);
     const excess=Math.max(0,warships-allowance);
-    const upkeepCredits=excess?excess*6+Math.floor(excess*excess/2):0;
-    const upkeepAlloys=excess?excess+Math.ceil(excess*excess/20):0;
-    const upkeepCrystals=excess?Math.ceil(excess/4):0;
+    // 12.24 upkeep steepened again: in the 12.23 replay fleets ran
+    // 28-34 against allowances of 22-29 and excess cost only 22-54
+    // credits/cycle against thousands in income. Now credits
+    // 12e + e^2, alloys 2e + e^2/10, crystals e/2 + e^2/50:
+    // 5 over = 85cr/13al/4crys, 10 over = 220/30/7, 20 over =
+    // 640/80/18 per cycle. Inside allowance (a ~25-ship task force
+    // for a developed civ, ~7 for a new captain) still free.
+    const upkeepCredits=excess?excess*12+excess*excess:0;
+    const upkeepAlloys=excess?excess*2+Math.ceil(excess*excess/10):0;
+    const upkeepCrystals=excess?Math.ceil(excess/2)+Math.ceil(excess*excess/50):0;
     if(excess){const paidCredits=Math.min(R.credits||0,upkeepCredits),paidAlloys=Math.min(R.alloys||0,upkeepAlloys),paidCrystals=Math.min(R.crystals||0,upkeepCrystals);R.credits-=paidCredits;R.alloys-=paidAlloys;R.crystals-=paidCrystals;
       if(paidCredits<upkeepCredits||paidAlloys<upkeepAlloys||paidCrystals<upkeepCrystals)E.log(g,`FLEET UPKEEP SHORTFALL: ${p.name} cannot fully maintain ${warships} warships (${excess} over the ${allowance}-ship allowance). Treasury drained; consider scrapping hulls or growing the tax base.`,'econ');
       else if(g.turn%4===0)E.log(g,`Fleet upkeep: ${p.name} pays ${upkeepCredits} credits, ${upkeepAlloys} alloys and ${upkeepCrystals} crystals to maintain ${warships} warships (${excess} over allowance).`,'econ');}
@@ -320,12 +327,18 @@ function chooseTarget(g, fid, F, f, bases) {
   return byDist(all);
 }
 function moveToward(g, f, t, mp, interruptOnDiscoveryOrThreat = false) {
+  // 12.24: interrupt may be true (both), false (neither), or
+  // {special, threat} — engage orders interrupt for neither hostile
+  // contact nor discovery; they were ordered to close and fight.
+  const interrupt = interruptOnDiscoveryOrThreat === true ? { special: true, threat: true }
+    : interruptOnDiscoveryOrThreat && typeof interruptOnDiscoveryOrThreat === 'object' ? interruptOnDiscoveryOrThreat
+    : { special: false, threat: false };
   const cf = E.costFn(g, f, key(t.q, t.r)), res = SF.dijkstra(f, cf, 70), path = SF.pathTo(res, f, t); if (!path) return;
   const steps = []; let left = mp, cur = { q: f.q, r: f.r };
   for (const s of path) {
     const c = cf(s.q, s.r); if (!Number.isFinite(c) || c > left) break;
     left -= c; cur = s; steps.push(s);
-    if(interruptOnDiscoveryOrThreat){const tile=g.tiles[`${cur.q},${cur.r}`],special=tile?.special&&!tile.special.discovered,threat=g.fleets.some(x=>x!==f&&x.hp>0&&x.owner!=='terran'&&dist(x,cur)<=Math.max(1,f.vision||2));if(special||threat)break;}
+    if(interrupt.special||interrupt.threat){const tile=g.tiles[`${cur.q},${cur.r}`],special=interrupt.special&&tile?.special&&!tile.special.discovered&&!(f.reviewedSpecials||[]).includes(`${cur.q},${cur.r}`),threat=interrupt.threat&&g.fleets.some(x=>x!==f&&x.hp>0&&x.owner!=='terran'&&dist(x,cur)<=Math.max(1,f.vision||2));if(special||threat)break;}
     if (cur.q === t.q && cur.r === t.r) break;
   }
   if (steps.length) { const from = { q: f.q, r: f.r }; f.q = cur.q; f.r = cur.r; g.fleets.filter(x=>x.embarkedOn===f.id).forEach(x=>{x.q=f.q;x.r=f.r;}); steps.forEach(t=>E.explore(g,t.q,t.r,f.vision||2)); E.computeVisible(g); E.fx(g, 'move', { id: f.id, path: [from, ...steps], owner: f.owner }); } return cur;
@@ -482,7 +495,7 @@ function doomPhase(g) {
 }
 function spawnLeviathan(g) {
   const b = g.beaconPos, spot = E.pick(freeAdj(g, b.q, b.r, 2)) || b, d = DIFF[g.diff] || 1;
-  const u = E.makeUnit(g, 'leviathan', 'leviathan', spot.q, spot.r); u.maxHp = u.hp = Math.round(u.hp * 1.35 * (0.8 + 0.2 * d)); u.shield = u.maxShield = Math.round(u.maxShield * 1.2); g.fleets.push(u); // 12.22 +35% hull: a maxed armada pays a price, a prepared fleet still kills it
+  const u = E.makeUnit(g, 'leviathan', 'leviathan', spot.q, spot.r); u.doom = true; u.boss = true; u.maxHp = u.hp = Math.round(u.hp * 1.35 * (0.8 + 0.2 * d)); u.shield = u.maxShield = Math.round(u.maxShield * 1.2); g.fleets.push(u); // 12.22 +35% hull: a maxed armada pays a price, a prepared fleet still kills it
   g.doom.spawned = true; g.factions.leviathan.met = true; g.factions.leviathan.doctrine = 'hunt';
   g.explored[key(spot.q, spot.r)] = 1;
   E.log(g, 'THE VOID LEVIATHAN AWAKENS AT THE SHATTERED SIGNAL.', 'sys'); E.beat(g, 'doom', 'The derelict splits like a seed. The Void Leviathan unfolds from the wreck, and turns toward the lights of your colonies.', 10);
@@ -583,12 +596,25 @@ function executePlayerOrders(g) {
     const o=u.orders, p=g.players.find(x=>x.id===u.playerId); if(!p) continue;
     if(o.mode==='fortify'){u.mp=0;u.orders.fortifyProgress=(u.orders.fortifyProgress||0)+1;if(u.orders.fortifyProgress>=2&&!u.orders.fortified){u.fort=Math.max(u.fort||0,3);u.orders.fortified=true;E.log(g,`${u.name} completes a fortified field camp. It will gain extra defense when attacked while holding this position.`,'sys');E.fx(g,'build',{q:u.q,r:u.r,name:'Fortified Camp',color:p.color});}continue;}
     if(o.mode==='paused'){ // 12.21 bounded pause; 12.22: mark the special reviewed for this unit so resume cannot re-pause on the same hex forever.
-      if(g.turn-(o.pausedTurn||g.turn)>=2&&o.target){const here=g.tiles[`${u.q},${u.r}`]; if(here?.special&&!here.special.discovered){u.reviewedSpecials=u.reviewedSpecials||[]; const sk=`${u.q},${u.r}`; if(!u.reviewedSpecials.includes(sk))u.reviewedSpecials.push(sk);} u.orders={mode:'path',target:o.target};E.log(g,`${u.name} resumes its route to ${o.target.q},${o.target.r} after pausing for ${o.reason||'review'}.`,'sys');
+      if(g.turn-(o.pausedTurn||g.turn)>=2&&o.target){const here=g.tiles[`${u.q},${u.r}`]; if(here?.special&&!here.special.discovered){u.reviewedSpecials=u.reviewedSpecials||[]; const sk=`${u.q},${u.r}`; if(!u.reviewedSpecials.includes(sk))u.reviewedSpecials.push(sk);} u.orders={mode:o.engage?'engage':'path',target:o.target,engage:!!o.engage,targetId:o.targetId||null};E.log(g,`${u.name} resumes its route to ${o.target.q},${o.target.r} after pausing for ${o.reason||'review'}.`,'sys');
         // fall through and move this same cycle instead of waiting another turn on the special hex
-        const target=o.target; if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');} else moveToward(g,u,target,Math.max(1,u.move||1),true); u.mp=0; }
+        const target=o.target; if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');} else moveToward(g,u,target,Math.max(1,u.move||1),o.engage?{special:false,threat:false}:true); u.mp=0; }
       continue; }
     if(o.mode==='alert') { u.mp=0; const threat=g.fleets.filter(x=>x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(2,u.vision||2)).sort((a,b)=>dist(a,u)-dist(b,u))[0]; if(threat&&o.lastAlertContactId!==threat.id){o.lastAlertContactId=threat.id;o.lastAlertTurn=g.turn;E.log(g,`${u.name} holds position on ALERT: hostile contact detected ${dist(threat,u)} sectors away. Still holding on ALERT — no orders needed unless you want to engage.`,'combat');E.fx(g,'banner',{text:'UNIT ALERT',sub:`${u.name} detected ${threat.name||'a hostile contact'}. Holding position on ALERT.`,color:'#ff647f'});} continue; }
-    if(o.mode==='path'&&o.target){const target=o.target;const enemy=g.fleets.find(x=>x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(1,u.vision||2));const here=g.tiles[`${u.q},${u.r}`];if(enemy||(here?.special&&!here.special.discovered&&!(u.reviewedSpecials||[]).includes(`${u.q},${u.r}`))){u.orders={mode:'paused',target,pausedTurn:g.turn,reason:enemy?'hostile contact':'special discovery'};E.log(g,`${u.name} paused its route: ${enemy?'hostile contact in range':'special discovery requires your decision'}.`,'combat');E.fx(g,'banner',{text:enemy?'HOSTILE CONTACT':'SPECIAL DISCOVERY',sub:`${u.name} has paused and awaits orders.`,color:'#ff647f'});}else if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');}else{moveToward(g,u,target,Math.max(1,u.move||1),true);const at=g.tiles[`${u.q},${u.r}`],threatAfter=g.fleets.some(x=>x!==u&&x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(1,u.vision||2));if(at?.special&&!at.special.discovered&&!(u.reviewedSpecials||[]).includes(`${u.q},${u.r}`)){u.orders={mode:'paused',target,pausedTurn:g.turn,reason:'special discovery'};E.log(g,`${u.name} reached a special discovery and is awaiting your command.`,'event');}else if(threatAfter){u.orders={mode:'paused',target,pausedTurn:g.turn,reason:'hostile contact'};E.log(g,`${u.name} paused its path because an enemy entered detection range. Awaiting your command.`,'combat');E.fx(g,'banner',{text:'HOSTILE CONTACT',sub:`${u.name} has paused its route.`,color:'#ff647f'});}else if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');}}u.mp=0;continue;}
+    if(o.mode==='engage'){
+      // 12.24: close with the target and attack — never pause for hostile
+      // contact or discovery. The captain already gave the order.
+      const foe=o.targetId?g.fleets.find(x=>x.id===o.targetId&&x.hp>0):null;
+      if(o.targetId&&!foe){u.orders={mode:'none',route:[]};E.log(g,`${u.name} engage target destroyed or lost. Standing by.`,'sys');u.mp=0;continue;}
+      const target=foe?{q:foe.q,r:foe.r}:o.target; if(!target){u.orders={mode:'none',route:[]};continue;}
+      u.orders.target=target;
+      if(dist(u,target)>(u.range||1)) moveToward(g,u,target,Math.max(1,u.move||1),{special:false,threat:false});
+      if(foe&&foe.hp>0&&dist(u,foe)<=(u.range||1)&&(u.ap||0)>=1&&(u.atk||0)>0&&u.unitDesign!=='settler'){
+        try{ E.act(g,p,'attack',{unitId:u.id,id:foe.id}); }
+        catch(_){ /* fog/range edge: hold position, retry next cycle */ }
+      }
+      u.mp=0;continue; }
+    if(o.mode==='path'&&o.target){const target=o.target;const enemy=o.engage?null:g.fleets.find(x=>x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(1,u.vision||2));const here=g.tiles[`${u.q},${u.r}`];if(enemy||(here?.special&&!here.special.discovered&&!(u.reviewedSpecials||[]).includes(`${u.q},${u.r}`))){u.orders={mode:'paused',target,engage:!!o.engage,targetId:o.targetId||null,pausedTurn:g.turn,reason:enemy?'hostile contact':'special discovery'};E.log(g,`${u.name} paused its route: ${enemy?'hostile contact in range':'special discovery requires your decision'}.`,'combat');E.fx(g,'banner',{text:enemy?'HOSTILE CONTACT':'SPECIAL DISCOVERY',sub:`${u.name} has paused and awaits orders.`,color:'#ff647f'});}else if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');}else{moveToward(g,u,target,Math.max(1,u.move||1),o.engage?{special:true,threat:false}:true);const at=g.tiles[`${u.q},${u.r}`],threatAfter=!o.engage&&g.fleets.some(x=>x!==u&&x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(1,u.vision||2));if(at?.special&&!at.special.discovered&&!(u.reviewedSpecials||[]).includes(`${u.q},${u.r}`)){u.orders={mode:'paused',target,engage:!!o.engage,targetId:o.targetId||null,pausedTurn:g.turn,reason:'special discovery'};E.log(g,`${u.name} reached a special discovery and is awaiting your command.`,'event');}else if(threatAfter){u.orders={mode:'paused',target,engage:!!o.engage,targetId:o.targetId||null,pausedTurn:g.turn,reason:'hostile contact'};E.log(g,`${u.name} paused its path because an enemy entered detection range. Awaiting your command.`,'combat');E.fx(g,'banner',{text:'HOSTILE CONTACT',sub:`${u.name} has paused its route.`,color:'#ff647f'});}else if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');}}u.mp=0;continue;}
     if(o.mode==='patrol'&&Array.isArray(o.route)&&o.route.length>=2){o.patrolIndex=(o.patrolIndex||0)%o.route.length;const target=o.route[o.patrolIndex];if(u.q===target.q&&u.r===target.r)o.patrolIndex=(o.patrolIndex+1)%o.route.length;const next=o.route[o.patrolIndex],before={q:u.q,r:u.r};moveToward(g,u,next,Math.max(0,u.move||1));if(u.q===before.q&&u.r===before.r&&!(u.q===next.q&&u.r===next.r)){o.patrolIndex=(o.patrolIndex+1)%o.route.length;if(o.lastStuckTurn!==g.turn){o.lastStuckTurn=g.turn;E.log(g,`${u.name} cannot reach its patrol waypoint ${next.q},${next.r}; advancing to the next leg of its patrol.`,'sys');}}u.mp=0;}
     // AUTO EXPLORE is resolved by Expansion.tick only. A second resolver here caused scouts to move twice per cycle and skip special-discovery stops.
 
@@ -673,9 +699,15 @@ function checkEnd(g) {
     const humanScores=g.players.map(p=>({p,score:E.civilizationScore(g,p.id),cities:g.colonies.filter(c=>c.ownerPid===p.id),tiles:Object.values(g.tiles).filter(t=>t.own===`player:${p.id}`).length}));
     const rivals=['choir','syndicate','helix'].map(fid=>({fid,cities:g.colonies.filter(c=>c.ownerFaction===fid),tiles:Object.values(g.tiles).filter(t=>t.own===fid).length,alive:g.fleets.some(f=>f.owner===fid&&f.hp>0)}));
     for(const h of humanScores){const p=h.p,resources=p.civ?.resources||{};let won=null;
-      if(enabled.includes('military')&&rivals.every(r=>!r.alive&&r.cities.length===0))won=['MILITARY CONQUEST','All rival empires have been defeated or absorbed.'];
+      // 12.24 victory precedence (deliberate order): Ascension first —
+      // it is the earned story ending (Descent Protocol, frontier trials,
+      // Exotic Propulsion). In the 12.23 replay Ascension and Economic
+      // were both ready at gate-lift and Economic fired, stealing the
+      // ending the crew had built toward. Then Military, Economic,
+      // Diplomatic.
+      if(enabled.includes('ascension')&&p.techs?.includes('exoticdrive')&&(gx.endgame?.progress?.[p.id]||0)>=3)won=['TECHNOLOGICAL ASCENSION','Your civilization has crossed the Beyond, completed its frontier trials, and entered a new technological age.'];
+      if(!won&&enabled.includes('military')&&rivals.every(r=>!r.alive&&r.cities.length===0))won=['MILITARY CONQUEST','All rival empires have been defeated or absorbed.'];
       if(!won&&enabled.includes('economic')&&(resources.credits||0)>=5000&&(resources.alloys||0)>=1200&&(resources.crystals||0)>=700&&E.civilizationScore(g,p.id)>=1500)won=['ECONOMIC DOMINANCE','Your industrial and commercial network has become the galaxy’s leading economic power.'];
-      if(!won&&enabled.includes('ascension')&&p.techs?.includes('exoticdrive')&&(gx.endgame?.progress?.[p.id]||0)>=3)won=['TECHNOLOGICAL ASCENSION','Your civilization has crossed the Beyond, completed its frontier trials, and entered a new technological age.'];
       if(!won&&enabled.includes('diplomatic')){const allied=Object.values(g.playerDiplomacy||{}).filter(r=>r.status==='allied').length;const friendly=['choir','syndicate','helix'].filter(fid=>g.factions[fid]?.stance>=4).length;if(allied+friendly>=3)won=['DIPLOMATIC UNITY','A lasting galactic federation recognizes your civilization as its leading architect.'];}
       if(won)return end('victory',won[0],won[1],'#ffd166');
     }
