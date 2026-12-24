@@ -44,7 +44,20 @@ function recommend(g, p) {
   if (ready.length) add('movement', 88, `${ready.length} unit${ready.length===1?'':'s'} still have movement`, 'Cycle through units with remaining movement and use their actions before ending the cycle.', 'map', ready[0].id);
   const paused = units.filter(f => f.orders?.mode === 'paused');
   if (paused.length) add('paused-route', 97, `${paused[0].name} paused its route`, `It stopped for ${paused[0].orders.reason || 'review'} and will resume automatically within two cycles. Issue new orders now if you want it to do something else${paused[0].unitDesign === 'settler' ? ' — a settler that never resumes never founds' : ''}.`, 'map', paused[0].id);
-  if ((p.fleetUpkeep?.excess || 0) > 0) add('fleet-upkeep', 80, 'Fleet upkeep is biting', `${p.fleetUpkeep.warships} warships against a ${p.fleetUpkeep.allowance}-ship allowance costs ${p.fleetUpkeep.credits} credits and ${p.fleetUpkeep.alloys} alloys every cycle. Grow colonies and population to raise the allowance, or scrap hulls you do not need.`, 'cities');
+  if ((p.fleetUpkeep?.excess || 0) > 0) add('fleet-upkeep', 80, 'Fleet upkeep is biting', `${p.fleetUpkeep.warships} warships against a ${p.fleetUpkeep.allowance}-ship allowance costs ${p.fleetUpkeep.credits} credits, ${p.fleetUpkeep.alloys} alloys and ${p.fleetUpkeep.crystals || 0} crystals every cycle, and the cost grows quadratically with every hull over the line. Grow colonies and population to raise the allowance, or scrap hulls you do not need.`, 'cities');
+  // 12.23 victory pacing legibility: a ready victory that is gated by
+  // the Leviathan must read as story, not a locked door.
+  const doomResolved = !!g.doom?.defeated || g.turn >= (g.doom?.turn || 45) + 15;
+  if (!doomResolved) {
+    const ready = [];
+    if (has('exoticdrive') && (g.galaxy?.endgame?.progress?.[p.id] || 0) >= 3) ready.push('Technological Ascension');
+    const allied = Object.values(g.playerDiplomacy || {}).filter(r => r && r.status === 'allied').length;
+    const friendly = ['choir', 'syndicate', 'helix'].filter(fid => g.factions?.[fid]?.stance >= 4).length;
+    if (allied + friendly >= 3) ready.push('Diplomatic Unity');
+    const rivalsAlive = ['choir', 'syndicate', 'helix'].some(fid => g.fleets.some(f => f.owner === fid && f.hp > 0) || g.colonies.some(c => c.ownerFaction === fid));
+    if (!rivalsAlive && g.turn >= 25) ready.push('Military Conquest');
+    if (ready.length) add('victory-gate', 95, `${ready[0]} is ready — the Leviathan must fall first`, `Your civilization has earned ${ready.join(' and ')}, but no victory can be claimed while the Void Leviathan lives. It awakens on cycle ${g.doom?.turn || 45}; destroy it, or outlast it for 15 cycles after awakening, and the victory is yours the moment the doom resolves.`, 'map');
+  }
   const enemies = g.fleets.filter(f => f.hp > 0 && f.owner !== 'terran' && (f.owner === 'leviathan' || f.owner === 'choir' || f.owner === 'syndicate' || f.owner === 'helix') && units.some(u=>Math.max(Math.abs(u.q-f.q),Math.abs(u.r-f.r),Math.abs((u.q+u.r)-(f.q+f.r)))<=3));
   if (enemies.length) add('threat', 96, 'Hostile contacts nearby', `${enemies.length} hostile contact${enemies.length===1?'':'s'} detected near your forces. Consider reinforcing, retreating damaged units or assigning an Alert order.`, 'map');
   const uncontacted = Object.values(g.factions || {}).filter(f => !f.met && f.id !== 'leviathan');
@@ -60,7 +73,7 @@ function recommend(g, p) {
     if (penalized.length && food > 20) add('city-penalty', 68, `${penalized[0].name} growth is penalized`, `A growth penalty is slowing ${penalized[0].name}. Prosperity policy, agriculture specialty and a biosphere each add +1 growth per cycle to outpace it.`, 'cities');
     const res = p.civ?.resources || {};
     if (!g.doom?.defeated && (res.credits||0) >= 4000 && (res.alloys||0) >= 960 && (res.crystals||0) >= 560)
-      add('economic-gate', 92, 'Economic Dominance is close — but gated', 'Your economy is nearing Economic Dominance thresholds, but that victory cannot trigger until the Void Leviathan is defeated (or 15 cycles after it awakens). Spend the surplus on the task force that kills it.', 'cities');
+      add('economic-gate', 92, 'Economic Dominance is close — but gated', 'Your economy is nearing Economic Dominance thresholds, but no victory can trigger until the Void Leviathan is defeated (or 15 cycles after it awakens). Spend the surplus on the task force that kills it.', 'cities');
   }
   if ((g.galaxy?.threats?.selected||[]).some(t=>['active','critical','cataclysmic'].includes(t.stage))) add('galactic-threat', 94, 'Galactic threat activity', 'A major threat is active and will strike a colony every few cycles. Defense Grids halve the damage and warships stationed nearby cut it further — defend expansions, and contribute to countermeasures to end it.', 'diplomacy');
   if (!out.length) add('frontier', 35, 'The frontier awaits', 'Survey unexplored systems, develop specialized colonies and build relationships with civilizations you have encountered.', 'map');

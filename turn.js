@@ -181,19 +181,25 @@ function produce(g) {
     { const storage=150+cities.length*50+cities.reduce((n,c)=>n+(c.pop||1),0)*10; p.foodStorage=storage;
       if(R.food>storage){ const spoiled=Math.ceil((R.food-storage)*.25); R.food-=spoiled; if(g.turn%4===0)E.log(g,`Food spoilage: ${p.name} loses ${spoiled} food above granary storage (${storage}). Grow cities or build more colonies to use the surplus.`,'econ'); } }
     p.researchIncome=Math.round(inc.research||0);p.research+=(p.researchIncome||0);E.checkTech(g,p.id);
-    // 12.21 fleet upkeep: warships beyond a free allowance (scaled by
-    // colonies and population) cost escalating credits and alloys, so a
-    // 72-ship armada is a budget decision, not a free default. A Leviathan
-    // task force still fits inside a developed civilization's allowance.
+    // 12.23 fleet upkeep that binds: in the 12.22 replay captains fielded
+    // 38-52 warships against allowances of 38-44 and paid only ~10-60
+    // credits/cycle against thousands in income — upkeep registered but
+    // never restrained. Allowance growth is slower (4 + 3/colony +
+    // population/3; a developed 4-colony civilization supports ~25-29
+    // warships free, a full Leviathan task force) and excess cost is
+    // quadratic across three resources: 5 over ≈ 42cr/7al/2crys,
+    // 10 over ≈ 110cr/15al/3crys, 20 over ≈ 320cr/40al/5crys per cycle.
+    // A 45-ship armada is now a real economic choice that bleeds.
     const warships=g.fleets.filter(f=>f.owner==='terran'&&f.playerId===p.id&&f.hp>0&&!f.noncombatant&&(f.atk||0)>0&&f.unitDesign!=='settler'&&!f.mercenary).length;
-    const allowance=6+cities.length*4+Math.floor(cities.reduce((n,c)=>n+(c.pop||1),0)/2);
+    const allowance=4+cities.length*3+Math.floor(cities.reduce((n,c)=>n+(c.pop||1),0)/3);
     const excess=Math.max(0,warships-allowance);
-    const upkeepCredits=excess?excess*3+Math.floor(excess*excess/8):0; // 12.22 steepened: extreme armadas genuinely drain
-    const upkeepAlloys=excess?Math.ceil(excess/2):0;
-    if(excess){const paidCredits=Math.min(R.credits||0,upkeepCredits),paidAlloys=Math.min(R.alloys||0,upkeepAlloys);R.credits-=paidCredits;R.alloys-=paidAlloys;
-      if(paidCredits<upkeepCredits||paidAlloys<upkeepAlloys)E.log(g,`FLEET UPKEEP SHORTFALL: ${p.name} cannot fully maintain ${warships} warships (${excess} over the ${allowance}-ship allowance). Treasury drained; consider scrapping hulls or growing the tax base.`,'econ');
-      else if(g.turn%4===0)E.log(g,`Fleet upkeep: ${p.name} pays ${upkeepCredits} credits and ${upkeepAlloys} alloys to maintain ${warships} warships (${excess} over allowance).`,'econ');}
-    p.fleetUpkeep={warships,allowance,excess,credits:upkeepCredits,alloys:upkeepAlloys};
+    const upkeepCredits=excess?excess*6+Math.floor(excess*excess/2):0;
+    const upkeepAlloys=excess?excess+Math.ceil(excess*excess/20):0;
+    const upkeepCrystals=excess?Math.ceil(excess/4):0;
+    if(excess){const paidCredits=Math.min(R.credits||0,upkeepCredits),paidAlloys=Math.min(R.alloys||0,upkeepAlloys),paidCrystals=Math.min(R.crystals||0,upkeepCrystals);R.credits-=paidCredits;R.alloys-=paidAlloys;R.crystals-=paidCrystals;
+      if(paidCredits<upkeepCredits||paidAlloys<upkeepAlloys||paidCrystals<upkeepCrystals)E.log(g,`FLEET UPKEEP SHORTFALL: ${p.name} cannot fully maintain ${warships} warships (${excess} over the ${allowance}-ship allowance). Treasury drained; consider scrapping hulls or growing the tax base.`,'econ');
+      else if(g.turn%4===0)E.log(g,`Fleet upkeep: ${p.name} pays ${upkeepCredits} credits, ${upkeepAlloys} alloys and ${upkeepCrystals} crystals to maintain ${warships} warships (${excess} over allowance).`,'econ');}
+    p.fleetUpkeep={warships,allowance,excess,credits:upkeepCredits,alloys:upkeepAlloys,crystals:upkeepCrystals};
     p.civ.income={...inc}; p.civ.score=E.civilizationScore(g,p.id);
   }
   // Legacy world treasury remains a read-only aggregate for the bridge HUD and old saves.
@@ -213,7 +219,18 @@ function rivalCivilizationsAct(g) {
     civ.research=(civ.research||0)+cities.reduce((n,c)=>n+2+(c.buildings.includes('lab')?4:0),0);
     const nextTech=['ion','beam','xeno','shield','fab','range','robotics','exosuits','carto','slip','sing','carrier','dreadnought'];
     const next=nextTech.find(id=>!civ.techs.includes(id));if(next&&civ.research>=(E.TECHS[next]?.cost||30)){civ.research-=E.TECHS[next]?.cost||30;civ.techs.push(next);E.log(g,`${faction.name} completes ${E.TECHS[next]?.name||next}.`,'event');}
-    cities.forEach(c=>{c.growth=(c.growth||0)+1;if(c.growth>=5&&c.pop<10){c.pop++;c.growth=0;}c.queue=c.queue||[];if(!c.queue.length&&c.buildings.length<7&&!(g.turn%5===0&&!g.fleets.some(f=>f.owner===fid&&f.unitDesign==='settler'&&f.hp>0)&&cities.length<6)&&(!c.buildings.includes('shipyard')||factionFleets(g,fid).filter(f=>f.unitDesign!=='settler').length>=2)){const nextBuilding=['shipyard','foundry','lab','farm','housing','defense','sensorArray'].find(id=>{const b=E.BUILD[id];return !c.buildings.includes(id)&&b&&civ.credits>=(b.credits||0)&&civ.alloys>=(b.alloys||0)&&civ.crystals>=(b.crystals||0);});if(nextBuilding){const b=E.BUILD[nextBuilding];civ.credits-=b.credits||0;civ.alloys-=b.alloys||0;civ.crystals-=b.crystals||0;c.queue.push({id:'ai'+g.turn+nextBuilding,item:nextBuilding,name:b.name,progress:0,required:4});}}if(c.queue.length){c.queue[0].progress+=2;if(c.queue[0].progress>=c.queue[0].required){const item=c.queue.shift().item;if(!c.buildings.includes(item))c.buildings.push(item);}}});
+    cities.forEach(c=>{c.buildings=c.buildings||[];c.tier=Math.max(1,Math.min(6,Number(c.tier)||1));
+      // 12.23 faction cities expand like player cities: same population
+      // cap (5 +2 capital +3 housing +2 biosphere +2/tier), same growth
+      // threshold, citizens eat 10 food, and tier auto-advances at pop
+      // 3/5/7/9/10. Before, faction capitals sat at pop 10 over a cap of
+      // 7, tier 1 forever, while player capitals became Planetopias.
+      { const minPop=[0,1,3,5,7,9,10], names=['','Orbital Space Station','Planetary Colony','Planetary City','Metropolis','Megalopolis','Planetopia'];
+        while(c.tier<6&&(c.pop||1)>=minPop[c.tier+1]){c.tier++;const oldMax=c.maxHp||0;c.maxHp=E.colonyMaxHp(g,c);c.hp=Math.min(c.maxHp,(c.hp||0)+Math.max(0,c.maxHp-oldMax)+15);E.log(g,`${c.name} expands into a ${names[c.tier]} (tier ${c.tier}).`,'event');} }
+      const cap=5+(c.capital?2:0)+(c.buildings.includes('housing')?3:0)+(c.buildings.includes('biosphere')?2:0)+(c.tier-1)*2, threshold=4+Math.floor(Math.max(0,(c.pop||1)-1)/3)*2;
+      c.growth=(c.growth||0)+((civ.food||0)>20&&(c.pop||1)<cap?1:0);
+      if(c.growth>=threshold&&(c.pop||1)<cap){c.pop++;c.growth-=threshold;civ.food=Math.max(0,(civ.food||0)-10);}
+      c.queue=c.queue||[];if(!c.queue.length&&c.buildings.length<7&&!(g.turn%5===0&&!g.fleets.some(f=>f.owner===fid&&f.unitDesign==='settler'&&f.hp>0)&&cities.length<6)&&(!c.buildings.includes('shipyard')||factionFleets(g,fid).filter(f=>f.unitDesign!=='settler').length>=2)){const nextBuilding=['shipyard','foundry','lab','farm','housing','defense','sensorArray'].find(id=>{const b=E.BUILD[id];return !c.buildings.includes(id)&&b&&civ.credits>=(b.credits||0)&&civ.alloys>=(b.alloys||0)&&civ.crystals>=(b.crystals||0);});if(nextBuilding){const b=E.BUILD[nextBuilding];civ.credits-=b.credits||0;civ.alloys-=b.alloys||0;civ.crystals-=b.crystals||0;c.queue.push({id:'ai'+g.turn+nextBuilding,item:nextBuilding,name:b.name,progress:0,required:4});}}if(c.queue.length){c.queue[0].progress+=2;if(c.queue[0].progress>=c.queue[0].required){const item=c.queue.shift().item;if(!c.buildings.includes(item))c.buildings.push(item);}}});
     // Settlers travel through the actual map and found only when they reach a valid system.
     const settler=g.fleets.find(f=>f.owner===fid&&f.unitDesign==='settler'&&f.hp>0);
     if(settler){
@@ -359,11 +376,26 @@ function leviathanRoar(g) {
   factionFleets(g, 'leviathan').forEach(l => {
     const pct=l.hp/Math.max(1,l.maxHp), phase=pct<=.33?3:pct<=.66?2:1; if(l.phase!==phase){l.phase=phase; l.atk=15+(phase-1)*4; l.move=phase===3?3:2; l.maxShield=50+(phase-1)*20; l.shield=Math.min(l.maxShield,l.shield+20); E.log(g,`THE LEVIATHAN ENTERS PHASE ${phase}. Its anatomy and attack pattern change.`,'sys'); E.fx(g,'banner',{text:`LEVIATHAN · PHASE ${phase}`,sub:phase===1?'THE AWAKENING':phase===2?'THE HUNT':'THE DEVOURER',color:'#ff3b5c',doom:true}); E.beat(g,'doom',`The Void Leviathan changes form. Phase ${phase}: ${phase===1?'It tests the fleet.':phase===2?'It hunts the strongest signal.':'It tears through space itself.'}`,9); }
     l.shield = Math.min(l.maxShield, l.shield + (phase===3?10:5));
-    const hit = g.fleets.filter(x => x.owner === 'terran' && x.hp > 0 && dist(x, l) <= 2), cols = g.colonies.filter(c => dist(c, l) <= 2);
+    // 12.23 Leviathan fights back: in the 12.22 replay ~180 warships
+    // killed it in 4 turns with zero losses — the roar (radius 2) never
+    // reached standoff attackers at range 3 and never cost a ship. Now
+    // the roar reaches radius 3 for 10/14/18 by phase (shields absorb
+    // half), and each cycle it makes targeted devouring strikes on the
+    // weakest warships in range: 2/3/4 strikes of 32/42/52 by phase.
+    // A massed armada still wins, but pays hulls for it; a smaller
+    // prepared fleet of heavier ships can win with losses.
+    const hit = g.fleets.filter(x => x.owner === 'terran' && x.hp > 0 && dist(x, l) <= 3), cols = g.colonies.filter(c => dist(c, l) <= 2);
     if (!hit.length && !cols.length) return;
     E.fx(g, 'roar', { q: l.q, r: l.r });
     E.log(g, 'The Void Leviathan ROARS. The sector shudders.', 'combat'); E.beat(g, 'roar', 'The Leviathan roars, and every hull in the sector rings like a struck bell.', 5);
-    hit.forEach(x => { E.applyDamage(x, 6+phase*4, 1); if (x.hp <= 0) E.downFleet(g, x); }); // 12.22 roar scales with phase: 10/14/18
+    hit.forEach(x => { E.applyDamage(x, 6+phase*4, .5); if (x.hp <= 0) E.downFleet(g, x); });
+    const strikes=phase+1, strikeDmg=22+phase*10;
+    hit.filter(x=>x.hp>0&&(x.atk||0)>0).sort((a,b)=>(a.hp+a.shield)-(b.hp+b.shield)).slice(0,strikes).forEach(x=>{
+      E.applyDamage(x, strikeDmg, .25);
+      E.fx(g,'attack',{from:{q:l.q,r:l.r},to:{q:x.q,r:x.r},dmg:strikeDmg,hit:true,owner:'leviathan',color:'#ff3b5c',kind:'devour',target:x.id});
+      E.log(g,`The Leviathan tears into ${x.name} for ${strikeDmg}${x.hp<=0?' — the ship breaks apart':''}.`,'combat');
+      if(x.hp<=0)E.downFleet(g,x);
+    });
     cols.slice().forEach(c => { const mitigation=(c.buildings.includes('shieldGenerator')?.45:1)*(c.buildings.includes('bastion')?.75:1); c.hp -= Math.ceil(8*mitigation); if (c.hp <= 0) E.colonyDestroyed(g, c); });
   });
 }
@@ -630,21 +662,25 @@ function checkEnd(g) {
   if(g.traitor&&!g.traitor.exposed&&g.traitor.objectiveComplete&&g.turn>=12){const spy=g.players.find(p=>p.id===g.traitor.pid);if(spy)return end('traitor','THE CHOIR CLAIMS A VICTORY',`${spy.name} completes the secret sabotage objective and survives undetected. The Concord's command network falls to the Choir.`,'#ff647f');}
   if (g.hasFoundedColony && !g.colonies.some(c => c.ownerPid)) { g.phase = 'defeat'; g.victory = { type: 'defeat', title: 'THE CONCORD HAS FALLEN', text: 'Every colony is lost. The Reach goes dark.' }; E.log(g, 'DEFEAT — every colony is lost.', 'sys'); E.beat(g, 'end', 'The last colony falls silent. The Reach goes dark, and the Signal keeps counting.', 10); E.fx(g, 'victory', { type: 'defeat', title: 'THE CONCORD HAS FALLEN', text: 'Every colony is lost. The Reach goes dark.', color: '#ff647f' }); return; }
   const legacyGalaxy=!g.galaxy||!!g.galaxy.legacyVictory;const gx=Galaxy.ensure(g);if(legacyGalaxy)gx.legacyVictory=true;const enabled=gx.sandbox?[]:(gx.victories||[]);
-  if(g.turn>=25&&g.players.length&&enabled.length){
+  // 12.23 victory pacing: NO victory path skips the finale. Ascension won
+  // on turn 42 in the 12.22 replay, three cycles before the Leviathan
+  // woke — the same pre-emption Economic Dominance had. Every victory
+  // (military, economic, ascension, diplomatic, legacy supremacy) is
+  // gated until the doom resolves: Leviathan defeated, or 15 cycles
+  // after awakening if the crew cannot kill it, so games still conclude.
+  const doomResolved=!!g.doom?.defeated||g.turn>=(g.doom?.turn||45)+15;
+  if(doomResolved&&g.turn>=25&&g.players.length&&enabled.length){
     const humanScores=g.players.map(p=>({p,score:E.civilizationScore(g,p.id),cities:g.colonies.filter(c=>c.ownerPid===p.id),tiles:Object.values(g.tiles).filter(t=>t.own===`player:${p.id}`).length}));
     const rivals=['choir','syndicate','helix'].map(fid=>({fid,cities:g.colonies.filter(c=>c.ownerFaction===fid),tiles:Object.values(g.tiles).filter(t=>t.own===fid).length,alive:g.fleets.some(f=>f.owner===fid&&f.hp>0)}));
     for(const h of humanScores){const p=h.p,resources=p.civ?.resources||{};let won=null;
       if(enabled.includes('military')&&rivals.every(r=>!r.alive&&r.cities.length===0))won=['MILITARY CONQUEST','All rival empires have been defeated or absorbed.'];
-      // 12.22: economic victory cannot pre-empt the Leviathan finale; it
-      // unlocks when the doom is defeated (or 15 cycles after awakening
-      // if the crew cannot kill it, so games still end).
-      if(!won&&enabled.includes('economic')&&(g.doom.defeated||g.turn>=(g.doom.turn||45)+15)&&(resources.credits||0)>=5000&&(resources.alloys||0)>=1200&&(resources.crystals||0)>=700&&E.civilizationScore(g,p.id)>=1500)won=['ECONOMIC DOMINANCE','Your industrial and commercial network has become the galaxy’s leading economic power.'];
+      if(!won&&enabled.includes('economic')&&(resources.credits||0)>=5000&&(resources.alloys||0)>=1200&&(resources.crystals||0)>=700&&E.civilizationScore(g,p.id)>=1500)won=['ECONOMIC DOMINANCE','Your industrial and commercial network has become the galaxy’s leading economic power.'];
       if(!won&&enabled.includes('ascension')&&p.techs?.includes('exoticdrive')&&(gx.endgame?.progress?.[p.id]||0)>=3)won=['TECHNOLOGICAL ASCENSION','Your civilization has crossed the Beyond, completed its frontier trials, and entered a new technological age.'];
       if(!won&&enabled.includes('diplomatic')){const allied=Object.values(g.playerDiplomacy||{}).filter(r=>r.status==='allied').length;const friendly=['choir','syndicate','helix'].filter(fid=>g.factions[fid]?.stance>=4).length;if(allied+friendly>=3)won=['DIPLOMATIC UNITY','A lasting galactic federation recognizes your civilization as its leading architect.'];}
       if(won)return end('victory',won[0],won[1],'#ffd166');
     }
   }
-  if(legacyGalaxy&&g.turn>=25&&g.players.length){const ranks=g.players.map(p=>({name:p.civ?.name||p.name,human:true,score:E.civilizationScore(g,p.id),tiles:Object.values(g.tiles).filter(t=>t.own===`player:${p.id}`).length})).concat(['choir','syndicate','helix'].map(fid=>{const cities=g.colonies.filter(c=>c.ownerFaction===fid),civ=g.factions[fid].aiCiv||{techs:[]},tiles=Object.values(g.tiles).filter(t=>t.own===fid).length;return{name:g.factions[fid].name,human:false,score:cities.reduce((n,c)=>n+(c.pop||1)*10+(c.buildings||[]).length*15+(c.capital?50:0),0)+(civ.techs||[]).length*25+tiles*2+g.fleets.filter(f=>f.owner===fid&&f.hp>0).length*10,tiles};})).sort((a,b)=>b.score-a.score);const claims=Object.values(g.tiles).filter(t=>t.own).length,lead=ranks[0],runner=ranks[1];if(lead&&lead.tiles>=Math.max(12,Math.floor(claims*.32))&&(!runner||lead.score>=runner.score*1.45))return lead.human?end('supremacy','CIVILIZATION SUPREMACY',`${lead.name} has become the largest civilization through population, technology, industry, fleets, and territorial control.`,'#ffd166'):end('defeat','CIVILIZATION SURPASSED',`${lead.name} has outgrown your civilization. The Reach now follows a rival power.`,'#ff647f');}
+  if(doomResolved&&legacyGalaxy&&g.turn>=25&&g.players.length){const ranks=g.players.map(p=>({name:p.civ?.name||p.name,human:true,score:E.civilizationScore(g,p.id),tiles:Object.values(g.tiles).filter(t=>t.own===`player:${p.id}`).length})).concat(['choir','syndicate','helix'].map(fid=>{const cities=g.colonies.filter(c=>c.ownerFaction===fid),civ=g.factions[fid].aiCiv||{techs:[]},tiles=Object.values(g.tiles).filter(t=>t.own===fid).length;return{name:g.factions[fid].name,human:false,score:cities.reduce((n,c)=>n+(c.pop||1)*10+(c.buildings||[]).length*15+(c.capital?50:0),0)+(civ.techs||[]).length*25+tiles*2+g.fleets.filter(f=>f.owner===fid&&f.hp>0).length*10,tiles};})).sort((a,b)=>b.score-a.score);const claims=Object.values(g.tiles).filter(t=>t.own).length,lead=ranks[0],runner=ranks[1];if(lead&&lead.tiles>=Math.max(12,Math.floor(claims*.32))&&(!runner||lead.score>=runner.score*1.45))return lead.human?end('supremacy','CIVILIZATION SUPREMACY',`${lead.name} has become the largest civilization through population, technology, industry, fleets, and territorial control.`,'#ffd166'):end('defeat','CIVILIZATION SURPASSED',`${lead.name} has outgrown your civilization. The Reach now follows a rival power.`,'#ff647f');}
 }
 
 /* Compact context the LLM director sees. */
@@ -654,4 +690,4 @@ function aiContext(g) {
   const economy={};for(const k of ['credits','alloys','crystals','food','influence'])economy[k]=g.players.reduce((n,p)=>n+(p.civ.resources[k]||0),0);return { turn: g.turn, turnsUntilLeviathan: Math.max(0, g.doom.turn - g.turn), leviathanAwake: g.doom.spawned, empire: { ...economy, techs:g.players.reduce((n,p)=>n+p.techs.length,0) }, colonies, rivals:g.colonies.filter(c=>c.ownerFaction).map(c=>({name:c.name,pop:c.pop,faction:c.ownerFaction})), crew: g.players.map(p => { const f = E.fleetOf(g, p); return { name: p.name, class: p.class, hp: f.hp, maxHp: f.maxHp, q: f.q, r: f.r }; }), factions: fac, recent: g.log.slice(0, 6).map(l => l.text) };
 }
 
-module.exports = { surgeWanted, buildRecap, CFX, COUNCIL, maybeCouncil, resolveCouncil, resolveTurn, produce, applyDirector, autoDirector, runEvent, aiContext, checkEnd, spawnLeviathan, factionAct, executePlayerOrders, moveToward, DOCTRINES, EVENT_KINDS, TAUNTS };
+module.exports = { surgeWanted, buildRecap, CFX, COUNCIL, maybeCouncil, resolveCouncil, resolveTurn, produce, applyDirector, autoDirector, runEvent, aiContext, checkEnd, spawnLeviathan, leviathanRoar, factionAct, executePlayerOrders, moveToward, DOCTRINES, EVENT_KINDS, TAUNTS };

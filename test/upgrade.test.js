@@ -376,6 +376,8 @@ test('civilization supremacy, not Descent research alone, is the game victory', 
   assert.equal(g.phase,'play','researching Descent is a milestone, not an alternate victory');
   const keys=Object.keys(g.tiles).slice(0,180);keys.forEach(k=>{g.tiles[k].own=`player:${p.id}`;});
   Turn.checkEnd(g);
+  assert.equal(g.phase,'play','12.23: supremacy is gated until the Leviathan falls');
+  g.doom.defeated=true;Turn.checkEnd(g);
   assert.equal(g.phase,'victory');assert.equal(g.victory.type,'supremacy');
 });
 
