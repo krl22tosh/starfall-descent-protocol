@@ -36,13 +36,16 @@ test('12.16.1 canvas renders at native device resolution within a pixel budget (
 
 test('12.16.1 auto framing zooms into where the crew is playing so hexes are readable, and the full-map view is still available', () => {
   const { state } = crewState(162003, false);
-  const auto = run(state, {}, 500), full = run(state, { storage: { sfTvView: 'full' } }, 500);
+  // 12.26 camera director: interest framing while action is fresh, then
+  // the whole galaxy when quiet (Karl's explicit direction).
+  const auto = run(state, {}, 240), full = run(state, { storage: { sfTvView: 'full' } }, 500), quiet = run(state, {}, 1200);
   const z = h => Math.max(...h.log.scales);
   assert.ok(z(auto) > 2.5, `auto frame zoom ${z(auto)}`); assert.ok(z(full) < 1.3, `full map zoom ${z(full)}`);
+  assert.ok(z(quiet) < 1.3, `quiet camera returns to whole galaxy (z=${z(quiet)})`);
 });
 
 test('12.16.1 labels never overlap, stay a readable size, and appear once framed (colony, unit and system names)', () => {
-  const { state } = crewState(162004, false); const h = run(state, {}, 600); const rs = rects(h);
+  const { state } = crewState(162004, false); const h = run(state, {}, 300); const rs = rects(h);
   assert.ok(rs.length >= 3, `expected names on screen, got ${rs.length}`); assert.deepEqual(overlaps(rs), [], 'no overlapping labels');
   for (const r of rs) assert.ok(r.px >= 8.5 && r.px <= 16, `${r.text} drawn at ${r.px.toFixed(1)}px`);
   const names = rs.map(r => r.text).join('|'); assert.match(names, /AURORA PRIME|BASTION GATE|CYGNUS REACH/);
@@ -63,15 +66,16 @@ test('12.16.1 terrain is re-rendered at the current zoom once the camera settles
 });
 
 test('12.16.1 strokes keep a sane pixel width even at high zoom', () => {
-  const { state } = crewState(162007, false); const h = run(state, {}, 600); const z = Math.max(...h.log.scales);
+  const { state } = crewState(162007, false); const h = run(state, {}, 300); const z = Math.max(...h.log.scales);
   const worst = Math.max(...h.log.widths) * z; assert.ok(z > 2.5 && worst <= 14, `widest stroke ${worst.toFixed(1)} screen px at zoom ${z.toFixed(1)}`);
 });
 
-test('12.16.1 crews too spread out to read on one screen get a touring camera that visits each captain in turn', () => {
+test('12.26 spread-out crews: camera follows action, then whole galaxy when quiet (touring retired)', () => {
   const { state } = crewState(162008, true); const h = createTvHarness(state, {}); h.sendState(state); h.frames(240);
-  const seen = new Set(); let minZ = 99;
-  for (let sec = 0; sec < 45; sec++) { h.resetFrameLog(); h.frames(60); minZ = Math.min(minZ, Math.max(...h.log.scales)); for (const r of rects(Object.assign(h, { dpr: 2 }))) if (/AURORA PRIME|BASTION GATE|CYGNUS REACH/.test(r.text)) seen.add(r.text); }
-  assert.ok(seen.size >= 2, `camera toured to ${[...seen].join(', ') || 'nothing'}`); assert.ok(minZ > 2, `each stop stays zoomed in readably (z=${minZ.toFixed(1)})`);
+  h.resetFrameLog(); h.frames(60); const actionZ = Math.max(...h.log.scales);
+  h.frames(900); h.resetFrameLog(); h.frames(60); const quietZ = Math.max(...h.log.scales);
+  assert.ok(actionZ > 1.3, `action framing zoomed in (z=${actionZ.toFixed(1)})`);
+  assert.ok(quietZ < 1.3, `quiet whole-galaxy zoom (z=${quietZ.toFixed(1)})`);
 });
 
 test('12.16.1 each captain with a Settler Convoy gets a pulsing closest-site marker on the shared screen', () => {

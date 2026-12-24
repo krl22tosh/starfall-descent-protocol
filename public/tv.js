@@ -19,13 +19,13 @@
   const comets = [], pings = [];
   const mapCenter = () => ({ x: ox + S3 * size * (SFx.W - .5) / 2, y: oy + 1.5 * size * (SFx.H - 1) / 2 });
   const snd = (n, q, r, o) => { if (!window.SFX || !SFX.ready) return; let pan = 0; if (q != null && W) pan = Math.max(-.7, Math.min(.7, (P(q, r).x / W * 2 - 1) * .7)); SFX.play(n, { pan, ...(o || {}) }); };
-  function focus(x, y, z, hold, force) { if (fxQueue.length > 8 && !force) return; cam.tx = x; cam.ty = y; cam.tz = Math.min(Math.max(Number(z)||1, 1.72, homeCache.z * 1.12), 60 / Math.max(1, size));  cam.hold = hold; }
+  let lastActionT = 0; function focus(x, y, z, hold, force) { if (fxQueue.length > 8 && !force) return; lastActionT = T; cam.tx = x; cam.ty = y; cam.tz = Math.min(Math.max(Number(z)||1, 1.72, homeCache.z * 1.12), 60 / Math.max(1, size));  cam.hold = hold; }
 
   /* ───────── layout ───────── */
   function layout() {
     W = innerWidth; H = innerHeight; dpr = pickDpr();
     stage.width = Math.round(W * dpr); stage.height = Math.round(H * dpr);
-    const r = rem(), mx = 1.0 * r, my = 4.7 * r, mw = W - 25 * r - mx, mh = H - my - 10.8 * r;
+    const r = rem(), mx = 0.6 * r, my = 4.2 * r, mw = W - 2 * mx, mh = H - my - 7.2 * r; // 12.26 broadcast: galaxy fills the screen, HUD hugs edges
     mapBox = { x: mx, y: my, w: mw, h: mh };
     size = Math.min(mw / (S3 * (SFx.W + .5)), mh / (1.5 * SFx.H + .5));
     ox = mx + (mw - S3 * size * (SFx.W + .5)) / 2 + S3 * size / 2; oy = my + (mh - size * (1.5 * SFx.H + .5)) / 2 + size;
@@ -395,6 +395,9 @@
   function homeView(dt) {
     const mc = mapCenter(), full = { x: mc.x, y: mc.y, z: 1.08, eff: size * 1.08 };
     if (viewMode === 'full' || !S || !mapBox.w) return (homeCache = full);
+    // 12.26 camera director (Karl): follow the action, then ease back to
+    // the whole galaxy with a slow drift when nothing is happening.
+    if (!curFx && !fxQueue.length && T - lastActionT > 7) return (homeCache = { x: full.x + Math.sin(T * .05) * size * 1.2, y: full.y + Math.cos(T * .04) * size * .7, z: 1.08, eff: size * 1.08 });
     const pts = interestPoints(); if (!pts.length) return (homeCache = full);
     let fr = frameOf(pts);
     if (size * fr.z < MIN_EFF) { const byP = {}; pts.forEach(p => (byP[p.pid] = byP[p.pid] || []).push(p)); const ids = Object.keys(byP); tourT += dt; if (tourT > 12) { tourT = 0; tourIdx++; }
@@ -620,7 +623,7 @@
     fetch('/api/universe',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(u=>{if(!u)return;cosmosTvData=u;const el=$('cosmosTv');if(!el)return;const stars=u.stars||[],levs=u.leviathans||[],um=u.umbral||{},forces=u.forces||{},crew=u.crew||{};const top=stars.slice(0,4).map(s=>`<div class="ctv-star"><i class="ctv-sun ${String(s.stage).replace(/[^a-z_]/g,'')}"></i><span><b>${String(s.name||'Unnamed Star').replace(/[&<>]/g,'')}</b><small>${String(s.stage||'stellar').replaceAll('_',' ')} · ${Math.round(s.stability||0)}% stable</small></span></div>`).join('');const life=levs.slice(0,3).map(l=>`<div class="ctv-life"><b>◉ ${String(l.name).replace(/[&<>]/g,'')}</b><small>${l.discovered?'CONTACT':'DEEP FIELD'} · ${String(l.temperament||'unknown')}</small></div>`).join('');el.innerHTML=`<div class="ctv-topline"><span>${stars.length} STARS</span><span>${levs.length} LIFE SIGNS</span><span>${(u.chronicle||[]).length} EVENTS</span></div><div class="ctv-stars">${top||'<small>Stellar survey pending</small>'}</div><div class="ctv-forces"><div><span>DEVOURING</span><b>${forces.devouring||0}%</b><i><em style="width:${forces.devouring||0}%"></em></i></div><div><span>RADIANCE</span><b>${forces.radiance||0}%</b><i><em style="width:${forces.radiance||0}%"></em></i></div></div><div class="ctv-umbral"><b>THE UM­BRAL</b><span>${um.unlocked?'GATEWAY ACTIVE':'DIMENSIONAL SIGNAL'} · ${Math.round(um.stability??100)}% STABILITY</span></div><div class="ctv-life-list">${life||'<small>No confirmed Leviathan contacts</small>'}</div>`;}).catch(()=>{}).finally(()=>cosmosTvBusy=false);
   }
   function onState(ns) {
-    const old = S; S = ns; vis = new Set(S.vis); updateCosmosTV(); try { renderLoopCard(); } catch (err) { console.error('Loop card failed', err); }
+    const old = S; S = ns; if (!old || old.turn !== ns.turn) lastActionT = T; // new cycle = action to frame vis = new Set(S.vis); updateCosmosTV(); try { renderLoopCard(); } catch (err) { console.error('Loop card failed', err); }
     if (window.StarfallNative && window.StarfallNative.gameStateReady) window.StarfallNative.gameStateReady();
     if (!old || !stat || W !== innerWidth) layout();
     const fresh = first ? [] : S.fx.filter(f => f.id > lastFx); lastFx = S.fxSeq;
@@ -750,6 +753,8 @@
   function hud() {
     const E = S.empire, inc = E.income || {};
     $('turn').textContent = String(S.turn).padStart(2, '0'); renderViewDeck();
+    const chips = $('captainChips'); if (chips) chips.innerHTML = S.players.map(p => `<span class="cap-chip" style="--c:${PCOL[p.color]}"><i></i>${esc(p.name)}<b>${p.civ?.score ?? p.score ?? 0}</b>${p.ready ? '<em>✓</em>' : ''}</span>`).join('');
+    const eraEl = $('eraName'); if (eraEl) eraEl.textContent = String(S.players[0]?.pacing?.era?.name || S.players[0]?.civ?.era?.name || 'Frontier Age').toUpperCase();
     const items = [['CREDITS', 'credits', '#ffd166', '₡'], ['ALLOYS', 'alloys', '#ff9a3d', ''], ['CRYSTALS', 'crystals', '#63eaff', ''], ['FOOD', 'food', '#6cf0bc', ''], ['RESEARCH', 'progress', '#b28bff', ''], ['INFLUENCE', 'influence', '#8fb4ff', '']];
     const allRp = S.players.reduce((n, p) => n + p.research, 0), rpIncome = S.players.reduce((n, p) => n + p.researchIncome, 0);
     $('resources').innerHTML = items.map(([n, k, c, p]) => { const key = k === 'progress' ? 'research' : k, value = k === 'progress' ? allRp : E[k], d = k === 'progress' ? rpIncome : (inc[key] || 0); return `<div class="res" id="res-${k}" style="--c:${c}"><small>${k === 'progress' ? 'CAPTAIN RP' : n}</small><b>${p}${fmt(value)}</b><i class="${d >= 0 ? 'up' : 'down'}">${d ? (d > 0 ? '+' : '') + d : ''}</i></div>`; }).join('');
@@ -789,7 +794,7 @@
     if (S.story !== typed) { typed = S.story; clearInterval(typeTimer); const el = $('story'); let i = 0; typeTimer = setInterval(() => { i += 3; el.textContent = typed.slice(0, i); if (i >= typed.length) clearInterval(typeTimer); }, 22); }
     // ticker
     const tk = $('ticker'), fresh = S.log.filter(l => l.kind !== 'join' && l.kind !== 'gm').slice(0, 5).reverse();
-    fresh.forEach(l => { const id = l.t + l.text; if (shownLog.has(id)) return; shownLog.add(id); const d = document.createElement('div'); d.className = 'tk ' + l.kind; d.textContent = l.text; tk.appendChild(d); });
+    fresh.forEach(l => { const id = l.t + l.text; if (shownLog.has(id)) return; shownLog.add(id); const d = document.createElement('div'); d.className = 'tk ' + l.kind; d.textContent = l.text; tk.appendChild(d); setTimeout(() => d.classList.add('tk-old'), 11000); setTimeout(() => d.remove(), 14000); });
     while (tk.children.length > 5) tk.removeChild(tk.firstChild); if (shownLog.size > 200) shownLog = new Set([...shownLog].slice(-50));
     // overlays
     const lobby = !S.players.length; $('lobby').classList.toggle('on', lobby);
