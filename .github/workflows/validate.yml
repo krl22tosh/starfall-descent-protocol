@@ -17,6 +17,6 @@ jobs:
       - run: node --check server.js
       - run: node --check broadcast-renderer/index.js
       - run: docker compose config -q
-      - run: docker build -t starfall-broadcast-renderer:test broadcast-renderer
+      - run: docker compose build
       - run: npm test
       - run: node scripts/playtest.js 3 40 4 --quiet
