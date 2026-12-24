@@ -123,6 +123,11 @@ function ffmpegArgs() {
 }
 
 async function startPipeline() {
+  for (const name of fs.readdirSync(LIVE_DIR)) {
+    if (name.endsWith('.m3u8') || name.endsWith('.ts')) {
+      try { fs.unlinkSync(path.join(LIVE_DIR, name)); } catch (_) {}
+    }
+  }
   startXvfb();
   startPulseAudio();
   await new Promise(resolve => setTimeout(resolve, 1200));
