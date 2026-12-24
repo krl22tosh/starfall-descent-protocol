@@ -14,5 +14,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm install
+      - run: node --check server.js
+      - run: node --check broadcast-renderer/index.js
+      - run: docker compose config -q
       - run: npm test
       - run: node scripts/playtest.js 3 40 4 --quiet
