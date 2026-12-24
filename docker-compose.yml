@@ -34,5 +34,32 @@ services:
       HA_URL: ${HA_URL:-}
       HA_TOKEN: ${HA_TOKEN:-}
       HA_LIGHTS: ${HA_LIGHTS:-}
+      # Publicly reachable HLS URL used in the DirectCastTV M3U playlist.
+      STARFALL_BROADCAST_STREAM_URL: ${STARFALL_BROADCAST_STREAM_URL:-}
     volumes:
       - ./data:/app/data
+
+  broadcast-renderer:
+    build:
+      context: ./broadcast-renderer
+    container_name: starfall-broadcast-renderer
+    restart: unless-stopped
+    depends_on:
+      - starfall
+    ports:
+      - "8088:8088"
+    environment:
+      PORT: 8088
+      STARFALL_URL: http://starfall:8080/browsertv?broadcast=1
+      BROADCAST_WIDTH: ${BROADCAST_WIDTH:-1280}
+      BROADCAST_HEIGHT: ${BROADCAST_HEIGHT:-720}
+      BROADCAST_FPS: ${BROADCAST_FPS:-20}
+      BROADCAST_VIDEO_BITRATE: ${BROADCAST_VIDEO_BITRATE:-2800k}
+      HLS_SEGMENT_SECONDS: ${HLS_SEGMENT_SECONDS:-4}
+      HLS_LIST_SIZE: ${HLS_LIST_SIZE:-8}
+      AUDIO_ENABLED: ${BROADCAST_AUDIO_ENABLED:-true}
+    volumes:
+      - broadcast-data:/data
+
+volumes:
+  broadcast-data:
