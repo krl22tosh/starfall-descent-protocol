@@ -14,6 +14,7 @@ const FPS = Math.max(10, Math.min(30, Number(process.env.BROADCAST_FPS) || 20));
 const BITRATE = process.env.BROADCAST_VIDEO_BITRATE || '2800k';
 const SEGMENT_SECONDS = Math.max(2, Math.min(10, Number(process.env.HLS_SEGMENT_SECONDS) || 4));
 const LIST_SIZE = Math.max(4, Math.min(20, Number(process.env.HLS_LIST_SIZE) || 8));
+const AUDIO_ENABLED = !['0', 'false', 'no', 'off'].includes(String(process.env.AUDIO_ENABLED || 'true').toLowerCase());
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const LIVE_DIR = path.join(DATA_DIR, 'live', 'starfall');
 const PLAYLIST = path.join(LIVE_DIR, 'index.m3u8');
@@ -71,6 +72,7 @@ function startXvfb() {
 }
 
 function startPulseAudio() {
+  if (!AUDIO_ENABLED) { pulseReady = false; return; }
   try {
     execFileSync('pulseaudio', ['--start', '--exit-idle-time=-1'], { stdio: 'ignore' });
     const sinks = execFileSync('pactl', ['list', 'short', 'sinks'], { encoding: 'utf8' });
