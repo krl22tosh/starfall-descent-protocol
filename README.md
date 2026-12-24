@@ -1,6 +1,6 @@
 # STARFALL 12.24.1 — Galactic Network Live Broadcast
 
-A server-authoritative, multiplayer 3D galactic strategy game for browser, Android phones and Android TV / NVIDIA Shield, with a read-only spectator renderer that publishes live HLS video for Jellyfin DirectCastTV. See `CHANGELOG-12.20.0.md` for this release, `INSTALL-12.8.0.md` / `UPGRADE-12.9.1.md` for installation, and `dist/README.md` for the prebuilt Android and Android TV APKs.
+A server-authoritative, multiplayer 3D galactic strategy game for browser, Android phones and Android TV / NVIDIA Shield, with a read-only spectator renderer that publishes live HLS video for Jellyfin DirectCastTV. See `CHANGELOG-12.24.1.md` for this release, `INSTALL-12.8.0.md` / `UPGRADE-12.9.1.md` for installation, and `dist/README.md` for the prebuilt Android and Android TV APKs.
 
 The sections below describe the feature history this release builds on.
 
