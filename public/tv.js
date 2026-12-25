@@ -15,6 +15,11 @@
   const PROFILE = (() => { try { return window.SFDeviceProfile.detect(); } catch (_) { return { tier: NATIVE_TV ? 'lean' : 'browser', label: NATIVE_TV ? 'TV \u00b7 LEAN' : 'BROWSER', defaults: { q: NATIVE_TV ? 1 : 2 } }; } })();
   let S = null, vis = new Set(), first = true, lastFx = 0, W = 0, H = 0, dpr = 1, size = 30, ox = 0, oy = 0, T = 0, dprBudget = 8.3e6, dprMin = 1, mapBox = { x: 0, y: 0, w: 0, h: 0 };
   let stat = null, statOld = null, statFade = 1, statDirty = true, lastTileCount = -1, bgLayer = null, starLayer = null, vignette = null;
+  /* 12.31.0 Phase 3 layered bakes: terrain (stat/statView) + nebula drift
+     bake + territory border bake, all pooled offscreen canvases blitted
+     into the stage — no new DOM/fullscreen layer (plan §4: layers ≤ 3).
+     LOW quality bakes everything into terrain (single blit, no motion). */
+  let statNeb = null, statBorder = null, statOldNeb = null, statOldBorder = null;
   const anims = {}, ghosts = {}, cursors = {}, fxQueue = [], bannerQ = [], parts = [], floats = [], rings = [], beams = [];
   let curFx = null, bannerBusy = false, shake = 0, flash = 0;
   const hash = ART.hash;
@@ -42,7 +47,7 @@
     // once 12.28.0 LOW quality disabled spacefx, the null drawImage moved
     // BEFORE the map: HUD alive, galaxy invisible (Karl's cycle-21 photo).
     if (!bgLayer || !starLayer || !vignette || bgLayer.width !== stage.width || bgLayer.height !== stage.height) buildBackground();
-    stat = null; statOld = null; statView = null; statViewCam = null; statDirty = true;
+    stat = null; statOld = null; statNeb = null; statBorder = null; statOldNeb = null; statOldBorder = null; statView = null; statViewNeb = null; statViewBorder = null; statViewCam = null; statDirty = true;
   }
   const P = (q, r) => ({ x: ox + S3 * size * (q + r / 2), y: oy + 1.5 * size * r });
   const hexPath = ART.hexPath;
@@ -174,7 +179,7 @@
     }
     ctx.restore();
   }
-  const statPool = [null, null], viewPool = [null]; let statFlip = 0;
+  const statPool = [null, null], viewPool = [null], nebPool = [null, null], borderPool = [null, null], viewNebPool = [null], viewBorderPool = [null]; let statFlip = 0;
   function pooledCanvas(pool, i) { // 12.28.0: reuse static-layer canvases instead of allocating a fullscreen canvas per rebuild (GC churn on 1GB projector)
     let c = pool[i];
     if (!c) { c = document.createElement('canvas'); pool[i] = c; }
@@ -187,69 +192,190 @@
     return [c, g];
   }
   function buildStatic(viewMode) {
-    const [c, g] = viewMode ? pooledCanvas(viewPool, 0) : pooledCanvas(statPool, statFlip ^= 1); g.lineJoin = 'round';
+    /* 12.31.0 Phase 3 layered bakes (plan §4/§8): terrain bake + nebula
+       drift bake + territory border bake, all pooled canvases blitted into
+       the stage (labels stay live via the label manager). Breathing/drift
+       are alpha/offset only at draw time; shadowBlur exists only in these
+       bakes. LOW quality (layeredBake false) folds nebula+border into the
+       terrain bake: one blit, no motion, projector floor stays playable. */
+    const flip = viewMode ? 0 : (statFlip ^= 1);
+    const [c, g] = viewMode ? pooledCanvas(viewPool, 0) : pooledCanvas(statPool, flip); g.lineJoin = 'round';
+    const layered = !!(typeof Q === 'function' && Q().layeredBake);
+    const [nebC, ng0] = layered ? (viewMode ? pooledCanvas(viewNebPool, 0) : pooledCanvas(nebPool, flip)) : [null, g];
+    const [borC, bg0] = layered ? (viewMode ? pooledCanvas(viewBorderPool, 0) : pooledCanvas(borderPool, flip)) : [null, g];
+    const ng = ng0, bg = bg0; ng.lineJoin = 'round'; bg.lineJoin = 'round'; bg.lineCap = 'round';
+    const effPx = size * cam.z, hexAlpha = ART.hexLineAlpha(effPx);
+    const capitalKeys = new Set((S.colonies || []).filter(cc => cc.capital).map(cc => SFx.key(cc.q, cc.r)));
     let offscreen = () => false;
     if (viewMode) { // 12.16.1: re-render the visible terrain at the current zoom so it stays sharp instead of stretching a whole-map bitmap
-      const mcv = mapCenter(); g.translate(mcv.x, mcv.y); g.scale(cam.z, cam.z); g.translate(-cam.x, -cam.y); guardWidth(g, () => Math.min(cam.z, 2.2) / cam.z);
+      const mcv = mapCenter();
+      for (const gg of [g, ng, bg]) { if (gg === g || layered) { gg.translate(mcv.x, mcv.y); gg.scale(cam.z, cam.z); gg.translate(-cam.x, -cam.y); guardWidth(gg, () => Math.min(cam.z, 2.2) / cam.z); } }
       const pad = size * 2.4 * cam.z; offscreen = p => { const sx = mcv.x + (p.x - cam.x) * cam.z, sy = mcv.y + (p.y - cam.y) * cam.z; return sx < -pad || sx > W + pad || sy < -pad || sy > H + pad; };
     }
+    const seenFrac = (q, r) => SFx.DIRS.reduce((n, d) => n + (vis.has(SFx.key(q + d[0], r + d[1])) ? 1 : 0), 0) / 6;
     for (const tl of SFx.allTiles()) {
       const k = SFx.key(tl.q, tl.r), t = S.tiles[k], p = P(tl.q, tl.r), seen = vis.has(k);
       if (offscreen(p)) continue;
       hexPath(g, p.x, p.y, size * .985);
       if (!t) {
         /* Unexplored: home/discovered continent silhouette stays readable,
-         * everything else is deep-void ocean — no board grid in the void. */
-        const gal = maskGalaxyAt(tl.q, tl.r);
+         * everything else is deep-void ocean — no board grid in the void.
+         * Fog edge softens beside seen space (12.31.0). */
+        const gal = maskGalaxyAt(tl.q, tl.r), edge = seenFrac(tl.q, tl.r);
         if (gal) {
-          g.fillStyle = `hsla(${gal.hue},70%,32%,.34)`; g.fill();
-          g.strokeStyle = 'rgba(30,70,100,.18)'; g.lineWidth = 1; g.stroke();
+          g.fillStyle = `hsla(${gal.hue},70%,32%,${.34 - edge * .1})`; g.fill();
+          if (hexAlpha > 0) { g.strokeStyle = `rgba(30,70,100,${hexAlpha * .7})`; g.lineWidth = 1; g.stroke(); }
         } else {
-          g.fillStyle = 'rgba(1,3,9,.92)'; g.fill();
-          if (hash(tl.q, tl.r) > .93) { g.fillStyle = 'rgba(190,220,255,.5)'; g.fillRect(p.x, p.y, 1.3, 1.3); }
+          g.fillStyle = `rgba(1,3,9,${.92 - edge * .18})`; g.fill();
+          const vs = ART.voidStar(tl.q, tl.r);
+          if (vs) { g.fillStyle = `rgba(190,220,255,${vs.alpha})`; g.fillRect(p.x + vs.dx * size, p.y + vs.dy * size, Math.max(1, vs.rad * size * 2), Math.max(1, vs.rad * size * 2)); }
         }
         continue;
       }
       if (t.deepVoid) {
+        /* Deep void treatment: near-black, sparse cold stars, no hex line;
+           rim shoals lift slightly so a crossing can stage (plan §8). */
         g.fillStyle = t.shoal != null ? 'rgba(16,34,58,.66)' : 'rgba(1,3,9,.94)'; g.fill();
-        if (hash(tl.q, tl.r) > .9) { g.fillStyle = 'rgba(190,220,255,.55)'; g.fillRect(p.x, p.y, 1.4, 1.4); }
+        const vs = ART.voidStar(tl.q, tl.r);
+        if (vs) { g.fillStyle = `rgba(190,220,255,${vs.alpha})`; g.fillRect(p.x + vs.dx * size, p.y + vs.dy * size, Math.max(1, vs.rad * size * 2), Math.max(1, vs.rad * size * 2)); }
         if (t.t !== 'nebula' && t.t !== 'asteroid') continue;
       }
       const fill = ART.TILE_FILL[t.t] || ART.TILE_FILL.void;
       g.fillStyle = fill; g.fill();
       const galTint = t.gal != null && t.gal >= 0 ? galaxyById(t.gal) : null;
       if (galTint) { g.fillStyle = `hsla(${galTint.hue},80%,55%,.07)`; g.fill(); }
-      if (t.t === 'nebula') { g.save(); hexPath(g, p.x, p.y, size * .96); g.clip(); for (let i = 0; i < 3; i++) { const a = hash(tl.q + i, tl.r * 7) * 6.28, d = size * .4 * hash(tl.r, tl.q + i), cx = p.x + Math.cos(a) * d, cy = p.y + Math.sin(a) * d, gr = g.createRadialGradient(cx, cy, 0, cx, cy, size * .9); gr.addColorStop(0, i % 2 ? 'rgba(80,200,230,.3)' : 'rgba(210,100,255,.32)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fill(); }
-        for (let i = 0; i < 4; i++) { const yy = p.y - size * .55 + i * size * .34, sway = (hash(tl.q + i, tl.r) - .5) * size * .8; g.beginPath(); g.moveTo(p.x - size, yy + sway); g.bezierCurveTo(p.x - size * .35, yy - size * .26, p.x + size * .3, yy + size * .24, p.x + size, yy - sway); g.strokeStyle = i % 2 ? 'rgba(100,220,255,.25)' : 'rgba(232,142,255,.2)'; g.lineWidth = Math.max(1, size * .035); g.shadowColor = i % 2 ? '#63eaff' : '#d36bff'; g.shadowBlur = size * .2; g.stroke(); } g.restore(); }
+      if (t.t === 'nebula') {
+        /* Nebula clusters bleed across hex edges (no per-hex clip) into the
+           drift bake; hue follows the galaxy, wisps are baked glow only. */
+        const hue = galTint ? galTint.hue : 285;
+        for (const puff of ART.nebulaPuffs(tl.q, tl.r, hue, Q().nebulaPuffs)) {
+          const cx = p.x + puff.dx * size, cy = p.y + puff.dy * size;
+          const gr = ng.createRadialGradient(cx, cy, 0, cx, cy, size * puff.rad);
+          gr.addColorStop(0, puff.color); gr.addColorStop(1, 'rgba(0,0,0,0)');
+          ng.fillStyle = gr; ng.beginPath(); ng.arc(cx, cy, size * puff.rad, 0, 7); ng.fill();
+        }
+        if (Q().fancy) for (let i = 0; i < 2; i++) { const yy = p.y - size * .3 + i * size * .55, sway = (hash(tl.q + i, tl.r) - .5) * size * .8; ng.beginPath(); ng.moveTo(p.x - size * 1.05, yy + sway); ng.bezierCurveTo(p.x - size * .35, yy - size * .26, p.x + size * .3, yy + size * .24, p.x + size * 1.05, yy - sway); ng.strokeStyle = ART.galaxyTint(hue).rgba2(.2); ng.lineWidth = Math.max(1, size * .035); ng.shadowColor = ART.galaxyTint(hue).css; ng.shadowBlur = size * .18; ng.stroke(); ng.shadowBlur = 0; }
+      }
       if(t.cityBuilding){const id=t.cityBuilding.buildingId,col=ART.BUILDING[id]||'#8fc8d9';g.save();hexPath(g,p.x,p.y,size*.94);g.fillStyle=col+'35';g.fill();g.strokeStyle=col;g.lineWidth=Math.max(2,size*.055);g.stroke();g.clip();g.fillStyle='#071522';g.fillRect(p.x-size*.55,p.y+size*.38,size*1.1,size*.55);const h=size*(.28+(hash(tl.q,tl.r)*.12)),w=size*.43;g.fillStyle=col;g.shadowColor=col;g.shadowBlur=size*.18;g.fillRect(p.x-w/2,p.y-h*.15,w,h);g.fillRect(p.x-w*.72,p.y+h*.18,w*.34,h*.55);g.fillRect(p.x+w*.38,p.y+h*.12,w*.34,h*.62);g.shadowBlur=0;g.fillStyle='#eafaff';for(let yy=p.y-h*.05;yy<p.y+h*.65;yy+=Math.max(4,size*.17))for(let xx=p.x-w*.3;xx<p.x+w*.3;xx+=Math.max(4,size*.18))g.fillRect(xx,yy,Math.max(2,size*.055),Math.max(2,size*.07));g.restore();}
       if(t.structure){g.save();g.fillStyle=t.structure.id==='extractor'?'#ffd166':'#8df5b7';g.strokeStyle='#071522';g.lineWidth=1;g.font=`900 ${Math.max(9,size*.4)}px sans-serif`;g.textAlign='center';g.fillText(t.structure.id==='extractor'?'⛏':'⬡',p.x+size*.36,p.y-size*.34);g.restore();}
-      if (t.o) { g.fillStyle = territoryColor(t.o) + '24'; g.fill(); }
-      if (!t.deepVoid) { g.strokeStyle = 'rgba(70,150,195,.42)'; g.lineWidth = 1; hexPath(g, p.x, p.y, size * .985); g.stroke(); }
-      if (t.t === 'asteroid') { g.save(); hexPath(g, p.x, p.y, size * .94); g.clip(); for (let i = 0; i < 9; i++) { const a = hash(tl.q * 3 + i, tl.r) * 6.28, d = size * .62 * Math.sqrt(hash(tl.r + i, tl.q * 5)), rad = size * (.035 + hash(i + 3, tl.q + tl.r) * .075), rx = p.x + Math.cos(a) * d, ry = p.y + Math.sin(a) * d; g.fillStyle = `rgba(${125 + hash(i, tl.q) * 80 | 0},${135 + hash(i, tl.r) * 60 | 0},165,.9)`; g.beginPath(); for (let j = 0; j < 7; j++) { const an = j * Math.PI * 2 / 7, rr = rad * (.72 + hash(i + j, tl.q + tl.r) * .55); g.lineTo(rx + Math.cos(an) * rr, ry + Math.sin(an) * rr); } g.closePath(); g.fill(); g.strokeStyle = 'rgba(220,235,255,.18)'; g.lineWidth = 1; g.stroke(); g.fillStyle = '#0a1020aa'; g.beginPath(); g.ellipse(rx + rad * .16, ry + rad * .2, rad * .38, rad * .24, a, 0, 7); g.fill(); } g.restore(); }
+      if (t.o) {
+        /* Territory wash ~22% with a feathered inner step; capital brighter. */
+        const col = territoryColor(t.o);
+        g.fillStyle = col + ART.territoryWash(capitalKeys.has(k)); g.fill();
+        hexPath(g, p.x, p.y, size * .8); g.fillStyle = col + '1c'; g.fill();
+        hexPath(g, p.x, p.y, size * .985);
+      }
+      if (!t.deepVoid && hexAlpha > 0) { g.strokeStyle = `rgba(70,150,195,${hexAlpha})`; g.lineWidth = 1; hexPath(g, p.x, p.y, size * .985); g.stroke(); }
+      if (t.t === 'asteroid') {
+        /* Asteroid ridge belt: shaded rocks along a spine toward belt
+           neighbours, drop shadow down-right, rim light on the lit side —
+           reads as a mountain range channelling movement (plan §8). */
+        let sx = 0, sy = 0, nb = 0;
+        for (const d of SFx.DIRS) { const nt = S.tiles[SFx.key(tl.q + d[0], tl.r + d[1])]; if (nt && nt.t === 'asteroid') { const np = P(tl.q + d[0], tl.r + d[1]); sx += np.x - p.x; sy += np.y - p.y; nb++; } }
+        const ridge = ART.ridgeRocks(tl.q, tl.r, nb ? Math.atan2(sy, sx) : NaN, Q().ridgeRocks);
+        const ca = Math.cos(ridge.angle), sa = Math.sin(ridge.angle);
+        g.save(); g.translate(p.x, p.y); g.rotate(ridge.angle);
+        g.strokeStyle = 'rgba(2,6,14,.55)'; g.lineWidth = size * .34; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(-size * .92, size * .1); g.lineTo(size * .92, size * .1); g.stroke(); // ridge shadow band
+        g.strokeStyle = 'rgba(120,140,170,.16)'; g.lineWidth = size * .3;
+        g.beginPath(); g.moveTo(-size * .92, -size * .03); g.lineTo(size * .92, -size * .03); g.stroke();
+        for (const rock of ridge.rocks) {
+          const rx = rock.u * size, ry = rock.v * size, rad = rock.rad * size;
+          g.fillStyle = `rgba(${rock.shade},${rock.shade + 12},${rock.shade + 42},.94)`;
+          g.beginPath();
+          for (let j = 0; j < 7; j++) { const an = j * Math.PI * 2 / 7 + rock.seed * 6.28, rr = rad * (.72 + hash(j, tl.q + tl.r) * .55); g.lineTo(rx + Math.cos(an) * rr, ry + Math.sin(an) * rr); }
+          g.closePath(); g.fill();
+          g.strokeStyle = 'rgba(228,242,255,.4)'; g.lineWidth = Math.max(1, size * .018);
+          g.beginPath(); g.arc(rx, ry, rad * .92, -2.4, -.7); g.stroke(); // rim light
+          g.fillStyle = '#0a1020aa'; g.beginPath(); g.ellipse(rx + rad * .18, ry + rad * .24, rad * .36, rad * .22, 0, 0, 7); g.fill();
+        }
+        g.restore(); void ca; void sa;
+      }
+      if (t.t === 'hole') {
+        /* Black hole baked base: accretion disc + lensing ring + black core,
+           so danger reads by shape at galaxy zoom; live rotation in
+           drawSpecials adds motion at action zoom (reduced-motion safe). */
+        const bh = ART.blackHoleArt(tl.q, tl.r);
+        g.save(); g.translate(p.x, p.y);
+        const halo = g.createRadialGradient(0, 0, size * .1, 0, 0, size * 1.15);
+        halo.addColorStop(0, 'rgba(0,0,0,.92)'); halo.addColorStop(.45, 'rgba(120,70,255,.3)'); halo.addColorStop(1, 'rgba(120,70,255,0)');
+        g.fillStyle = halo; g.beginPath(); g.arc(0, 0, size * 1.15, 0, 7); g.fill();
+        g.rotate(bh.tilt); g.scale(1, .42);
+        for (const ring of bh.rings) { g.strokeStyle = `rgba(206,170,255,${ring.alpha})`; g.lineWidth = Math.max(1, size * ring.width); g.shadowColor = '#a78bfa'; g.shadowBlur = size * .12; g.beginPath(); g.arc(0, 0, size * ring.rad, ring.phase, ring.phase + ring.arc); g.stroke(); }
+        g.shadowBlur = 0; g.scale(1, 1 / .42); g.rotate(-bh.tilt);
+        g.strokeStyle = 'rgba(220,200,255,.55)'; g.lineWidth = Math.max(1, size * .025);
+        g.beginPath(); g.arc(0, 0, size * bh.lensR, 0, 7); g.stroke(); // lensing ring
+        g.fillStyle = '#000'; g.beginPath(); g.arc(0, 0, size * bh.coreR, 0, 7); g.fill();
+        g.restore();
+      }
+      if (t.h) {
+        /* Hazard storm band baked under the live symbol: tinted diagonal
+           band so the hazard class reads before the glyph does. */
+        const hz = ART.hazardArt(t.h);
+        g.save(); hexPath(g, p.x, p.y, size * .94); g.clip();
+        g.fillStyle = hz.color + '22'; g.fillRect(p.x - size, p.y - size, size * 2, size * 2);
+        g.strokeStyle = hz.color + '55'; g.lineWidth = Math.max(1, size * .07);
+        for (let i = -1; i <= 1; i++) { g.beginPath(); g.moveTo(p.x - size, p.y + i * size * .5 + size * .35); g.lineTo(p.x + size, p.y + i * size * .5 - size * .35); g.stroke(); }
+        g.restore();
+      }
       if (t.t === 'system' && t.s) {
         if (!(S.colonies.some(cc => cc.q === tl.q && cc.r === tl.r) || S.strongholds.some(ss => ss.q === tl.q && ss.r === tl.r))) {
-          g.save(); g.strokeStyle = 'rgba(142,210,255,.28)'; g.lineWidth = 1; g.setLineDash([size * .08, size * .08]); g.beginPath(); g.ellipse(p.x, p.y - size * .05, size * .48, size * .2, -.25, 0, 7); g.stroke(); g.setLineDash([]); g.restore();
-          planet(g, p.x, p.y - size * .05, size * .3, t.s.k, hash(tl.q, tl.r) * 6);
+          /* System depth: orbit rings behind + front arc, planet scaled by
+             richness, drop shadow for lift. Moons animate live (drawMoons)
+             on these same orbits with parallax vs terrain. */
+          const depth = ART.systemDepth(tl.q, tl.r, t.r, t.s.k), cy = p.y - size * .05;
+          g.save();
+          g.fillStyle = 'rgba(2,6,14,.5)'; g.beginPath(); g.ellipse(p.x + size * .06, cy + size * .3 * depth.planetScale, size * .3 * depth.planetScale, size * .1, 0, 0, 7); g.fill();
+          for (const orb of depth.orbits) { g.strokeStyle = 'rgba(142,210,255,.3)'; g.lineWidth = 1; g.setLineDash([size * .07, size * .07]); g.beginPath(); g.ellipse(p.x, cy, size * orb.rx, size * orb.ry, orb.tilt, 0, 7); g.stroke(); }
+          g.setLineDash([]); g.restore();
+          planet(g, p.x, cy, size * .3 * depth.planetScale, t.s.k, hash(tl.q, tl.r) * 6);
+          g.save(); g.strokeStyle = 'rgba(190,230,255,.4)'; g.lineWidth = 1;
+          for (const orb of depth.orbits) { g.beginPath(); g.ellipse(p.x, cy, size * orb.rx, size * orb.ry, orb.tilt, .15, Math.PI - .15); g.stroke(); }
+          g.restore();
           // system names are placed live by the label manager (priority + collision), never baked into the bitmap
         }
       }
       if(t.refugee){g.fillStyle='#ffd166';g.font=`900 ${Math.max(8,size*.48)}px sans-serif`;g.textAlign='center';g.fillText('⚑',p.x,p.y-size*.48)}if(t.rush){g.strokeStyle='#ffd166';g.lineWidth=1.5;g.beginPath();g.arc(p.x,p.y,size*.36,0,7);g.stroke()}if(t.mine){g.fillStyle='#ffd166';g.font=`900 ${Math.max(8,size*.42)}px sans-serif`;g.textAlign='center';g.fillText('⛏',p.x+size*.28,p.y-size*.28)}if(t.defense){g.fillStyle='#8df5b7';g.font=`900 ${Math.max(8,size*.44)}px sans-serif`;g.textAlign='center';g.fillText('▦',p.x-size*.28,p.y-size*.28)}
-      if (!seen) { hexPath(g, p.x, p.y, size * .99); g.fillStyle = 'rgba(2,6,14,.4)'; g.fill(); }
+      if (!seen) {
+        /* Fog edge softening: feathered radial falloff beside seen space,
+           flat dim deep in the fog. */
+        const edge = seenFrac(tl.q, tl.r);
+        hexPath(g, p.x, p.y, size * .99);
+        if (edge > 0 && Q().fancy) {
+          const fg = g.createRadialGradient(p.x, p.y, size * .2, p.x, p.y, size * 1.05);
+          fg.addColorStop(0, `rgba(2,6,14,${ART.fogAlpha(edge)})`);
+          fg.addColorStop(1, 'rgba(2,6,14,.52)');
+          g.fillStyle = fg;
+        } else g.fillStyle = edge > 0 ? `rgba(2,6,14,${ART.fogAlpha(edge)})` : 'rgba(2,6,14,.4)';
+        g.fill();
+      }
     }
-    // territory borders
+    /* Territory soft glowing border, baked into its own layer: wide soft
+       pass (baked shadowBlur) + bright core, rounded joins; contested
+       edges get a clash tint. Breathing is draw-time alpha only. */
     for (const k in S.tiles) {
       const t = S.tiles[k]; if (!t.o) continue; const { q, r } = SFx.parse(k), p = P(q, r), col = territoryColor(t.o) || '#fff';
       if (offscreen(p)) continue;
       for (let i = 0; i < 6; i++) {
         const d = SFx.DIRS[i], nt = S.tiles[SFx.key(q + d[0], r + d[1])]; if (nt && nt.o === t.o) continue;
+        const contested = !!(nt && nt.o && nt.o !== t.o);
         const [a, b] = EDGE[i], A = Math.PI / 180 * (60 * a - 30), B = Math.PI / 180 * (60 * b - 30), s = size * .985;
-        g.beginPath(); g.moveTo(p.x + s * Math.cos(A), p.y + s * Math.sin(A)); g.lineTo(p.x + s * Math.cos(B), p.y + s * Math.sin(B));
-        g.strokeStyle = col; g.lineWidth = 2.4; g.shadowColor = col; g.shadowBlur = 6; g.stroke(); g.shadowBlur = 0; // 12.28.0: border glow diet (also quality-choked)
+        const x1 = p.x + s * Math.cos(A), y1 = p.y + s * Math.sin(A), x2 = p.x + s * Math.cos(B), y2 = p.y + s * Math.sin(B);
+        bg.globalAlpha = .34; bg.strokeStyle = col; bg.lineWidth = Math.max(3, size * .16); bg.shadowColor = col; bg.shadowBlur = 8;
+        bg.beginPath(); bg.moveTo(x1, y1); bg.lineTo(x2, y2); bg.stroke(); bg.shadowBlur = 0;
+        bg.globalAlpha = capitalKeys.has(k) ? 1 : .92; bg.lineWidth = Math.max(1.6, size * .07);
+        bg.beginPath(); bg.moveTo(x1, y1); bg.lineTo(x2, y2); bg.stroke();
+        if (contested) { bg.globalAlpha = .85; bg.strokeStyle = '#ffffff'; bg.lineWidth = Math.max(1, size * .035); bg.setLineDash([size * .12, size * .1]); bg.beginPath(); bg.moveTo(x1, y1); bg.lineTo(x2, y2); bg.stroke(); bg.setLineDash([]); }
+        bg.globalAlpha = 1;
       }
     }
-    if (viewMode) { statView = c; statViewKey = viewKeyNow(); statViewCam = { x: cam.x, y: cam.y, z: cam.z }; return; }
-    const tc = Object.keys(S.tiles).length; statOld = stat; stat = c; statFade = (statOld && tc !== lastTileCount) ? 0 : 1; lastTileCount = tc;
+    if (viewMode) { statView = c; statViewNeb = nebC; statViewBorder = borC; statViewKey = viewKeyNow(); statViewCam = { x: cam.x, y: cam.y, z: cam.z }; return; }
+    const tc = Object.keys(S.tiles).length;
+    statOld = stat; statOldNeb = statNeb; statOldBorder = statBorder;
+    stat = c; statNeb = nebC; statBorder = borC;
+    statFade = (statOld && tc !== lastTileCount) ? 0 : 1; lastTileCount = tc;
   }
+
 
   /* ───────── entity drawing ───────── */
   const pcol = id => { const p = S && S.players.find(x => x.id === id); return PCOL[p ? p.color : 0]; };
@@ -340,7 +466,25 @@
     if (seen && sh.hp != null) { const bw = s * 1.4, pct = Math.max(0, sh.hp / sh.maxHp); ctx.fillStyle = '#000a'; ctx.fillRect(x - bw / 2 - 1, y - s * 1.05, bw + 2, 5); ctx.fillStyle = col; ctx.fillRect(x - bw / 2, y - s * 1.05 + 1, bw * pct, 3); }
     ctx.restore();
   }
-  function drawMoons() { sysTiles.forEach(t => { if (S.colonies.some(c => c.q === t.q && c.r === t.r) || S.strongholds.some(z => z.q === t.q && z.r === t.r)) return; const p = P(t.q, t.r), a = T * (.5 + hash(t.q, t.r)) + hash(t.r, t.q) * 6; ctx.fillStyle = 'rgba(230,240,255,.85)'; ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * size * .5, p.y - size * .05 + Math.sin(a) * size * .22, size * .045, 0, 7); ctx.fill(); }); }
+  function drawMoons() {
+    /* 12.31.0 system depth live layer: 1-2 orbiting moons/planets on the
+       baked orbit rings, slight parallax against terrain during camera
+       drift; reduced motion freezes the orbit, LOW keeps one moon. */
+    const mc = mapCenter(), tt = REDUCED ? 0 : T;
+    sysTiles.forEach(t => {
+      if (S.colonies.some(c => c.q === t.q && c.r === t.r) || S.strongholds.some(z => z.q === t.q && z.r === t.r)) return;
+      const p = P(t.q, t.r), depth = ART.systemDepth(t.q, t.r, t.rich, t.kind);
+      const px = Q().fancy ? Math.max(-6, Math.min(6, -(cam.x - mc.x) * depth.parallax)) / cam.z : 0;
+      const py = Q().fancy ? Math.max(-4, Math.min(4, -(cam.y - mc.y) * depth.parallax)) / cam.z : 0;
+      depth.orbits.slice(0, Q().moons).forEach((orb, i) => {
+        const a = tt * orb.speed + orb.phase;
+        const ex = Math.cos(a) * size * orb.rx, ey = Math.sin(a) * size * orb.ry;
+        const ca = Math.cos(orb.tilt), sa = Math.sin(orb.tilt);
+        ctx.fillStyle = i ? 'rgba(190,220,255,.8)' : 'rgba(230,240,255,.9)';
+        ctx.beginPath(); ctx.arc(p.x + px + ex * ca - ey * sa, p.y - size * .05 + py + ex * sa + ey * ca, Math.max(1, size * orb.moonR), 0, 7); ctx.fill();
+      });
+    });
+  }
   function drawRadar() { if (!ctx.createConicGradient) return; const mc = mapCenter(), R = Math.max(W, H) * .6, g = ctx.createConicGradient(T * .5, mc.x, mc.y); g.addColorStop(0, 'rgba(99,234,255,0)'); g.addColorStop(.9, 'rgba(99,234,255,0)'); g.addColorStop(1, 'rgba(99,234,255,.075)'); ctx.save(); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(mc.x, mc.y, R, 0, 7); ctx.fill(); ctx.restore(); }
   function drawComets(dt) {
     if (T > nextComet) { nextComet = T + 14 + Math.random() * 16; comets.push({ x: -60, y: Math.random() * H * .6, vx: 600 + Math.random() * 300, vy: 90 + Math.random() * 200 }); }
@@ -470,7 +614,7 @@
       if(t.h){const hc={ion:'#73eaff',debris:'#ffc66d',radiation:'#9df27b',shear:'#ce9bff'}[t.h]||'#ff9b73',sym={ion:'ϟ',debris:'!',radiation:'☢',shear:'↯'}[t.h]||'!';glowDot(x+size*.53,y+size*.5,size*.33,hc,.72+.28*Math.sin(T*3+q));ctx.save();ctx.translate(x+size*.53,y+size*.5);ctx.fillStyle='#07101be8';ctx.strokeStyle=hc;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,-size*.25);ctx.lineTo(size*.23,size*.2);ctx.lineTo(-size*.23,size*.2);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle=hc;ctx.font=`900 ${Math.max(9,size*.28)}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(sym,0,0);ctx.restore()}
       if (t.t === 'hole') {
         const gr = ctx.createRadialGradient(x, y, size * .1, x, y, size * 1.2); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(.4, 'rgba(120,70,255,.35)'); gr.addColorStop(1, 'rgba(120,70,255,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, size * 1.2, 0, 7); ctx.fill();
-        ctx.save(); ctx.translate(x, y); ctx.rotate(T * .8 + q); ctx.scale(1, .42); for (let i = 0; i < 3; i++) { ctx.strokeStyle = `rgba(${200 - i * 40},${140 + i * 30},255,${.75 - i * .2})`; ctx.lineWidth = 3 - i; ctx.beginPath(); ctx.arc(0, 0, size * (.55 + i * .16), i, i + 4.2); ctx.stroke(); } ctx.restore();
+        ctx.save(); ctx.translate(x, y); ctx.rotate((REDUCED ? 0 : T * .8) + q); ctx.scale(1, .42); // 12.31.0 reduced-motion: disc holds still over baked base for (let i = 0; i < 3; i++) { ctx.strokeStyle = `rgba(${200 - i * 40},${140 + i * 30},255,${.75 - i * .2})`; ctx.lineWidth = 3 - i; ctx.beginPath(); ctx.arc(0, 0, size * (.55 + i * .16), i, i + 4.2); ctx.stroke(); } ctx.restore();
         ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(x, y, size * .33, 0, 7); ctx.fill();
       } else if (t.t === 'beacon') {
         const urg = S.doom.spawned ? 1 : 1 - S.doom.left / Math.max(1, S.doom.turn);
@@ -539,7 +683,7 @@
 
 
   /* ───────── 12.16.1 clarity: readable framing, crisp terrain, label manager ───────── */
-  let lwF = 1, statView = null, statViewKey = '', statViewCam = null, lastViewBuild = -1e9, lmMc = { x: 0, y: 0 }, tourIdx = 0, tourT = 0, sysList = null, sysSig = '';
+  let lwF = 1, statView = null, statViewNeb = null, statViewBorder = null, statViewKey = '', statViewCam = null, lastViewBuild = -1e9, lmMc = { x: 0, y: 0 }, tourIdx = 0, tourT = 0, sysList = null, sysSig = '';
   let viewMode = store.get('sfTvView', 'auto'), homeCache = { x: 0, y: 0, z: 1.08, eff: 0 };
   const MIN_EFF = 15, MAX_EFF = 38, MARGIN_HEX = 5;
   const viewKeyNow = () => `${Math.round(cam.x * 4)}|${Math.round(cam.y * 4)}|${Math.round(cam.z * 200)}|${W}|${H}|${dpr}`;
@@ -776,7 +920,7 @@
     try { frameInner(now); } catch (err) {
       if (!frameErrLogged) { frameErrLogged = true; console.error('STARFALL TV frame failed; rebuilding map layers', err); }
       try { buildBackground(); } catch (_) {}
-      stat = null; statOld = null; statView = null; statViewCam = null; statDirty = true;
+      stat = null; statOld = null; statNeb = null; statBorder = null; statOldNeb = null; statOldBorder = null; statView = null; statViewNeb = null; statViewBorder = null; statViewCam = null; statDirty = true;
       if (stage.style.opacity && stage.style.opacity !== '1' && !(window.STARFALL_3D && window.STARFALL_3D.effective)) stage.style.opacity = '1';
     }
   }
@@ -835,9 +979,20 @@
       pumpBanner();
       return;
     }
-    if (viewOk) { const k = cam.z / statViewCam.z; ctx.save(); ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * (mc0.x * (1 - k) + (statViewCam.x - cam.x) * cam.z + shx), dpr * (mc0.y * (1 - k) + (statViewCam.y - cam.y) * cam.z + shy)); ctx.drawImage(statView, 0, 0, W, H); ctx.restore(); }
-    else { if (statOld && statFade < 1) { ctx.globalAlpha = 1 - statFade; ctx.drawImage(statOld, 0, 0, W, H); ctx.globalAlpha = statFade; }
-      ctx.drawImage(stat, 0, 0, W, H); ctx.globalAlpha = 1; }
+    /* 12.31.0 layered bakes blitted into the stage: terrain, nebula bake
+       at a slow drift offset, border bake at breathing alpha. Offset/alpha
+       only — no re-stroking, no new fullscreen DOM layer (layers ≤ 3). */
+    const drift = ART.driftOffset(T, { reduced: REDUCED, driftPx: Q().driftPx });
+    const breath = ART.borderBreath(T, { reduced: REDUCED, amplitude: Q().breathe });
+    if (viewOk) {
+      const k = cam.z / statViewCam.z;
+      const blit = (img, dx, dy, alpha) => { if (!img) return; ctx.save(); ctx.globalAlpha = alpha; ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * (mc0.x * (1 - k) + (statViewCam.x - cam.x) * cam.z + shx + dx), dpr * (mc0.y * (1 - k) + (statViewCam.y - cam.y) * cam.z + shy + dy)); ctx.drawImage(img, 0, 0, W, H); ctx.restore(); };
+      blit(statView, 0, 0, 1); blit(statViewNeb, drift.x, drift.y, 1); blit(statViewBorder, 0, 0, breath);
+    } else {
+      const blitMap = (img, dx, dy, alpha) => { if (!img) return; ctx.globalAlpha = alpha; ctx.drawImage(img, dx / cam.z, dy / cam.z, W, H); ctx.globalAlpha = 1; };
+      if (statOld && statFade < 1) { blitMap(statOld, 0, 0, 1 - statFade); blitMap(statOldNeb, drift.x, drift.y, 1 - statFade); blitMap(statOldBorder, 0, 0, (1 - statFade) * breath); }
+      blitMap(stat, 0, 0, statFade); blitMap(statNeb, drift.x, drift.y, statFade); blitMap(statBorder, 0, 0, statFade * breath);
+    }
     drawRadar(); drawMoons();
     drawSpecials(); drawSettleSites(); queueSystemLabels();
     (S.fleets||[]).filter(u=>u.owner==='terran'&&u.orders?.mode==='patrol'&&(u.orders.route||[]).length>=2).forEach(u=>{const route=u.orders.route;ctx.save();ctx.strokeStyle='#65eaff88';ctx.lineWidth=Math.max(2,size*.05);ctx.setLineDash([size*.18,size*.12]);ctx.beginPath();route.forEach((pt,i)=>{const p=P(pt.q,pt.r);if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});ctx.stroke();ctx.setLineDash([]);ctx.restore();});
@@ -894,7 +1049,7 @@
       old.colonies.forEach(c => { if (destroyed[c.id] && !S.colonies.some(x => x.id === c.id)) ghosts[c.id] = { kind: 'colony', e: c, born: T }; });
       old.strongholds.forEach(s => { if (destroyed[s.id] && !S.strongholds.some(x => x.id === s.id)) ghosts[s.id] = { kind: 'stronghold', e: s, born: T }; });
     }
-    sysTiles = Object.entries(S.tiles).filter(([k, t]) => t.t === 'system' && t.s).map(([k]) => SFx.parse(k));
+    sysTiles = Object.entries(S.tiles).filter(([k, t]) => t.t === 'system' && t.s).map(([k, t]) => ({ ...SFx.parse(k), rich: t.r, kind: t.s.k }));
     skew = (S.serverTime || Date.now()) - Date.now();
     if (lastRecapId === null) lastRecapId = S.recap ? S.recap.id : 0;
     if (S.audio) applyAudio(S.audio);
@@ -904,6 +1059,7 @@
     (S.narr || []).slice().reverse().filter(n => n.id > lastNarr).forEach(n => { lastNarr = n.id; speak({ text: n.text, src: 'narr', id: n.id, waitFx: n.kind === 'live', who: n.kind === 'director' ? 'THE DIRECTOR' : 'NARRATOR', color: n.kind === 'director' ? '#d36bff' : '#63eaff' }); });
     fresh.filter(f => f.type === 'comms').forEach(f => { const F = S.factions.find(x => x.id === f.faction); speak({ text: f.text, src: 'faction', faction: f.faction, waitFx: true, who: (F ? F.name : 'THE SIGNAL').toUpperCase(), color: FC[f.faction] || '#fff' }); });
     fresh.forEach(f => fxQueue.push(f)); first = false;
+    try { const home = galaxyById(0); if (home && window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.setGalaxyTint) window.STARFALL_SPACEFX.setGalaxyTint(home.hue); } catch (_) {}
     statDirty = true; hud();
   }
 
