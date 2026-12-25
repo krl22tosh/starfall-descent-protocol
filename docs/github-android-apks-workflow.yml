@@ -66,8 +66,8 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android SDK platform 37 (compileSdk)
-        run: sdkmanager "platforms;android-37"
+      - name: Install Android SDK platform 35 (compileSdk)
+        run: sdkmanager "platforms;android-35"
 
       # Optional stable signing: only runs when Karl has added the secrets.
       # Nothing secret is ever committed to this public repo.
