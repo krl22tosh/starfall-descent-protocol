@@ -8,6 +8,7 @@ const Campaign = require('./campaign');
 const Progression = require('./progression');
 const Galactic = require('./galactic');
 const Galaxy = require('./galaxy');
+const GalaxyLayout = require('./galaxy-layout');
 const Advisor = require('./advisor');
 const Directives = require('./directives');
 const Crew = require('./crew');
@@ -342,43 +343,96 @@ const ROMAN = ['', ' II', ' III', ' IV', ' V'];
 /* ───────────────────────────── WORLD GENERATION ───────────────────────────── */
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-function genWorld(seed) {
+function genWorld(seed, opts = {}) {
   const rnd = mulberry32(seed), ri = (a, b) => a + Math.floor(rnd() * (b - a + 1));
   const tiles = {}; SF.allTiles().forEach(t => { tiles[key(t.q, t.r)] = { q: t.q, r: t.r, t: 'void' }; });
   const cr = (c, r) => ({ q: c - Math.floor(r / 2), r });
   const list = Object.values(tiles);
   const T = ct => tiles[key(ct.q, ct.r)];
-  for (let i = 0; i < 88; i++) { const ct = cr(ri(3, SF.W - 2), ri(1, SF.H - 2)), rad = 2 + rnd() * 1.9; list.filter(t => dist(t, ct) <= rad).forEach(t => { if (rnd() < .8) t.t = 'nebula'; }); }
-  for (let i = 0; i < 72; i++) {
-    let cur = cr(ri(2, SF.W - 2), ri(1, SF.H - 2)), dir = ri(0, 5); const len = ri(4, 8);
-    for (let s = 0; s < len; s++) { const t = T(cur); if (t && t.t !== 'hole') { t.t = 'asteroid'; t.rich = ri(2, 4); t.res = rnd() < .12 ? pick(['titanium', 'helium', 'xenocrystal', 'rare-earth']) : null; if(t.res)t.resStock=36; } dir = (dir + ri(-1, 1) + 6) % 6; cur = { q: cur.q + SF.DIRS[dir][0], r: cur.r + SF.DIRS[dir][1] }; }
+  /* 12.30.0 Phase 2: galaxies are continents. Layout first, then terrain and
+   * systems only inside landmasses (plus sparse rim shoals); the deep void
+   * between galaxies stays ocean. multiGalaxy:false keeps the legacy
+   * single-galaxy board for old saves / map option off. */
+  const multi = opts.multiGalaxy !== false;
+  const lay = GalaxyLayout.layout(seed, { multiGalaxy: multi, shape: opts.shape });
+  GalaxyLayout.stampTiles(tiles, lay);
+  const charOf = t => (lay.galaxies[t.gal] || lay.galaxies[0]).character;
+  const inGalaxy = t => t.gal >= 0;
+  const shoal = t => t.gal < 0 && t.shoal != null;
+  const landTiles = list.filter(inGalaxy);
+  const landByGal = [0, 1, 2].map(id => landTiles.filter(t => t.gal === id));
+  const pickLand = (galId) => {
+    const pool = galId == null ? landTiles : landByGal[galId];
+    return pool[Math.floor(rnd() * pool.length)];
+  };
+  const nebulaClusters = multi ? 64 : 88, asteroidBelts = multi ? 54 : 72, holes = multi ? 44 : 88;
+  for (let i = 0; i < nebulaClusters; i++) {
+    const ct = multi ? pickLand() : cr(ri(3, SF.W - 2), ri(1, SF.H - 2)), rad = 2 + rnd() * 1.9;
+    const density = multi ? .8 * charOf(ct).nebula : .8;
+    list.filter(t => dist(t, ct) <= rad && (inGalaxy(t) || (shoal(t) && rnd() < .35))).forEach(t => { if (rnd() < Math.min(.95, density)) t.t = 'nebula'; });
   }
-  for (let i = 0; i < 88; i++) { const t = T(cr(ri(5, SF.W - 3), ri(2, SF.H - 2))); if (!t) continue; t.t = 'hole'; if (i < 3) neighbors(t.q, t.r).forEach(n => { const nt = tiles[key(n.q, n.r)]; if (nt && rnd() < .35) nt.t = 'hole'; }); }
+  /* Rim shoals: sparse nebula/asteroid reefs staging a future crossing. */
+  if (multi) for (const t of list) {
+    if (!shoal(t)) continue;
+    const roll = rnd();
+    if (roll < .16) t.t = 'nebula';
+    else if (roll < .27) { t.t = 'asteroid'; t.rich = ri(1, 3); }
+  }
+  for (let i = 0; i < asteroidBelts; i++) {
+    let cur = multi ? pickLand() : cr(ri(2, SF.W - 2), ri(1, SF.H - 2)), dir = ri(0, 5); const len = ri(4, 8);
+    const density = multi ? charOf(cur).asteroid : 1;
+    for (let s = 0; s < len; s++) { const t = T(cur); if (t && t.t !== 'hole' && (inGalaxy(t) || shoal(t)) && rnd() < Math.min(1, density)) { t.t = 'asteroid'; t.rich = ri(2, 4); t.res = rnd() < .12 ? pick(['titanium', 'helium', 'xenocrystal', 'rare-earth']) : null; if(t.res)t.resStock=36; } dir = (dir + ri(-1, 1) + 6) % 6; cur = { q: cur.q + SF.DIRS[dir][0], r: cur.r + SF.DIRS[dir][1] }; }
+  }
+  for (let i = 0; i < holes; i++) { const t = multi ? pickLand(0) : T(cr(ri(5, SF.W - 3), ri(2, SF.H - 2))); if (!t) continue; t.t = 'hole'; if (i < 3) neighbors(t.q, t.r).forEach(n => { const nt = tiles[key(n.q, n.r)]; if (nt && inGalaxy(nt) && rnd() < .35) nt.t = 'hole'; }); }
 
   const used = new Set(), blocked = new Set(); let nameIdx = 0;
   const nm = () => { const base = SYS_NAMES[(nameIdx++) % SYS_NAMES.length]; const cycle = Math.floor((nameIdx - 1) / SYS_NAMES.length); const suffix = ROMAN[cycle] ?? ` ${cycle + 1}`; return base + suffix; };
   const kindPool = ['rocky', 'rocky', 'rocky', 'ocean', 'ocean', 'ice', 'ice', 'gas', 'gas', 'gas', 'ruins', 'forge', 'forge'];
   const systems = [];
   const clearHoles = t => neighbors(t.q, t.r).forEach(n => { const nt = tiles[key(n.q, n.r)]; if (nt && nt.t === 'hole') nt.t = 'void'; });
-  const place = (ct, kind, name) => { const t = T(ct); t.t = 'system'; t.rich = 2; t.sys = { n: name, k: kind }; t.a = 0; t.res = rnd() < .20 ? pick(['titanium', 'helium', 'xenocrystal', 'rare-earth']) : null; if(t.res)t.resStock=36; clearHoles(t); used.add(key(t.q, t.r)); SF.ring(t.q,t.r,2).forEach(x=>blocked.add(key(x.q,x.r))); systems.push(t); return t; };
+  const place = (ct, kind, name) => { const t = T(ct); t.t = 'system'; t.rich = 2; t.sys = { n: name, k: kind }; t.a = 0; t.res = rnd() < .20 ? pick(['titanium', 'helium', 'xenocrystal', 'rare-earth']) : null; if(t.res)t.resStock=36; clearHoles(t); used.add(key(t.q, t.r)); blocked.add(key(t.q, t.r)); SF.ring(t.q,t.r,multi?1:2).forEach(x=>blocked.add(key(x.q,x.r))); systems.push(t); return t; };
 
-  const capital = place(cr(8, 8), 'ocean', 'Kestrel Station');
-  const beacon = T(cr(Math.floor(SF.W / 2), Math.floor(SF.H / 2))); beacon.t = 'beacon'; beacon.sys = { n: 'The Shattered Signal', k: 'beacon' }; clearHoles(beacon); systems.push(beacon);
-  const helixPrime = place(cr(SF.W - 10, 5), 'rocky', 'Helix Prime'), helixTwo = place(cr(SF.W - 18, 11), 'ice', 'Helix Meridian');
-  const choirSpots = [place(cr(SF.W - 10, Math.floor(SF.H/2)), 'rocky', 'Hive Alpha'), place(cr(SF.W - 21, SF.H - 10), 'gas', 'Hive Beta'), place(cr(SF.W - 8, SF.H - 8), 'ice', 'Hive Gamma')];
-  const synSpots = [place(cr(9, SF.H - 9), 'forge', 'Haven Rook'), place(cr(20, SF.H - 6), 'rocky', 'Haven Cutlass')];
-  const keep = t => !blocked.has(key(t.q,t.r)) && t.t !== 'hole';
-  for (let i = 0; i < 30000 && systems.length < 740; i++) {
-    const t = T(cr(ri(0, SF.W - 1), ri(0, SF.H - 1))); if (!t || t.t === 'asteroid' || !keep(t)) continue;
-    place(t, pick(kindPool), nm());
+  /* Named starts all live on the home continent in multi-galaxy universes;
+   * distant galaxies stay dormant until Phase 7 landfall. */
+  const homeSpot = (c, r) => {
+    let t = T(cr(c, r));
+    if (t && t.gal === 0 && t.t !== 'hole') return t;
+    const home = landTiles.filter(x => x.gal === 0 && x.t !== 'hole');
+    home.sort((a, b) => dist(a, cr(c, r)) - dist(b, cr(c, r)));
+    return home[0];
+  };
+  const capital = place(multi ? homeSpot(24, 22) : cr(8, 8), 'ocean', 'Kestrel Station');
+  const beacon = multi ? homeSpot(46, 36) : T(cr(Math.floor(SF.W / 2), Math.floor(SF.H / 2))); beacon.t = 'beacon'; beacon.sys = { n: 'The Shattered Signal', k: 'beacon' }; clearHoles(beacon); systems.push(beacon); blocked.add(key(beacon.q, beacon.r)); SF.ring(beacon.q, beacon.r, multi ? 1 : 2).forEach(x => blocked.add(key(x.q, x.r)));
+  const helixPrime = place(multi ? homeSpot(68, 17) : cr(SF.W - 10, 5), 'rocky', 'Helix Prime'), helixTwo = place(multi ? homeSpot(58, 25) : cr(SF.W - 18, 11), 'ice', 'Helix Meridian');
+  const choirSpots = multi
+    ? [place(homeSpot(72, 42), 'rocky', 'Hive Alpha'), place(homeSpot(60, 56), 'gas', 'Hive Beta'), place(homeSpot(70, 60), 'ice', 'Hive Gamma')]
+    : [place(cr(SF.W - 10, Math.floor(SF.H/2)), 'rocky', 'Hive Alpha'), place(cr(SF.W - 21, SF.H - 10), 'gas', 'Hive Beta'), place(cr(SF.W - 8, SF.H - 8), 'ice', 'Hive Gamma')];
+  const synSpots = multi
+    ? [place(homeSpot(22, 54), 'forge', 'Haven Rook'), place(homeSpot(33, 60), 'rocky', 'Haven Cutlass')]
+    : [place(cr(9, SF.H - 9), 'forge', 'Haven Rook'), place(cr(20, SF.H - 6), 'rocky', 'Haven Cutlass')];
+  const keep = t => !blocked.has(key(t.q,t.r)) && t.t !== 'hole' && inGalaxy(t);
+  /* System budget split by continent: home carries the campaign, distant
+   * galaxies are seeded rich but sparse until discovered. */
+  const systemTargets = multi ? [480, 110, 110] : [740];
+  for (let galId = 0; galId < systemTargets.length; galId++) {
+    let count = systems.filter(x => x.t === 'system' && x.gal === galId).length;
+    const pool = (multi ? landByGal[galId].slice() : list.slice());
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    for (const t of pool) {
+      if (count >= systemTargets[galId]) break;
+      if (!t || t.t === 'asteroid' || t.t === 'system' || !keep(t)) continue;
+      if (multi && rnd() > charOf(t).systems) continue;
+      place(t, pick(kindPool), nm()); count++;
+      if (multi && charOf(t).richness > 1 && rnd() < .3) t.rich = Math.min(5, (t.rich || 2) + 1);
+    }
   }
   const near = () => systems.filter(s => s.t === 'system' && dist(s, capital) > 1 && dist(s, capital) <= 7 && !used.has('x' + key(s.q, s.r))).length;
-  for (let i = 0; near() < 6 && i < 300; i++) { const t = T(cr(ri(1, 8), ri(3, 11))); if (t && t.t !== 'asteroid' && keep(t) && dist(t, capital) > 2) place(t, pick(kindPool), nm()); }
+  for (let i = 0; near() < 6 && i < 300; i++) { const t = multi ? homeSpot(ri(16, 32), ri(15, 29)) : T(cr(ri(1, 8), ri(3, 11))); if (t && t.t !== 'asteroid' && t.t !== 'system' && keep(t) && dist(t, capital) > 2) place(t, pick(kindPool), nm()); }
   const anomalyKinds = ['cache', 'core', 'wreck', 'nursery', 'depot'];
   const specialKinds = ['ancient_knowledge','quantum_spring','exotic_matter','gravity_well','precursor_beacon','temporal_rift','nanite_cloud','energy_nexus','forgotten_arsenal','bio_sanctuary','lost_colony','dark_matter','wormhole'];
-  for (let i = 0, n = 0; i < 12000 && n < 168; i++) { const t = T(cr(ri(2, SF.W - 3), ri(1, SF.H - 2))); if (!t || !['void', 'nebula'].includes(t.t) || t.a || dist(t, capital) < 4 || systems.some(s => dist(s, t) < 1)) continue; t.a = 1; t.ak = pick(anomalyKinds); if (rnd() < .72) t.special = { kind: pick(specialKinds), discovered: false, seed: Math.floor(rnd()*1e9) }; n++; }
+  for (let i = 0, n = 0; i < 12000 && n < 168; i++) { const t = multi ? pickLand(rnd() < .78 ? 0 : ri(1, 2)) : T(cr(ri(2, SF.W - 3), ri(1, SF.H - 2))); if (!t || !['void', 'nebula'].includes(t.t) || t.a || dist(t, capital) < 4 || systems.some(s => dist(s, t) < 1)) continue; t.a = 1; t.ak = pick(anomalyKinds); if (rnd() < .72) t.special = { kind: pick(specialKinds), discovered: false, seed: Math.floor(rnd()*1e9) }; n++; }
   // Every campaign contains one paired wormhole route, hidden until mapped or crossed.
-  const wormSites=list.filter(t=>['void','nebula','asteroid'].includes(t.t)&&!t.a&&t.t!=='hole');
+  const wormSites=list.filter(t=>['void','nebula','asteroid'].includes(t.t)&&!t.a&&t.t!=='hole'&&(!multi||t.gal===0));
   if(wormSites.length>1){const a=wormSites[Math.floor(rnd()*wormSites.length)],b=wormSites.filter(t=>t!==a&&dist(a,t)>14).sort((x,y)=>dist(a,y)-dist(a,x))[0];if(b){a.special={kind:'wormhole',discovered:false,pair:'A'};b.special={kind:'wormhole',discovered:false,pair:'A'};}}
   // Seeded hazards make difficult terrain readable and repeatable across saves.
   for (const t of list) {
@@ -388,13 +442,13 @@ function genWorld(seed) {
     else if (t.t === 'system' && ['forge', 'ruins'].includes(t.sys.k) && roll < .24) t.hazard = 'radiation';
     else if (t.t === 'void' && neighbors(t.q, t.r).some(n => T(n) && T(n).t === 'hole') && roll < .34) t.hazard = 'shear';
   }
-  Object.values(tiles).forEach(t=>{if(t.t==='nebula')t.region='nebula';else if(t.t==='hole')t.region='deadzone';else if(t.t==='asteroid')t.region='graveyard';else if(t.t==='system'){const k=t.sys?.k;t.region=k==='ruins'?'ancient':k==='gas'?'stellar_nursery':k==='ocean'?'living':k==='forge'?'industrial':'frontier';}});
-  return { tiles, capital, beacon, spots: { choir: choirSpots, syndicate: synSpots, helix: [helixPrime, helixTwo] } };
+  Object.values(tiles).forEach(t=>{if(t.deepVoid)t.region='deep_void';else if(t.t==='nebula')t.region='nebula';else if(t.t==='hole')t.region='deadzone';else if(t.t==='asteroid')t.region='graveyard';else if(t.t==='system'){const k=t.sys?.k;t.region=k==='ruins'?'ancient':k==='gas'?'stellar_nursery':k==='ocean'?'living':k==='forge'?'industrial':'frontier';}});
+  return { tiles, capital, beacon, universeMap: GalaxyLayout.metadata(lay), spots: { choir: choirSpots, syndicate: synSpots, helix: [helixPrime, helixTwo] } };
 }
 
 function seedMysteries(g) {
   const rnd=mulberry32((g.seed||1)^0x51f15e);
-  const pool = Object.values(g.tiles).filter(t => ['void','nebula','asteroid','system'].includes(t.t) && !t.a && !g.strongholds.some(s=>s.q===t.q&&s.r===t.r));
+  const pool = Object.values(g.tiles).filter(t => ['void','nebula','asteroid','system'].includes(t.t) && !t.a && (t.gal == null || t.gal === 0) && !g.strongholds.some(s=>s.q===t.q&&s.r===t.r));
   const prefixes=['THE SILENT','THE GLASS','THE FORGOTTEN','THE HOLLOW','THE LAST','THE DROWNED','THE PALE','THE FRACTURED','THE VANISHED'];const nouns=['EMPIRE','ARCHITECTS','OCEAN','TRANSMISSION','GATE','COVENANT','ARCHIVE','CIVILIZATION','STARFORGE'];const names=[];while(names.length<5){const n=`${prefixes[Math.floor(rnd()*prefixes.length)]} ${nouns[Math.floor(rnd()*nouns.length)]}`;if(!names.includes(n))names.push(n);}
   for (let i=0;i<5 && pool.length;i++) { const t=pool.splice(Math.floor(rnd()*pool.length),1)[0]; t.mystery={id:'m'+i,stage:0,kind:['signal','ruins','gate','life','archive'][i]}; t.a=1;t.ak='core';t.special=t.special||{kind:'precursor_beacon',discovered:false,seed:i}; g.mysteries.push({id:'m'+i,name:names[i],q:t.q,r:t.r,stage:0,discovered:false,steps:[]}); }
 }
@@ -481,7 +535,7 @@ function checkMissions(g) {
 }
 function upgrade(g) { // fill fields that older saves lack
   // Expand older campaigns without disturbing their explored galaxy.
-  if (g.tiles) { const extra = genWorld(g.seed || Date.now()).tiles; const oldBeacon = Object.values(g.tiles).find(t => t.t === 'beacon'); SF.allTiles().forEach(t => { const k = key(t.q, t.r); if (!g.tiles[k]) { const add = extra[k]; if (add && add.t === 'beacon' && oldBeacon) { g.tiles[k] = { q:t.q, r:t.r, t:'void' }; } else g.tiles[k] = add; } else if (!g.tiles[k].hazard && extra[k] && g.tiles[k].t === extra[k].t) g.tiles[k].hazard = extra[k].hazard || undefined; }); }
+  if (g.tiles) { const extra = genWorld(g.seed || Date.now(), { multiGalaxy: !!(g.universeMap && g.universeMap.multi) }).tiles; const oldBeacon = Object.values(g.tiles).find(t => t.t === 'beacon'); SF.allTiles().forEach(t => { const k = key(t.q, t.r); if (!g.tiles[k]) { const add = extra[k]; if (add && add.t === 'beacon' && oldBeacon) { g.tiles[k] = { q:t.q, r:t.r, t:'void' }; } else g.tiles[k] = add; } else if (!g.tiles[k].hazard && extra[k] && g.tiles[k].t === extra[k].t) g.tiles[k].hazard = extra[k].hazard || undefined; }); }
   g.narr = g.narr || []; g.narrSeq = g.narrSeq || 0; g.ach = g.ach || {}; g.wonders = g.wonders || []; g.council = g.council || null; g.lastCouncil = g.lastCouncil || 0; g.councilHist = g.councilHist || [];
   g.mode = g.mode || 'standard'; g.hasFoundedColony = g.hasFoundedColony ?? (g.colonies || []).some(c => c.ownerPid); g.battle = g.battle || null; g.fx = g.fx || []; g.fxSeq = g.fxSeq || 0; g.log = g.log || []; g.stats = g.stats || { kills: 0, colonies: (g.colonies || []).length }; g.empire.research = g.empire.research || 0; g.opts = g.opts || { traitor: false }; g.traitor = g.traitor || null; g.accuse = g.accuse || {}; g.surge = null;
   if ((g.rulesVersion || 0) < 640) { if (g.doom && !g.doom.spawned && !g.doom.defeated) g.doom.turn = Math.max(Number(g.doom.turn) || 0, g.mode === 'quick' ? 30 : 45); }
@@ -507,6 +561,7 @@ function upgrade(g) { // fill fields that older saves lack
   g.colonies.forEach(c => { c.wonders = c.wonders || []; c.queue = c.queue || []; c.specialty = CITY_SPECIALTIES.includes(c.specialty) ? c.specialty : 'balanced'; c.specialtyChangedTurn = c.specialtyChangedTurn || 0; });
   g.empire.techs = Array.from(new Set([...(g.empire.techs || []), ...g.players.flatMap(p => p.techs || [])]));
   Campaign.ensure(g); Progression.ensure(g); Galactic.ensure(g);
+  GalaxyLayout.ensureUniverse(g); // pre-12.30 saves load as single-galaxy, never re-carved
   if(!g.mysteries.length)seedMysteries(g);
   Object.values(g.tiles||{}).forEach(t=>{if(t.res&&(!Number.isFinite(t.resStock)||t.resStock<=0))t.resStock=36;});
   g.players.forEach(p => {
@@ -637,14 +692,14 @@ function playerRelation(g, a, b) { return (g.playerDiplomacy || {})[relationKey(
 
 function createGame(seed, crew = [], opts = {}) {
   seed = seed || (Date.now() % 1e9);
-  const w = genWorld(seed);
+  const w = genWorld(seed, { multiGalaxy: opts.multiGalaxy !== false, shape: opts.shape });
   const g = {
     v: 2, rulesVersion: 800, seed, name: 'THE SHATTERED SIGNAL', turn: 1, phase: 'play', hasFoundedColony: false, victory: null, paused: false, resolving: false, rts: { enabled: false, elapsed: 0, lastEconomyAt: 0, lastAiAt: 0, speed: 1 }, diff: opts.diff || 'normal', mode: opts.mode === 'quick' ? 'quick' : 'standard', opts: { traitor: !!opts.traitor }, traitor: null, accuse: {}, recap: null, surge: null,
     scene: 'The Derelict at Kestrel Reach',
     story: 'You arrive with a captain ship and one settler convoy. Find a resource-rich star system, establish your first colony, then build an empire before the Signal wakes.',
     objective: 'Explore the Reach, settle beside valuable resource deposits, build automated extraction networks, establish cities and industry, master technology, and outlast rival powers.',
     headline: 'STARFALL — DESCENT PROTOCOL',
-    tiles: w.tiles, explored: {}, colonies: [], fleets: [], strongholds: [], players: [], tradeRoutes: [], playerDiplomacy: {}, factionDiplomacy: {}, beacons: [], discoveryClaims: {}, discoveries: [], mysteries: [], galacticHistory: [],
+    tiles: w.tiles, universeMap: w.universeMap, explored: {}, colonies: [], fleets: [], strongholds: [], players: [], tradeRoutes: [], playerDiplomacy: {}, factionDiplomacy: {}, beacons: [], discoveryClaims: {}, discoveries: [], mysteries: [], galacticHistory: [],
     empire: { credits: opts.mode === 'quick' ? 750 : 500, alloys: opts.mode === 'quick' ? 180 : 120, crystals: opts.mode === 'quick' ? 70 : 45, food: opts.mode === 'quick' ? 110 : 80, research: 0, influence: 10, techs: [], researching: null, progress: 0, discoveries: [], income: {} },
     factions: {}, doom: { turn: opts.doomTurn || (opts.mode === 'quick' ? 30 : 45), spawned: false, defeated: false }, beacon: { studied: 0 },
     log: [], fx: [], fxSeq: 0, comms: [], worldEvents: [], narr: [], narrSeq: 0, ach: {}, wonders: [], council: null, lastCouncil: 0, councilHist: [], timer: { secs: opts.timer || 0, deadline: 0 }, nid: 1, stats: { kills: 0, colonies: 0 }
@@ -659,6 +714,16 @@ function createGame(seed, crew = [], opts = {}) {
     const settler={id:nid(g,'ai'),owner:fid,type:'settler',unitDesign:'settler',domain:'ground',name:FACTIONS[fid].name+' Settler Convoy',q:home.q,r:home.r,hp:42,maxHp:42,shield:0,maxShield:0,atk:0,move:3,vision:2,range:0,mp:0,ap:0,ev:0};g.fleets.push(settler);
     g.factions[fid].startPos={q:home.q,r:home.r};
     g.factions[fid].aiCiv={credits:420,alloys:105,crystals:38,food:70,influence:12,research:0,techs:[],policy:fid==='helix'?'research':fid==='syndicate'?'industrial':'expansion',coloniesFounded:0};
+  }
+  /* Distant continents are stronghold-seeded but dormant (Phase 2): no
+   * territory, no contact, no AI until Phase 7 landfall wakes them. */
+  if (w.universeMap && w.universeMap.multi) {
+    for (const gal of w.universeMap.galaxies.filter(x => x.role === 'distant')) {
+      const site = Object.values(g.tiles)
+        .filter(t => t.gal === gal.id && t.t === 'system')
+        .sort((a, b) => dist(a, gal.centre) - dist(b, gal.centre))[0];
+      if (site) g.strongholds.push({ id: nid(g, 's'), faction: 'dormant', kind: 'dormant', name: 'Dormant Stronghold', q: site.q, r: site.r, hp: 160, maxHp: 160, atk: 0, range: 0, gal: gal.id, dormant: true });
+    }
   }
   SF.ring(w.capital.q, w.capital.r, 4).forEach(t => { g.explored[key(t.q, t.r)] = 1; });
   g.beaconPos = { q: w.beacon.q, r: w.beacon.r };
@@ -687,7 +752,7 @@ function addPlayer(g, name, cls, keep = {}) {
   // Prefer a safe star system with several nearby strategic deposits, while keeping
   // co-op starts separated and away from hostile capitals.
   g.startingSites = g.startingSites || [];
-  const allSites = Object.values(g.tiles).filter(t => t.t === 'system' &&
+  const allSites = Object.values(g.tiles).filter(t => t.t === 'system' && (t.gal == null || t.gal === 0) &&
     !g.colonies.some(x => x.q === t.q && x.r === t.r) &&
     !g.strongholds.some(x => x.q === t.q && x.r === t.r));
   const resourceSites = Object.values(g.tiles).filter(x => x.res && ['system','asteroid'].includes(x.t));
@@ -695,7 +760,7 @@ function addPlayer(g, name, cls, keep = {}) {
   // 12.10.0: rivals now open as expeditions with no strongholds, so measure distance to their start positions,
   // live fleets and colonies too. Previously this was always 999 and captains could spawn beside a hive.
   const hostileAnchors = [
-    ...g.strongholds.filter(x => x.faction !== 'terran'),
+    ...g.strongholds.filter(x => x.faction !== 'terran' && !x.dormant),
     ...['choir', 'syndicate', 'helix'].map(fid => g.factions[fid] && g.factions[fid].startPos).filter(Boolean),
     ...g.fleets.filter(x => x.owner !== 'terran' && x.hp > 0),
     ...g.colonies.filter(x => x.ownerFaction)
@@ -740,7 +805,7 @@ function addPlayer(g, name, cls, keep = {}) {
   const openingSettler = makePlayerUnit(g, p, { ...cap, name: cap.sys?.n || 'Expedition Site' }, 'settler'); p.activeFleetId = openingSettler.id;
   // 12.10.0: put the opening settler on the adjacent hex that reaches the most free settlement sites on move 1.
   { const reachable = hex => { const probe = { ...openingSettler, q: hex.q, r: hex.r }; const res = SF.dijkstra(probe, costFn(g, probe), openingSettler.mp || 3); let n = 0; for (const [k,c] of res.cost) { const t = g.tiles[k]; if (c > 0 && t && t.t === 'system' && !g.colonies.some(x => x.q === t.q && x.r === t.r) && !g.fleets.some(x => x !== openingSettler && x.hp > 0 && x.q === t.q && x.r === t.r)) n++; } return n; };
-    const options = SF.ring(cap.q, cap.r, 1).filter(h => g.tiles[key(h.q,h.r)]?.t !== 'hole' && !g.fleets.some(x => x !== openingSettler && x.hp > 0 && x.q === h.q && x.r === h.r));
+    const options = SF.ring(cap.q, cap.r, 1).filter(h => { const t = g.tiles[key(h.q,h.r)]; return t && t.t !== 'hole' && !t.deepVoid && !(t.special && !t.special.discovered) && !g.fleets.some(x => x !== openingSettler && x.hp > 0 && x.q === h.q && x.r === h.r); });
     let best = { q: openingSettler.q, r: openingSettler.r }, bestN = reachable(best);
     for (const h of options) { const n = reachable(h); if (n > bestN) { best = h; bestN = n; } }
     if (best.q !== openingSettler.q || best.r !== openingSettler.r) { openingSettler.q = best.q; openingSettler.r = best.r; explore(g, best.q, best.r, 3, p.id); } }
@@ -826,11 +891,11 @@ function computeVisible(g) {
 function computeTerritory(g) { g._terrRev = (g._terrRev || 0) + 1;
   const src = [];
   g.colonies.forEach(c => { const tier=Math.max(1,Math.min(6,Number(c.tier)||1)); const base=Math.min(3,(c.capital?2:1)+Math.floor((tier-1)/2)); src.push({ q: c.q, r: c.r, rad: base, own: c.ownerFaction || (c.ownerPid ? `player:${c.ownerPid}` : 'terran') }); });
-  g.strongholds.forEach(s => src.push({ q: s.q, r: s.r, rad: s.kind === 'capital' ? 3 : 2, own: s.faction }));
+  g.strongholds.forEach(s => { if (!s.dormant) src.push({ q: s.q, r: s.r, rad: s.kind === 'capital' ? 3 : 2, own: s.faction }); });
   (g.beacons || []).forEach(b => src.push({ q:b.q, r:b.r, rad:2 + ((b.level||1)>=2?1:0), own:`player:${b.ownerPid}` }));
   for (const k in g.tiles) {
     const t = g.tiles[k]; let best = null, bd = 99; delete t.own;
-    if (t.t === 'hole') continue;
+    if (t.t === 'hole' || t.deepVoid) continue;
     for (const s of src) { const d = dist(t, s); if (d <= s.rad && d < bd) { bd = d; best = s.own; } }
     if (best) t.own = best;
   }
@@ -1679,7 +1744,7 @@ function publicState(g, extra = {}) {
   const vis = visSet(g), tiles = {};
   for (const k in g.explored) {
     const t = g.tiles[k]; if (!t) continue;
-    const o = { t: t.t }; if(t.region)o.region=t.region; if (t.sys) o.s = t.sys; if (t.own) o.o = t.own; if (t.a) o.a = t.ak || 1; if (t.rich !== undefined) o.r = t.rich; if (t.res) { o.res = t.res; o.resStock = t.resStock ?? 36; } if(t.buildable===false)o.buildable=false; if(t.rushUntil>=g.turn)o.rush=true; if(t.refugee)o.refugee=true; if (t.hazard) o.h = t.hazard; if(t.mine)o.mine={...t.mine}; if(t.defense)o.defense={...t.defense}; if(t.structure)o.structure={...t.structure}; if(t.cityBuilding)o.cityBuilding={...t.cityBuilding}; if(t.infrastructure)o.infrastructure={...t.infrastructure}; if(t.special&&(t.special.discovered||g.players.some(p=>hasTech(g,'gravmap',p.id)&&vis.has(k))))o.special={kind:t.special.kind,discovered:!!t.special.discovered,detected:!t.special.discovered}; if(t.mystery?.stage>0)o.mystery={...t.mystery}; tiles[k] = o;
+    const o = { t: t.t }; if (t.gal != null) o.gal = t.gal; if (t.deepVoid) o.deepVoid = true; if (t.shoal != null) o.shoal = t.shoal; if (t.rim) o.rim = true; if(t.region)o.region=t.region; if (t.sys) o.s = t.sys; if (t.own) o.o = t.own; if (t.a) o.a = t.ak || 1; if (t.rich !== undefined) o.r = t.rich; if (t.res) { o.res = t.res; o.resStock = t.resStock ?? 36; } if(t.buildable===false)o.buildable=false; if(t.rushUntil>=g.turn)o.rush=true; if(t.refugee)o.refugee=true; if (t.hazard) o.h = t.hazard; if(t.mine)o.mine={...t.mine}; if(t.defense)o.defense={...t.defense}; if(t.structure)o.structure={...t.structure}; if(t.cityBuilding)o.cityBuilding={...t.cityBuilding}; if(t.infrastructure)o.infrastructure={...t.infrastructure}; if(t.special&&(t.special.discovered||g.players.some(p=>hasTech(g,'gravmap',p.id)&&vis.has(k))))o.special={kind:t.special.kind,discovered:!!t.special.discovered,detected:!t.special.discovered}; if(t.mystery?.stage>0)o.mystery={...t.mystery}; tiles[k] = o;
   }
   const inc = g.empire.income || {};
   const totals = { ...g.empire }; if(g.players.length){ for(const k of ['credits','alloys','crystals','food','influence']) totals[k]=g.players.reduce((n,p)=>n+((p.civ&&p.civ.resources&&p.civ.resources[k])||0),0); totals.research=g.players.reduce((n,p)=>n+(p.research||0),0); }
@@ -1699,9 +1764,9 @@ function publicState(g, extra = {}) {
     players: g.players.map(p => { const f = fleetOf(g, p), ownCities=g.colonies.filter(c=>c.ownerPid===p.id), settler=g.fleets.find(x=>x.owner==='terran'&&x.playerId===p.id&&x.unitDesign==='settler'&&x.hp>0), candidates=!ownCities.length&&settler?Object.values(g.tiles).filter(t=>t.t==='system'&&g.explored[key(t.q,t.r)]&&!g.colonies.some(c=>c.q===t.q&&c.r===t.r)&&(!t.own||t.own==='terran'||t.own===`player:${p.id}`)&&!g.strongholds.some(x=>x.q===t.q&&x.r===t.r)&&!g.fleets.some(x=>x!==settler&&x.hp>0&&x.q===t.q&&x.r===t.r)&&dist(settler,t)<=7):[], settlementHint=candidates.map(t=>{const nodes=Object.values(g.tiles).filter(x=>x.res&&['system','asteroid'].includes(x.t)&&dist(x,t)<=3);return{tile:t,nodes,score:nodes.length*10+new Set(nodes.map(x=>x.res)).size*7-dist(settler,t)};}).sort((a,b)=>b.score-a.score)[0], tree = Object.fromEntries(Object.entries(TECHS).map(([id, t]) => [id, { ...t, cost: techCost(g, id), desc: t.final ? t.desc.replace('9', String(finalReq(g))) : t.desc, owned: hasTech(g, id, p.id), available: techAvailable(g, id, p.id) }])); return { settlementHint:settlementHint?{name:settlementHint.tile.sys?.n||'Unknown System',q:settlementHint.tile.q,r:settlementHint.tile.r,nearbyNodes:settlementHint.nodes.length,resources:[...new Set(settlementHint.nodes.map(x=>x.res))]}:null, civ: { ...p.civ, resources: Object.fromEntries(Object.entries(p.civ.resources||{}).map(([k,v])=>[k,Math.round(Number(v)||0)])), fleetUpkeep: p.fleetUpkeep ? { ...p.fleetUpkeep } : { warships:0, allowance:0, excess:0, credits:0, alloys:0, crystals:0 }, stockpiles: { ...p.civ.stockpiles }, cities: g.colonies.filter(c => c.ownerPid === p.id).length, population: g.colonies.filter(c => c.ownerPid === p.id).reduce((n,c)=>n+(c.pop||1),0), territory:Object.values(g.tiles).filter(t=>t.own===`player:${p.id}`).length, score: civilizationScore(g,p.id), era: civilizationEra(g,p.id), edict: p.civ.edict && p.civ.edict.expires >= g.turn ? { ...p.civ.edict, name: CIV_EDICTS[p.civ.edict.id]?.name || p.civ.edict.id, desc: CIV_EDICTS[p.civ.edict.id]?.desc || '' } : null, nextEdictTurn: Math.max(g.turn, (p.civ.lastEdictTurn || 0) + 2) }, relations: g.players.filter(x => x.id !== p.id).map(x => ({ id:x.id, name:x.name, status:playerRelation(g,p.id,x.id).status, proposer:playerRelation(g,p.id,x.id).proposer || null })), captain: Progression.publicCaptain(p), loot: p.loot || [], heroCreated: !!p.heroCreated, techs: p.techs, researching: p.researching, research: p.research, researchIncome: p.researchIncome || 0, fleetUpkeep: p.fleetUpkeep ? { ...p.fleetUpkeep } : { warships:0, allowance:0, excess:0, credits:0, alloys:0, crystals:0 }, diplomacyAP:p.civ.diplomacyAP||0, diplomacyIncome:p.civ.diplomacyIncome||0, discoveries:(g.discoveries||[]).filter(d=>d.pid===p.id), mysteries:(g.mysteries||[]).filter(m=>m.discovered), techTree: tree, advisor: Advisor.recommend(g,p), settleSites: settlementSites(g,p), directives: Directives.view(g,p), crew: Crew.view(g,p), training: Training.view(g,p), pacing: Pacing.view(g,p,paceX), personality: Personality.view(g,p), readiness: Advisor.readiness(g,p), researchQueue: (p.researchQueue||[]).slice(), unitAvailability:Object.fromEntries(Object.keys(UNIT_PRODUCTION).map(id=>[id,unitAvailability(g,p,id)])), home: (g.colonies.find(c => c.ownerPid === p.id) || {}).id || null, mods: p.mods, founded: p.founded, dmg: p.dmg, score: p.kills * 10 + p.founded * 30 + Math.round(p.dmg / 5) + p.level * 20 + (p.bonus || 0), id: p.id, name: p.name, class: p.class, role: p.role, level: p.level, xp: p.xp, xpNext: p.level * 100, color: p.color, ready: p.ready, energy: p.energy, maxEnergy: p.maxEnergy, fleetId: f.id, exploration: p.exploration || {surveys:0,discoveries:0}, galacticStats:p.galacticStats||{}, contract:p.contract?{...p.contract,optional:{...p.contract.optional}}:null, unlocks:p.unlocks||[], kills: p.kills, down: f.hp <= 0, stats: p.stats, ability: CLASSES[p.class].ability }; }),
     fleets: g.fleets.filter(f => !f.embarkedOn).filter(f => f.hp > 0 || f.owner === 'terran').filter(f => f.owner === 'terran' || f.owner === 'leviathan' || (vis.has(key(f.q, f.r)) && (!f.cloak || g.players.some(p=>hasTech(g,'countercloak',p.id)&&dist(p,f)<=4)))).map(f => {const sensorTier=g.players.reduce((n,p)=>Math.max(n,hasTech(g,'countercloak',p.id)?4:hasTech(g,'gravmap',p.id)?3:hasTech(g,'sensors',p.id)?2:1),0),identified=f.owner==='terran'||f.owner==='leviathan'||sensorTier>=2,classified=f.owner==='terran'||f.owner==='leviathan'||sensorTier>=3;return ({ id: f.id, owner: identified?f.owner:'unknown', type: classified?f.type:'unknown', contactLevel:identified?(classified?3:2):1, design: classified?(f.design || (!f.unitDesign && f.owner === 'terran' && f.id === `f${f.playerId}` ? `flagship_${String(f.cls || 'vanguard').toLowerCase()}` : null)):null, unitDesign: classified?(f.unitDesign||null):null, domain: classified?(f.domain||'space'):'unknown', name: identified?f.name:'Unidentified Contact', q: f.q, r: f.r, hp: identified?f.hp:null, maxHp: identified?f.maxHp:null, shield: identified?f.shield:null, maxShield: identified?f.maxShield:null, atk: classified?f.atk:null, move: classified?f.move:null, mp: f.owner==='terran'?f.mp:null, ap: f.owner==='terran'?f.ap:null, vision: null, range: classified?f.range:null, phase:f.phase||1, playerId: f.playerId, selected: !!(f.playerId && g.players.some(p => p.id === f.playerId && (p.activeFleetId || p.fleetId) === f.id)), cls: f.cls, cloak: f.cloak, stun: f.stun, fort: f.fort, noncombatant:!!f.noncombatant,cargoCapacity:f.cargoCapacity||0,shipUpgrades:f.shipUpgrades||{},cargo:(f.cargo||[]).slice(),cargoCount:(f.cargo||[]).length,cargoManifest:(f.cargo||[]).map(id=>g.fleets.find(u=>u.id===id)).filter(Boolean).map(u=>({id:u.id,name:u.name,unitDesign:u.unitDesign,hp:u.hp,maxHp:u.maxHp})), orders:f.owner==='terran'&&f.playerId?{mode:f.orders?.mode||'none',target:f.orders?.target||null,engage:!!f.orders?.engage,targetId:f.orders?.targetId||null,fortifyProgress:f.orders?.fortifyProgress||0,fortified:!!f.orders?.fortified,route:(f.orders?.route||[]).map(t=>({q:t.q,r:t.r}))}:null, relics: f.relics || [], nem: f.nem ? { rank: f.nem.rank, grudge: f.nem.grudgeName } : null, title: f.title, commander: f.commander ? {...f.commander,skills:{...(f.commander.skills||{})},scars:(f.commander.scars||[]).slice(-4),commendations:(f.commander.commendations||[]).slice(-5),rivalries:(f.commander.rivalries||[]).slice(-4)} : null });}),
     colonies: g.colonies.map(c => { const growthRequired = 4 + Math.floor(Math.max(0, (c.pop || 1) - 1) / 3) * 2; const tier=Math.max(1,Math.min(6,Number(c.tier)||1)), territoryRadius=Math.min(3,(c.capital?2:1)+Math.floor((tier-1)/2)); const populationCap=5+(c.capital?2:0)+((c.buildings||[]).includes('housing')?3+Math.max(0,(c.buildingLevels?.housing||1)-1):0)+((c.buildings||[]).includes('biosphere')?2+Math.max(0,(c.buildingLevels?.biosphere||1)-1):0)+(tier-1)*2; return { id: c.id, name: c.name, q: c.q, r: c.r, kind: c.kind, planetPerk:c.planetPerk||null, pop: c.pop, tier, tierName:['','Orbital Space Station','Planetary Colony','Planetary City','Metropolis','Megalopolis','Planetopia'][tier], developmentStage:['','space_station','colony','city','metropolis','megalopolis','planetopia'][tier], stageDescription:['','Orbital infrastructure and a protected landing platform.','Permanent planetary settlement and habitat network.','A growing planetary city with civic districts.','A major metropolitan world with advanced infrastructure.','A planet-spanning megalopolis.','Planetopia: a fully integrated ecumenopolis world.'][tier], growth: c.growth || 0, growthRequired, populationCap, territoryRadius, districtSlots: Math.min(16,(c.capital?7:6)+Math.floor((c.pop||1)/3)+(tier-1)*2), nextTierPop: tier<6 ? [0,1,3,5,7,9,10][tier+1] : null, hp: c.hp, maxHp: c.maxHp, relics: c.relics || [], buildings: c.buildings, buildingLevels:c.buildingLevels||{}, buildingSites:(c.buildingSites||[]).map(site=>({...site,role:BUILDING_RULES[site.id]?.role||'civic',upgradeStage:Math.max(0,(site.level||1)-1)})), production:c.lastProduction||{credits:0,alloys:0,crystals:0,food:0,research:0,influence:0,deposits:{}}, wonders: c.wonders || [], capital: c.capital, founder: c.founder, ownerPid: c.ownerPid || null, ownerFaction: c.ownerFaction || null, specialty: c.specialty || 'balanced', specialtyChangedTurn: c.specialtyChangedTurn || 0, queue: c.queue || [] }; }),
-    strongholds: g.strongholds.filter(s => g.explored[key(s.q, s.r)]).map(s => { const v = vis.has(key(s.q, s.r)); return { id: s.id, faction: s.faction, kind: s.kind, name: s.name, q: s.q, r: s.r, hp: v ? s.hp : null, maxHp: s.maxHp, seen: v }; }),
+    strongholds: g.strongholds.filter(s => g.explored[key(s.q, s.r)]).map(s => { const v = vis.has(key(s.q, s.r)); return { id: s.id, faction: s.faction, kind: s.kind, name: s.name, q: s.q, r: s.r, hp: v ? s.hp : null, maxHp: s.maxHp, seen: v, gal: s.gal ?? 0, dormant: !!s.dormant }; }),
     tiles, vis: [...vis], beacon: g.beaconPos, narr: g.narr.slice(0, 6), narrSeq: g.narrSeq, council: councilPublic(g), log: g.log.slice(0, 40), comms: g.comms.slice(0, 8), worldEvents: g.worldEvents.slice(0, 6), discoveries:(g.discoveries||[]).slice(0,30), mysteries:(g.mysteries||[]).filter(m=>m.discovered).map(m=>({...m,discovered:true})), galacticHistory:(g.galacticHistory||[]).slice(0,20),
-    mode: g.mode, galaxy: g.galaxy ? {id:g.galaxy.id,name:g.galaxy.name,config:g.galaxy.config,systems:g.galaxy.systems,travel:g.galaxy.travel,victories:g.galaxy.victories,sandbox:g.galaxy.sandbox,events:g.galaxy.events,uniqueRegistry:g.galaxy.uniqueRegistry,discoveryCatalog:g.galaxy.discoveryCatalog,exchange:g.galaxy.exchange,aiEmpires:g.galaxy.aiEmpires,threats:Galaxy.threatPublic(g),endgame:g.galaxy.endgame,chronicle:(g.galaxy.chronicle||[]).slice(0,12)} : null, forceAttunements: Galaxy.FORCES, tradeRoutes: (g.tradeRoutes || []).map(r => { const a = g.colonies.find(c => c.id === r.a), b = g.colonies.find(c => c.id === r.b); const allied = a && b && (a.ownerPid === b.ownerPid || (a.ownerPid && b.ownerPid && playerRelation(g,a.ownerPid,b.ownerPid).status === 'allied') || (a.ownerFaction && g.factions[a.ownerFaction]?.stance >= 4) || (b.ownerFaction && g.factions[b.ownerFaction]?.stance >= 4)); return a && b ? { a: { q: a.q, r: a.r }, b: { q: b.q, r: b.r }, ownerPid: r.ownerPid, active:!!allied } : null; }).filter(Boolean), recap: g.recap, surge: surgePublic(g),
+    mode: g.mode, universeMap: GalaxyLayout.publicUniverse(g), galaxy: g.galaxy ? {id:g.galaxy.id,name:g.galaxy.name,config:g.galaxy.config,systems:g.galaxy.systems,travel:g.galaxy.travel,victories:g.galaxy.victories,sandbox:g.galaxy.sandbox,events:g.galaxy.events,uniqueRegistry:g.galaxy.uniqueRegistry,discoveryCatalog:g.galaxy.discoveryCatalog,exchange:g.galaxy.exchange,aiEmpires:g.galaxy.aiEmpires,threats:Galaxy.threatPublic(g),endgame:g.galaxy.endgame,chronicle:(g.galaxy.chronicle||[]).slice(0,12)} : null, forceAttunements: Galaxy.FORCES, tradeRoutes: (g.tradeRoutes || []).map(r => { const a = g.colonies.find(c => c.id === r.a), b = g.colonies.find(c => c.id === r.b); const allied = a && b && (a.ownerPid === b.ownerPid || (a.ownerPid && b.ownerPid && playerRelation(g,a.ownerPid,b.ownerPid).status === 'allied') || (a.ownerFaction && g.factions[a.ownerFaction]?.stance >= 4) || (b.ownerFaction && g.factions[b.ownerFaction]?.stance >= 4)); return a && b ? { a: { q: a.q, r: a.r }, b: { q: b.q, r: b.r }, ownerPid: r.ownerPid, active:!!allied } : null; }).filter(Boolean), recap: g.recap, surge: surgePublic(g),
     traitorMode: { on: !!g.opts.traitor, assigned: !!g.traitor, exposed: !!(g.traitor && g.traitor.exposed), who: g.traitor && g.traitor.exposed ? (g.players.find(x => x.id === g.traitor.pid) || {}).name : null },
     accusations: Object.entries(g.accuse).map(([from, to]) => ({ from, to })),
     reveal: g.phase !== 'play' ? { traitor: g.traitor ? (g.players.find(x => x.id === g.traitor.pid) || {}).name : null, exposed: !!(g.traitor && g.traitor.exposed), missions: g.players.map(p => ({ name: p.name, title: MISSIONS[p.mission.id].title, done: p.mission.done, failed: p.mission.failed })) } : null,

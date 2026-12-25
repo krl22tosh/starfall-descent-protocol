@@ -58,5 +58,8 @@
     while (k !== sk) { out.push(parse(k)); k = res.prev.get(k); }
     return out.reverse();
   }
-  return { W, H, S3, DIRS, key, parse, dist, neighbors, inMap, allTiles, toPixel, fromPixel, hexRound, ring, COST, dijkstra, pathTo };
+  /* 12.30.0 Phase 2 LOD altitudes (visual plan §6): effective hex size in
+     device px decides silhouette vs terrain vs action detail, everywhere. */
+  const lodFor = effHexPx => (!Number.isFinite(effHexPx) || effHexPx < 8) ? 'universe' : effHexPx <= 18 ? 'galaxy' : 'action';
+  return { W, H, S3, DIRS, key, parse, dist, neighbors, inMap, allTiles, toPixel, fromPixel, hexRound, ring, COST, dijkstra, pathTo, lodFor };
 });

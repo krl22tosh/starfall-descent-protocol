@@ -1,6 +1,6 @@
 # STARFALL Android app
 
-This Android Studio project wraps STARFALL's `/app` page in a native Android WebView. The page provides Player and GM tabs, and loads the game from the local server so its shared map, graphics, Socket.IO actions, and audio remain live. Version tracks the server (12.29.0).
+This Android Studio project wraps STARFALL's `/app` page in a native Android WebView. The page provides Player and GM tabs, and loads the game from the local server so its shared map, graphics, Socket.IO actions, and audio remain live. Version tracks the server (12.30.0).
 
 ## Get the APK from GitHub (easiest)
 

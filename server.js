@@ -293,7 +293,7 @@ function maybeNarr() {
 }
 function restart(newMap, mode) {
   const crew = g.players.map(p => ({ id: p.id, token: p.token, name: p.name, class: p.class, civ: { name:p.civ?.name, profile:p.civ?.profile, government:p.civ?.government, policy:p.civ?.policy, resources:p.civ?.resources } }));
-  const keep = { diff: g.diff, timer: g.timer.secs, mode: mode || g.mode, traitor: g.opts.traitor }; if (!mode) keep.doomTurn = g.doom.turn;
+  const keep = { diff: g.diff, timer: g.timer.secs, mode: mode || g.mode, traitor: g.opts.traitor, multiGalaxy: (g.galaxy && g.galaxy.config && g.galaxy.config.multiGalaxy) ?? (g.universeMap ? g.universeMap.multi : true), shape: g.galaxy && g.galaxy.config && g.galaxy.config.shape }; if (!mode) keep.doomTurn = g.doom.turn;
   g = E.createGame(newMap ? null : g.seed, crew, keep); Expansion.ensure(g); LivingFrontier.ensure(g); LivingWorlds.ensure(g); Chronicle.ensure(g); MultiplayerCampaign.ensure(g); Universe.ensure(g); if(newMap) Galaxy.applyToGame(g,Galaxy.generate({seed:Date.now()%2147483646})); else Galaxy.ensure(g); setDeadline();
   E.log(g, g.mode === 'quick' ? 'A new QUICK PLAY campaign begins. The Signal wakes early.' : 'A new STARFALL campaign begins.', 'sys'); E.fx(g, 'banner', { text: g.mode === 'quick' ? 'QUICK PLAY' : 'NEW CAMPAIGN', sub: 'The Signal stirs once more.', color: '#63eaff' });
 }
@@ -304,7 +304,7 @@ app.post('/api/admin/galaxy/new', (req,res)=>{
   try {
     const cfg=Galaxy.config(req.body||{}), crew=g.players.map(p=>({id:p.id,token:p.token,name:p.name,class:p.class,civ:{name:p.civ?.name,profile:p.civ?.profile,government:p.civ?.government,policy:p.civ?.policy,resources:p.civ?.resources}}));
     saveNow();if(fs.existsSync(SAVE)){const backup=SAVE.replace(/\.json$/,'')+'.before-galaxy-'+Date.now()+'.json';fs.copyFileSync(SAVE,backup);}
-    const next=E.createGame(cfg.seed,crew,{timer:g.timer?.secs||0,diff:g.diff||'normal',mode:'standard'}); Expansion.ensure(next);
+    const next=E.createGame(cfg.seed,crew,{timer:g.timer?.secs||0,diff:g.diff||'normal',mode:'standard',multiGalaxy:cfg.multiGalaxy,shape:cfg.shape}); Expansion.ensure(next);
     Galaxy.applyToGame(next,Galaxy.generate(cfg));
     next.galaxy.config=cfg;next.galaxy.name=Galaxy.MAPS.find(m=>m.id===cfg.mapId)?.name||'The Uncharted Expanse';
     next.name=next.galaxy.name;next.galaxy.victories=cfg.sandbox?[]:cfg.victories;
@@ -343,7 +343,7 @@ app.post('/api/admin/action', async (req, res) => {
       const crew = g.players.map(p => ({ id:p.id, token:p.token, name:p.name, class:p.class, civ:{ name:p.civ?.name, profile:p.civ?.profile, government:p.civ?.government, policy:p.civ?.policy, resources:p.civ?.resources } }));
       saveNow();
       if (fs.existsSync(SAVE)) fs.copyFileSync(SAVE, SAVE.replace(/\.json$/, '') + '.before-galaxy-' + Date.now() + '.json');
-      const next = E.createGame(cfg.seed, crew, { timer:g.timer?.secs||0, diff:g.diff||'normal', mode:'standard' });
+      const next = E.createGame(cfg.seed, crew, { timer:g.timer?.secs||0, diff:g.diff||'normal', mode:'standard', multiGalaxy:cfg.multiGalaxy, shape:cfg.shape });
       Expansion.ensure(next); Galaxy.applyToGame(next, Galaxy.generate(cfg));
       next.galaxy.config = cfg; next.galaxy.name = Galaxy.MAPS.find(m => m.id === cfg.mapId)?.name || 'The Uncharted Expanse';
       next.name = next.galaxy.name; next.galaxy.victories = cfg.sandbox ? [] : cfg.victories; next.galaxy.events = { nextTurn:5, history:[] };
@@ -402,7 +402,7 @@ app.post('/api/admin/players/:id/kick', (req,res)=>{
 app.post('/api/admin/players/:id/reconnect', (req,res)=>{const id=String(req.params.id||'');kickedPlayers.delete(id);res.json({ok:true});});
 app.post('/api/admin/wipe', (req,res)=>{
   try{saveNow();if(fs.existsSync(SAVE))fs.copyFileSync(SAVE,SAVE.replace(/\.json$/,'')+'.before-wipe-'+Date.now()+'.json');
-    const seed=Number(req.body?.seed)||Date.now()%2147483646;g=E.createGame(seed,[],{timer:g.timer?.secs||0,diff:g.diff||'normal',mode:'standard'});Expansion.ensure(g);LivingFrontier.ensure(g);LivingWorlds.ensure(g);Chronicle.ensure(g);MultiplayerCampaign.ensure(g);Universe.ensure(g);const cfg=Galaxy.config({seed});Galaxy.applyToGame(g,Galaxy.generate(cfg));g.galaxy.config=cfg;g.galaxy.name='The Uncharted Expanse';g.name=g.galaxy.name;g.galaxy.events={nextTurn:5,history:[]};kickedPlayers.clear();setDeadline();E.log(g,'THE GALAXY HAS BEEN WIPED. A new empty campaign awaits its first civilization.','gm');emit();saveNow();res.json({ok:true,players:0,seed});
+    const seed=Number(req.body?.seed)||Date.now()%2147483646;g=E.createGame(seed,[],{timer:g.timer?.secs||0,diff:g.diff||'normal',mode:'standard',multiGalaxy:true});Expansion.ensure(g);LivingFrontier.ensure(g);LivingWorlds.ensure(g);Chronicle.ensure(g);MultiplayerCampaign.ensure(g);Universe.ensure(g);const cfg=Galaxy.config({seed});Galaxy.applyToGame(g,Galaxy.generate(cfg));g.galaxy.config=cfg;g.galaxy.name='The Uncharted Expanse';g.name=g.galaxy.name;g.galaxy.events={nextTurn:5,history:[]};kickedPlayers.clear();setDeadline();E.log(g,'THE GALAXY HAS BEEN WIPED. A new empty campaign awaits its first civilization.','gm');emit();saveNow();res.json({ok:true,players:0,seed});
   }catch(e){res.status(400).json({ok:false,error:e.message});}
 });
 
