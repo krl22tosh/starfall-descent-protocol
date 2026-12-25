@@ -1,10 +1,11 @@
 /* STARFALL — TV / bridge display. Canvas map renderer + HUD. Runs on the Shield TV's Chrome. */
 (() => {
   const socket = io(), $ = id => document.getElementById(id), SFx = window.SF, S3 = SFx.S3;
-  const FC = { terran: '#63eaff', refugees:'#ffd166', choir: '#d36bff', syndicate: '#ff9a3d', helix: '#6cf0bc', leviathan: '#ff3b5c' };
-  const PCOL = ['#00B7E8', '#E69F00', '#009E73', '#CC79A7', '#0072B2', '#D55E00'];
-  const GLYPH = { choir: '◈', syndicate: '⬟', helix: '⬢', leviathan: '✹' };
-  const KCOL = { rocky: ['#e0b184', '#7a4f33'], ocean: ['#78c2ff', '#1a4f8f'], ice: ['#e8fbff', '#6aa6c9'], gas: ['#ffd29a', '#a5622a'], ruins: ['#d9b8ff', '#4a2c7a'], forge: ['#ffb070', '#8f2410'], beacon: ['#ff8a9b', '#5b1020'] };
+  /* 12.29.0 Phase 1: palette/hash/tables live in the shared art module
+     (public/art.js) so TV, phone and overlay stop drifting apart. */
+  const ART = window.SFArt;
+  const FC = ART.FC, GLYPH = ART.GLYPH, KCOL = ART.KCOL;
+  const PCOL = ART.PCOL_STD.slice(); // mutable: palette pref swaps in place
   const EDGE = [[0, 1], [5, 0], [4, 5], [3, 4], [2, 3], [1, 2]];
   const stage = $('stage'), ctx = stage.getContext('2d');
   const BROADCAST = document.documentElement.classList.contains('sf-broadcast-mode');
@@ -16,7 +17,7 @@
   let stat = null, statOld = null, statFade = 1, statDirty = true, lastTileCount = -1, bgLayer = null, starLayer = null, vignette = null;
   const anims = {}, ghosts = {}, cursors = {}, fxQueue = [], bannerQ = [], parts = [], floats = [], rings = [], beams = [];
   let curFx = null, bannerBusy = false, shake = 0, flash = 0;
-  const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const hash = ART.hash;
   const rem = () => innerWidth / 120;
   const cam = { z: 1.08, x: 0, y: 0, tz: 1.08, tx: 0, ty: 0, hold: 0, ready: false };
   let skew = 0, lastRecapId = null, recapTimer = 0, sgLive = null, sgLastCount = null, sgPhase = '';
@@ -44,7 +45,7 @@
     stat = null; statOld = null; statView = null; statViewCam = null; statDirty = true;
   }
   const P = (q, r) => ({ x: ox + S3 * size * (q + r / 2), y: oy + 1.5 * size * r });
-  function hexPath(g, x, y, s) { g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 30); g[i ? 'lineTo' : 'moveTo'](x + s * Math.cos(a), y + s * Math.sin(a)); } g.closePath(); }
+  const hexPath = ART.hexPath;
 
   /* ───────── background ───────── */
   function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); const g = c.getContext('2d'); g.scale(dpr, dpr); return [c, g]; }
@@ -101,13 +102,12 @@
       const k = SFx.key(tl.q, tl.r), t = S.tiles[k], p = P(tl.q, tl.r), seen = vis.has(k);
       if (offscreen(p)) continue;
       hexPath(g, p.x, p.y, size * .985);
-      if (!t) { g.fillStyle = 'rgba(3,7,16,.78)'; g.fill(); g.strokeStyle = 'rgba(30,70,100,.18)'; g.lineWidth = 1; g.stroke(); continue; }
-      let fill = 'rgba(22,58,96,.62)';
-      if (t.t === 'nebula') fill = 'rgba(86,52,140,.5)'; else if (t.t === 'asteroid') fill = 'rgba(38,48,66,.7)'; else if (t.t === 'hole') fill = 'rgba(0,0,6,.92)'; else if (t.t === 'system') fill = 'rgba(20,50,82,.62)'; else if (t.t === 'beacon') fill = 'rgba(60,14,28,.7)';
+      if (!t) { g.fillStyle = ART.TILE_FILL.unseen; g.fill(); g.strokeStyle = 'rgba(30,70,100,.18)'; g.lineWidth = 1; g.stroke(); continue; }
+      const fill = ART.TILE_FILL[t.t] || ART.TILE_FILL.void;
       g.fillStyle = fill; g.fill();
       if (t.t === 'nebula') { g.save(); hexPath(g, p.x, p.y, size * .96); g.clip(); for (let i = 0; i < 3; i++) { const a = hash(tl.q + i, tl.r * 7) * 6.28, d = size * .4 * hash(tl.r, tl.q + i), cx = p.x + Math.cos(a) * d, cy = p.y + Math.sin(a) * d, gr = g.createRadialGradient(cx, cy, 0, cx, cy, size * .9); gr.addColorStop(0, i % 2 ? 'rgba(80,200,230,.3)' : 'rgba(210,100,255,.32)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fill(); }
         for (let i = 0; i < 4; i++) { const yy = p.y - size * .55 + i * size * .34, sway = (hash(tl.q + i, tl.r) - .5) * size * .8; g.beginPath(); g.moveTo(p.x - size, yy + sway); g.bezierCurveTo(p.x - size * .35, yy - size * .26, p.x + size * .3, yy + size * .24, p.x + size, yy - sway); g.strokeStyle = i % 2 ? 'rgba(100,220,255,.25)' : 'rgba(232,142,255,.2)'; g.lineWidth = Math.max(1, size * .035); g.shadowColor = i % 2 ? '#63eaff' : '#d36bff'; g.shadowBlur = size * .2; g.stroke(); } g.restore(); }
-      if(t.cityBuilding){const id=t.cityBuilding.buildingId,colors={lab:'#9b7cff',foundry:'#f08a38',farm:'#56c98b',shipyard:'#55bfe8',defense:'#ee667d',barracks:'#c4a36b',academy:'#d9b56d',market:'#64c8ad',refinery:'#df8c4d',biosphere:'#70d89c',housing:'#76b8e8',powerStation:'#f0cf67',orbitalWorks:'#8cb7d8',precursor_archive:'#b58cff'};const col=colors[id]||'#8fc8d9';g.save();hexPath(g,p.x,p.y,size*.94);g.fillStyle=col+'35';g.fill();g.strokeStyle=col;g.lineWidth=Math.max(2,size*.055);g.stroke();g.clip();g.fillStyle='#071522';g.fillRect(p.x-size*.55,p.y+size*.38,size*1.1,size*.55);const h=size*(.28+(hash(tl.q,tl.r)*.12)),w=size*.43;g.fillStyle=col;g.shadowColor=col;g.shadowBlur=size*.18;g.fillRect(p.x-w/2,p.y-h*.15,w,h);g.fillRect(p.x-w*.72,p.y+h*.18,w*.34,h*.55);g.fillRect(p.x+w*.38,p.y+h*.12,w*.34,h*.62);g.shadowBlur=0;g.fillStyle='#eafaff';for(let yy=p.y-h*.05;yy<p.y+h*.65;yy+=Math.max(4,size*.17))for(let xx=p.x-w*.3;xx<p.x+w*.3;xx+=Math.max(4,size*.18))g.fillRect(xx,yy,Math.max(2,size*.055),Math.max(2,size*.07));g.restore();}
+      if(t.cityBuilding){const id=t.cityBuilding.buildingId,col=ART.BUILDING[id]||'#8fc8d9';g.save();hexPath(g,p.x,p.y,size*.94);g.fillStyle=col+'35';g.fill();g.strokeStyle=col;g.lineWidth=Math.max(2,size*.055);g.stroke();g.clip();g.fillStyle='#071522';g.fillRect(p.x-size*.55,p.y+size*.38,size*1.1,size*.55);const h=size*(.28+(hash(tl.q,tl.r)*.12)),w=size*.43;g.fillStyle=col;g.shadowColor=col;g.shadowBlur=size*.18;g.fillRect(p.x-w/2,p.y-h*.15,w,h);g.fillRect(p.x-w*.72,p.y+h*.18,w*.34,h*.55);g.fillRect(p.x+w*.38,p.y+h*.12,w*.34,h*.62);g.shadowBlur=0;g.fillStyle='#eafaff';for(let yy=p.y-h*.05;yy<p.y+h*.65;yy+=Math.max(4,size*.17))for(let xx=p.x-w*.3;xx<p.x+w*.3;xx+=Math.max(4,size*.18))g.fillRect(xx,yy,Math.max(2,size*.055),Math.max(2,size*.07));g.restore();}
       if(t.structure){g.save();g.fillStyle=t.structure.id==='extractor'?'#ffd166':'#8df5b7';g.strokeStyle='#071522';g.lineWidth=1;g.font=`900 ${Math.max(9,size*.4)}px sans-serif`;g.textAlign='center';g.fillText(t.structure.id==='extractor'?'⛏':'⬡',p.x+size*.36,p.y-size*.34);g.restore();}
       if (t.o) { g.fillStyle = territoryColor(t.o) + '24'; g.fill(); }
       g.strokeStyle = 'rgba(70,150,195,.42)'; g.lineWidth = 1; hexPath(g, p.x, p.y, size * .985); g.stroke();
@@ -139,17 +139,11 @@
 
   /* ───────── entity drawing ───────── */
   const pcol = id => { const p = S && S.players.find(x => x.id === id); return PCOL[p ? p.color : 0]; };
-  const withHexAlpha = (color, alpha) => {
-    const value = String(color || '#ffffff').trim();
-    const shortHex = /^#([0-9a-f]{3})$/i.exec(value);
-    if (shortHex) return '#' + shortHex[1].split('').map(ch => ch + ch).join('') + alpha;
-    if (/^#[0-9a-f]{6}$/i.test(value)) return value + alpha;
-    return value;
-  };
+  const withHexAlpha = ART.withHexAlpha;
   const territoryColor = id => id && id.startsWith('player:') ? pcol(id.slice(7)) : (FC[id] || '#fff');
   function glowDot(x, y, r, col, a = 1) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, withHexAlpha(col, 'ff')); g.addColorStop(1, withHexAlpha(col, '00')); ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
   function poly(pts, r) { ctx.beginPath(); pts.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p[0] * r, p[1] * r)); ctx.closePath(); }
-  const SHIPS = { Vanguard: [[1, 0], [-.7, .75], [-.35, 0], [-.7, -.75]], Scout: [[1.2, 0], [-.6, .38], [-.3, 0], [-.6, -.38]], Medic: [[.8, 0], [.2, .55], [-.7, .55], [-.5, 0], [-.7, -.55], [.2, -.55]], Technician: [[1, 0], [0, .6], [-.8, .25], [-.8, -.25], [0, -.6]], Psion: [[1, 0], [0, .7], [-.8, 0], [0, -.7]], Infiltrator: [[1.1, 0], [-.2, .35], [-.8, .6], [-.5, 0], [-.8, -.6], [-.2, -.35]], gunboat: [[1.15, 0], [.1, .35], [-.25, .2], [-.7, .55], [-.55, 0], [-.7, -.55], [-.25, -.2], [.1, -.35]], frigate: [[1.1, 0], [.3, .5], [-.25, .25], [-.7, .45], [-.55, 0], [-.7, -.45], [-.25, -.25], [.3, -.5]], destroyer: [[1.25, 0], [.4, .45], [.05, .15], [-.65, .5], [-.9, 0], [-.65, -.5], [.05, -.15], [.4, -.45]], cruiser: [[.95, 0], [.45, .6], [-.1, .38], [-.65, .6], [-.9, 0], [-.65, -.6], [-.1, -.38], [.45, -.6]] };
+  const SHIPS = ART.SHIPS;
   function drawPlayerShip(f, a, x, y, col) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(a.ang); const r = size * .55;
     glowDot(0, 0, r * 2, col, .35);
@@ -379,10 +373,10 @@
 
   /* ───────── 12.14.0 display preferences: quality, palette, text size, motion ───────── */
   const REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const PCOL_STD = PCOL.slice(), PCOL_CB = ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#0072B2', '#CC79A7']; // Okabe-Ito colour-blind-safe set
+  const PCOL_STD = ART.PCOL_STD, PCOL_CB = ART.PCOL_CB; // Okabe-Ito colour-blind-safe set
   const store = { get(k, d) { try { return localStorage.getItem(k) || d; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
   const pref = { gfx: store.get('sfTvGfx', 'auto'), pal: store.get('sfTvPal', 'std'), text: store.get('sfTvText', 'normal') };
-  const QLV = [{ name: 'LOW', glow: 0, parts: .25, cap: 140, fancy: false }, { name: 'MEDIUM', glow: .5, parts: .6, cap: 320, fancy: true }, { name: 'HIGH', glow: 1, parts: 1, cap: 700, fancy: true }];
+  const QLV = ART.QUALITY; // §4 budgets: glow/particles/throttle/DPR per level
   // 12.28.2: auto quality starts at the device profile (Shield HIGH,
   // projector MEDIUM, browser HIGH); adaptive quality still steps it.
   const autoQ = () => window.SFDeviceProfile ? window.SFDeviceProfile.resolveQuality(pref.gfx, typeof PROFILE !== 'undefined' ? PROFILE.tier : 'browser', REDUCED) : (pref.gfx === 'low' ? 0 : pref.gfx === 'medium' ? 1 : pref.gfx === 'high' ? 2 : (REDUCED || (typeof NATIVE_TV !== 'undefined' && NATIVE_TV) ? 1 : 2));
@@ -397,9 +391,20 @@
     if (typeof onQualityChanged === 'function') onQualityChanged();
     updateDispChip();
   }
-  function updateDispChip() { // 12.28.2: profile + live fps so Karl can verify Shield vs projector
+  /* 12.29.0 Phase 1 instrumentation: fps + quality + DPR + profile +
+     composited layer count + DETAIL mode, so "feels laggy/blurry" is a
+     number Karl and Muse can both read (plan §4). Layers budget ≤ 3:
+     backdrop (spacefx) + stage + diorama overlay. */
+  function layerCount() {
+    let n = 1; // stage (map + entities + labels combined)
+    if (window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.ready && window.STARFALL_SPACEFX.enabled !== false) n++;
+    if (window.STARFALL_3D && window.STARFALL_3D.effective) n++;
+    return n;
+  }
+  function updateDispChip() {
     const chip = document.getElementById('dispState'); if (!chip) return;
-    chip.textContent = `${typeof PROFILE !== 'undefined' ? PROFILE.label : 'BROWSER'}  \u00b7  GRAPHICS ${pref.gfx === 'auto' ? 'AUTO \u00b7 ' : ''}${Q().name}${fpsShown ? `  \u00b7  ${fpsShown} FPS` : ''}  \u00b7  PALETTE ${pref.pal === 'cb' ? 'COLOUR-BLIND SAFE' : 'STANDARD'}  \u00b7  TEXT ${pref.text === 'large' ? 'LARGE' : 'NORMAL'}  \u00b7  VIEW ${typeof viewMode !== 'undefined' && viewMode === 'full' ? 'FULL MAP' : 'AUTO FRAME'}`;
+    const detail = window.STARFALL_3D && window.STARFALL_3D.effective ? 'DIORAMA' : 'FLAT';
+    chip.textContent = `${typeof PROFILE !== 'undefined' ? PROFILE.label : 'BROWSER'}  \u00b7  GRAPHICS ${pref.gfx === 'auto' ? 'AUTO \u00b7 ' : ''}${Q().name}${fpsShown ? `  \u00b7  ${fpsShown} FPS` : ''}  \u00b7  DPR ${(typeof dpr !== 'undefined' ? dpr : 1).toFixed(2)}  \u00b7  LAYERS ${layerCount()}  \u00b7  DETAIL ${detail}  \u00b7  PALETTE ${pref.pal === 'cb' ? 'COLOUR-BLIND SAFE' : 'STANDARD'}  \u00b7  TEXT ${pref.text === 'large' ? 'LARGE' : 'NORMAL'}  \u00b7  VIEW ${typeof viewMode !== 'undefined' && viewMode === 'full' ? 'FULL MAP' : 'AUTO FRAME'}`;
   }
   const cyc = (list, cur) => list[(list.indexOf(cur) + 1) % list.length];
   function cycleGfx() { pref.gfx = cyc(['auto', 'low', 'medium', 'high'], pref.gfx); store.set('sfTvGfx', pref.gfx); qLevel = autoQ(); qLastDrop = -1e9; qGood = 0; applyPrefs(); }
@@ -431,12 +436,12 @@
   // (1920x1080x4 = 8.3M); the old 4.2M cap rendered a 4K TV at ~1.42x and
   // upscaled, which read as blur. Floor is 1.0 at every level — adaptive
   // quality sheds glow/particles first, resolution last.
-  function onQualityChanged() { dprBudget = [1.4e6, 4.2e6, 8.3e6][qLevel]; dprMin = 1;
+  function onQualityChanged() { dprBudget = QLV[qLevel].dprBudget; dprMin = 1;
     // 12.28.0: quality now gates the big costs, not just glow/particles —
     // LOW stops the spacefx shader and the 3D overlay mesh rebuild entirely,
     // MEDIUM slows the 3D rebuild; statView throttle is per-level in frame().
     try { if (window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.setEnabled) window.STARFALL_SPACEFX.setEnabled(qLevel > 0); } catch (_) {}
-    try { if (window.STARFALL_3D && window.STARFALL_3D.setQuality) window.STARFALL_3D.setQuality(qLevel); } catch (_) {}
+    try { if (window.STARFALL_3D && window.STARFALL_3D.setQuality) window.STARFALL_3D.setQuality(qLevel, typeof PROFILE !== 'undefined' ? PROFILE.tier : 'browser'); } catch (_) {}
     // 12.28.2: native-DPR WebGL caps only on the high profile at HIGH;
     // stepping quality down sheds resolution on the GPU layers too.
     const hi = typeof PROFILE !== 'undefined' && PROFILE.tier === 'high' && qLevel === 2;
@@ -449,7 +454,7 @@
   const lmBegin = () => { LM.items.length = 0; };
   function label(text, x, y, o) { if (size * cam.z < (o.minEff || 0)) return; LM.items.push({ text, x, y, px: o.px || 11, off: o.off || 0, pri: o.pri || 1, color: o.color || '#fff', weight: o.weight || 700 }); }
   function lmFlush() {
-    const items = LM.items.sort((a, b) => b.pri - a.pri), placed = [], cap = [18, 34, 56][qLevel] || 34; let n = 0;
+    const items = LM.items.sort((a, b) => b.pri - a.pri), placed = [], cap = QLV[qLevel].labelCap || 34; let n = 0;
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.shadowColor = '#000';
     for (const it of items) {
       if (n >= cap && it.pri < 9) break;
@@ -497,7 +502,7 @@
   function cycleView() { viewMode = viewMode === 'full' ? 'auto' : 'full'; store.set('sfTvView', viewMode); cam.hold = 0; applyPrefs(); }
 
   /* ───────── effects ───────── */
-  const burst = (x, y, col, n = 14, sp = 90, life = .7, sz = 2.2) => { if (parts.length > Q().cap) return; n = Math.max(1, Math.round(n * Q().parts)); for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = sp * (.3 + Math.random()); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: life * (.6 + Math.random() * .6), max: life, col, sz }); } };
+  const burst = (x, y, col, n = 14, sp = 90, life = .7, sz = 2.2) => { n = Math.min(Math.max(0, Q().cap - parts.length), Math.max(1, Math.round(n * Q().parts))); if (!n) return; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = sp * (.3 + Math.random()); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: life * (.6 + Math.random() * .6), max: life, col, sz }); } };
   const ringFx = (x, y, r1, col, life = .9, w = 3) => rings.push({ x, y, r1, life, max: life, col, w });
   const floatTxt = (x, y, text, col, big) => floats.push({ x, y, text, col, life: 1.5, max: 1.5, big });
   const colFor = (fx, def) => fx.color && /^#/.test(fx.color) ? fx.color : fx.color != null && typeof fx.color === 'number' ? PCOL[fx.color] : (FC[fx.owner] || def || '#fff');
@@ -648,7 +653,7 @@
       if (!frameErrLogged) { frameErrLogged = true; console.error('STARFALL TV frame failed; rebuilding map layers', err); }
       try { buildBackground(); } catch (_) {}
       stat = null; statOld = null; statView = null; statViewCam = null; statDirty = true;
-      if (stage.style.opacity && stage.style.opacity !== '1' && !(window.STARFALL_3D && window.STARFALL_3D.enabled)) stage.style.opacity = '1';
+      if (stage.style.opacity && stage.style.opacity !== '1' && !(window.STARFALL_3D && window.STARFALL_3D.effective)) stage.style.opacity = '1';
     }
   }
   function frameInner(now) {
@@ -683,7 +688,7 @@
     // is rebuilt (throttled) once drift/zoom would resample it noticeably.
     const viewDrift = statViewCam ? Math.hypot(cam.x - statViewCam.x, cam.y - statViewCam.y) * cam.z : Infinity;
     const viewZoomOff = statViewCam ? Math.abs(cam.z / statViewCam.z - 1) : Infinity;
-    if ((!statView || viewDrift > Math.min(48, size * 1.2) || viewZoomOff > .05) && T - lastViewBuild > [1.0, .8, .35][qLevel]) { buildStatic(true); lastViewBuild = T; } // 12.28.0: LOW/MEDIUM rebuild the crisp layer less often
+    if ((!statView || viewDrift > Math.min(48, size * 1.2) || viewZoomOff > .05) && T - lastViewBuild > QLV[qLevel].statViewThrottle) { buildStatic(true); lastViewBuild = T; } // §4: view rebuild throttled per quality
     const viewOk = !!(statView && statViewCam); if (statFade < 1) statFade = Math.min(1, statFade + dt * 1.6);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     const shx = shake ? (Math.random() - .5) * shake : 0, shy = shake ? (Math.random() - .5) * shake : 0;

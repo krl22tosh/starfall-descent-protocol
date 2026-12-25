@@ -1,4 +1,4 @@
-/* STARFALL 12.28.2 — device graphics profiles (Karl: "Can we make use of
+/* STARFALL 12.29.0 — device graphics profiles (Karl: "Can we make use of
    the Nvidia Shields graphics card", projector stays lean).
 
    The TV page runs on very different hardware: an NVIDIA Shield (Tegra,
@@ -7,9 +7,11 @@
    also held the Shield back. This module classifies the device once and
    hands each renderer its profile defaults:
 
-     high    Shield-class: HIGH quality, 3D overlay on, native-DPR caps
-     lean    projector / unknown TV app: MEDIUM, 2D, gated layers (12.28.0)
-     browser desktop/laptop browser: HIGH, 3D (unchanged pre-12.28 behaviour)
+     high    Shield-class: HIGH quality, DETAIL diorama (3D overlay) on,
+             native-DPR caps — the only tier the overlay may run on
+     lean    projector / unknown TV app: MEDIUM, DETAIL flat, gated layers
+     browser desktop/laptop browser: HIGH, DETAIL flat (12.29.0 Phase 1:
+             the overlay is Shield/HIGH-only; flat is the crisp diorama)
 
    Profiles only set DEFAULTS. A stored user choice (graphics quality,
    2D/3D toggle) always wins. */
@@ -44,9 +46,9 @@
     // overlay default; dpr caps for the two WebGL layers (the 3D overlay's
     // old 1.5 cap upscaled on the Shield and read as blur; spacefx gets a
     // smaller raise — its fragment shader pays per pixel).
-    high:    { q: 2, mode: '3d', d3DprCap: 2,   spacefxDprCap: 1.5, stageOpacity3d: '.62' },
-    lean:    { q: 1, mode: '2d', d3DprCap: 1.5, spacefxDprCap: 1,   stageOpacity3d: '.42' },
-    browser: { q: 2, mode: '3d', d3DprCap: 1.5, spacefxDprCap: 1,   stageOpacity3d: '.42' }
+    high:    { q: 2, mode: 'diorama', d3DprCap: 2,   spacefxDprCap: 1.5, stageOpacity3d: '.62' },
+    lean:    { q: 1, mode: 'flat',    d3DprCap: 1.5, spacefxDprCap: 1,   stageOpacity3d: '.42' },
+    browser: { q: 2, mode: 'flat',    d3DprCap: 1.5, spacefxDprCap: 1,   stageOpacity3d: '.42' }
   };
   const defaultsFor = tier => DEFAULTS[tier] || DEFAULTS.lean;
 
@@ -57,8 +59,11 @@
     if (prefGfx === 'high') return 2;
     return reducedMotion ? 1 : defaultsFor(tier).q; // auto
   }
+  /* DETAIL mode: 'diorama' (3D overlay, Shield/HIGH only) vs 'flat'
+     (crisp 2D). Migrates the pre-12.29 '3d'/'2d' stored values. */
   function resolveMode(savedMode, tier) {
-    if (savedMode === '2d' || savedMode === '3d') return savedMode;
+    if (savedMode === 'diorama' || savedMode === '3d') return 'diorama';
+    if (savedMode === 'flat' || savedMode === '2d') return 'flat';
     return defaultsFor(tier).mode;
   }
 

@@ -77,25 +77,26 @@ test('12.28.0 surge server contract unchanged, mechanic exposed publicly', () =>
 test('12.28.0 TV perf: 2D default in TV app, MEDIUM start, quality gates layers', () => {
   const d3 = read('public/starfall3d.js');
   // 12.28.2: profile-aware default — lean TV app 2D, Shield-class 3D.
-  assert.match(d3, /resolveMode\(savedMode, PROFILE && PROFILE\.tier\)/,
+  assert.match(d3, /resolveMode\(savedMode, TIER\)/,
     '3D overlay default follows device profile');
   assert.match(d3, /api\.setQuality/, 'quality can stop/slow mesh rebuilds');
-  assert.match(d3, /\[Infinity,100,32\]\[quality\]/, 'LOW stops rebuild, MEDIUM 100ms');
+  assert.match(d3, /meshState!==state/, '12.29.0: mesh rebuilds on state change only, never per frame');
+  assert.doesNotMatch(d3, /\[Infinity,100,32\]/, 'per-frame rebuild interval is gone');
   const tv = read('public/tv.js');
   assert.match(tv, /resolveQuality\(pref\.gfx, typeof PROFILE/, 'auto quality starts at device profile');
   assert.match(tv, /STARFALL_SPACEFX\.setEnabled\(qLevel > 0\)/, 'LOW stops backdrop shader');
-  assert.match(tv, /STARFALL_3D\.setQuality\(qLevel\)/, 'quality gates 3D overlay');
-  assert.match(tv, /\[1\.0, \.8, \.35\]\[qLevel\]/, 'crisp-layer throttle per quality');
+  assert.match(tv, /STARFALL_3D\.setQuality\(qLevel,/, 'quality+tier gate the overlay');
+  assert.match(tv, /QLV\[qLevel\]\.statViewThrottle/, 'crisp-layer throttle per quality budget');
   assert.match(tv, /pooledCanvas/, 'static layer canvases pooled');
   assert.match(tv, /sideVisible/, 'hidden side panels not rebuilt');
   assert.match(read('public/spacefx.js'), /api\.setEnabled/, 'spacefx can be disabled');
 });
 
 test('12.28.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.28.2');
+  assert.equal(JSON.parse(read('package.json')).version, '12.29.0');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionName '12\.28\.2'/, mod);
-    assert.match(gradle, /versionCode 12282/, mod);
+    assert.match(gradle, /versionName '12\.29\.0'/, mod);
+    assert.match(gradle, /versionCode 12290/, mod);
   }
 });

@@ -24,7 +24,7 @@ test('12.14 TV quality manager: glow throttle, adaptive step-down, cooldowned re
   const store = {}; const classes = new Set();
   const sb = { console, setTimeout, clearTimeout, CanvasRenderingContext2D: FakeCtx, matchMedia: () => ({ matches: false }), localStorage: { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; } },
     document: { documentElement: { classList: { toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) } }, getElementById: () => ({ textContent: '' }), body: { classList: { add() {}, remove() {} } } },
-    PCOL: ['#63eaff', '#ffd166', '#8ef0a0', '#ff8fb1', '#b28bff', '#ffa95c'], ctx: new FakeCtx(), T: 0, W: 0, statDirty: false, S: null };
+    PCOL: ['#63eaff', '#ffd166', '#8ef0a0', '#ff8fb1', '#b28bff', '#ffa95c'], ART: require('../public/art'), ctx: new FakeCtx(), T: 0, W: 0, statDirty: false, S: null };
   sb.window = sb; vm.createContext(sb);
   vm.runInContext(core + '\nthis.api={Q,cycleGfx,cyclePal,cycleText,qualityTick,get level(){return qLevel},get pref(){return pref},setT(v){T=v}};', sb);
   const A = sb.api;
@@ -35,7 +35,7 @@ test('12.14 TV quality manager: glow throttle, adaptive step-down, cooldowned re
   for (let i = 0; i < 400; i++) A.qualityTick(.04); assert.equal(A.level, 0, 'floors at LOW');
   for (let i = 0; i < 800; i++) A.qualityTick(1 / 70); assert.equal(A.level, 0, 'no upgrade inside the 60s cooldown');
   A.setT(500); for (let i = 0; i < 2400; i++) A.qualityTick(1 / 70); assert.ok(A.level >= 1, 'recovers slowly once stable');
-  A.cyclePal(); assert.equal(sb.PCOL[0], '#E69F00'); assert.equal(sb.PCOL.length, 6); assert.equal(store.sfTvPal, 'cb'); A.cyclePal(); assert.equal(sb.PCOL[0], '#63eaff');
+  A.cyclePal(); assert.equal(sb.PCOL[0], '#E69F00'); assert.equal(sb.PCOL.length, 6); assert.equal(store.sfTvPal, 'cb'); A.cyclePal(); assert.equal(sb.PCOL[0], '#00B7E8', 'standard palette from art module');
   A.cycleText(); assert.ok(classes.has('tv-large'));
   A.cycleGfx(); const fixed = A.pref.gfx; for (let i = 0; i < 200; i++) A.qualityTick(.1); assert.equal(A.pref.gfx, fixed, 'a fixed setting is never overridden');
 });
@@ -45,7 +45,7 @@ test('12.14 TV wires every new effect and cinematic moment, and the page carries
   for (const k of ["k === 'era'", "k === 'eraEvent'", "k === 'cache'", "k === 'crewGoal'", "k === 'raceEnd'", "k === 'directive'", "k === 'training'"]) assert.ok(tv.includes(k), k);
   for (const id of ['loopCard', 'loopBody', 'dispBtn', 'dispPanel', 'dispGfx', 'dispPal', 'dispTxt']) assert.ok(html.includes(`id="${id}"`), id);
   assert.match(css, /body\.cine::before/); assert.match(css, /html\.tv-large/); assert.match(css, /prefers-reduced-motion/);
-  assert.ok(tv.includes('PCOL_CB') && tv.includes('E69F00'), 'Okabe-Ito palette present');
+  assert.ok(tv.includes('PCOL_CB') && read('public/art.js').includes('E69F00'), 'Okabe-Ito palette present (art module)');
 });
 
 test('12.14 server fx types that the TV handles are really emitted by the engine modules', () => {

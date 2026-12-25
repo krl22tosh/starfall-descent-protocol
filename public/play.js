@@ -1,15 +1,18 @@
 /* STARFALL — phone captain's console: touch hex map, context actions, tech tree, diplomacy. */
 (() => {
   const socket = io(), $ = id => document.getElementById(id), SFx = window.SF, S3 = SFx.S3;
-  const PCOL = ['#00B7E8', '#E69F00', '#009E73', '#CC79A7', '#0072B2', '#D55E00'];
-  const PCOL_CB = ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#0072B2', '#CC79A7']; // Okabe-Ito colour-blind-safe set
-  const PCOL_STD = PCOL.slice();
+  /* 12.29.0 Phase 1: shared art module (palette tables); full phone
+     art parity is Phase 5. */
+  const ART = window.SFArt;
+  const PCOL = ART.PCOL_STD.slice();
+  const PCOL_CB = ART.PCOL_CB; // Okabe-Ito colour-blind-safe set
+  const PCOL_STD = ART.PCOL_STD;
   let sfPal = (() => { try { return localStorage.getItem('sfPalette') || 'std'; } catch (_) { return 'std'; } })();
   const applyPalette = () => (sfPal === 'cb' ? PCOL_CB : PCOL_STD).forEach((c, i) => { PCOL[i] = c; });
   applyPalette();
   const FC = { terran: '#63eaff', choir: '#d36bff', syndicate: '#ff9a3d', helix: '#6cf0bc', leviathan: '#ff3b5c' };
   const territoryColor = id => id && id.startsWith('player:') ? PCOL[(S.players.find(p=>p.id===id.slice(7))||{color:0}).color] : (FC[id] || '#fff');
-  const KCOL = { rocky: '#e0b184', ocean: '#78c2ff', ice: '#e8fbff', gas: '#ffd29a', ruins: '#d9b8ff', forge: '#ffb070', beacon: '#ff8a9b' };
+  const KCOL = Object.fromEntries(Object.entries(ART.KCOL).map(([k, v]) => [k, v[0]])); // lit colour per planet kind
   const HNAME = { ion: 'ION STORM', debris: 'DEBRIS FIELD', radiation: 'RADIATION FRONT', shear: 'GRAVITY SHEAR' };
   const CICON = { Vanguard: '⬢', Technician: '⌬', Infiltrator: '◈', Medic: '✚', Psion: '✺', Scout: '➤', Builder: '⚒', Merchant: '⚖', Settler: '⌂' };
   const TNAME = { void: 'Open Space', nebula: 'Ion Nebula', asteroid: 'Asteroid Field', hole: 'Singularity', system: 'Star System', beacon: 'Derelict Beacon' };

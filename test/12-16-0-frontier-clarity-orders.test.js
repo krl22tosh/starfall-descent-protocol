@@ -80,5 +80,6 @@ test('12.16.0 shared TV map suppresses labels at overview scale and uses player 
   assert.match(tv, /minEff: 9/); assert.match(tv, /function lmFlush/); // 12.16.1: overview suppression is now zoom-aware and collision-checked (the fixed size>=42 gate hid every label on a real TV)
   assert.match(tv, /owner\.name\.toUpperCase\(\)/);
   assert.match(tv, /territoryColor\(t\.o\)/);
-  assert.match(tv, /'#00B7E8'.*'#E69F00'.*'#009E73'/s);
+  assert.match(read('public/art.js'), /'#00B7E8'.*'#E69F00'.*'#009E73'/s, 'player palette in art module');
+  assert.match(tv, /ART\.PCOL_STD/);
 });
