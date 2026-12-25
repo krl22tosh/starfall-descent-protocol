@@ -21,7 +21,7 @@ test('12.28.0 broadcast shows galaxy+HUD+narration, hides deck, standby slate', 
   assert.match(read('public/tv.css'), /#tvViewDeck:empty\{display:none!important\}/,
     'empty deck never renders as a bar');
   const tv = read('public/tv.js');
-  assert.match(tv, /if\(BROADCAST\|\|!S\)\{root\.innerHTML='';return;\}/,
+  assert.match(tv, /if\(BROADCAST\|\|!S\)\{setHTML\('tvViewDeck',''\);return;\}/, /* 12.34.0 diffed write */
     'deck not populated in broadcast / without state');
 });
 
@@ -88,15 +88,15 @@ test('12.28.0 TV perf: 2D default in TV app, MEDIUM start, quality gates layers'
   assert.match(tv, /STARFALL_3D\.setQuality\(qLevel,/, 'quality+tier gate the overlay');
   assert.match(tv, /QLV\[qLevel\]\.statViewThrottle/, 'crisp-layer throttle per quality budget');
   assert.match(tv, /pooledCanvas/, 'static layer canvases pooled');
-  assert.match(tv, /sideVisible/, 'hidden side panels not rebuilt');
+  assert.doesNotMatch(tv, /sideVisible/, '12.34.0: side column gone, nothing to rebuild'); assert.match(tv, /scheduleHud/, 'HUD writes throttled/coalesced');
   assert.match(read('public/spacefx.js'), /api\.setEnabled/, 'spacefx can be disabled');
 });
 
 test('12.28.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.33.0');
+  assert.equal(JSON.parse(read('package.json')).version, '12.34.0');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionName '12\.33\.0'/, mod);
-    assert.match(gradle, /versionCode 12330/, mod);
+    assert.match(gradle, /versionName '12\.34\.0'/, mod);
+    assert.match(gradle, /versionCode 12340/, mod);
   }
 });

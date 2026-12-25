@@ -1,4 +1,4 @@
-/* STARFALL 12.33.0 — Civ VII Phase 5: unit silhouettes & banners (Phase 1 module).
+/* STARFALL 12.34.0 — Civ VII Phase 6: HUD & minimap (Phase 1 module).
    One home for palette, seeded hash, colour tables and ship path tables so
    TV, phone and the 3D overlay stop drifting apart (visual plan §5/§8).
    tv.js and play.js both draw cities (Phase 4) and units (Phase 5) from it. Everything is
@@ -1016,6 +1016,168 @@
   }
 
 
+  /* ── 12.34.0 Phase 6 minimap: continents at a glance (plan §7/§8) ──
+     One shared model for TV + phone. Galaxy silhouettes come from the
+     baked 40x24 masks the server already ships (discovered galaxies
+     only); undiscovered galaxies are fogged smudges — centre/radius/
+     hue, no silhouette, no name (spoiler control, plan §7). Territory
+     washes aggregate owned hexes to mask cells. The static picture is
+     baked once per state signature into a small offscreen canvas;
+     per-redraw cost is one drawImage + viewport rect + a few pips.
+     Redraw happens on state/camera change only, never per frame. */
+  const MINIMAP = { maskW: 40, maskH: 24, bakeW: 480, bakeH: 288 };
+  /* Hex -> normalized minimap coords. Mask cell (mx,my) covers cols
+     mx*3..mx*3+2 (col = q + floor(r/2)) and rows my*3..my*3+2, so
+     x = (q + r/2) / 120, y = r / 72 lines up with the mask bake. */
+  const minimapPoint = (q, r) => ({ x: (q + r / 2) / 120, y: r / 72 });
+  const minimapHexAt = (nx, ny) => {
+    const r = Math.max(0, Math.min(71, Math.round(ny * 72)));
+    const q = Math.max(-Math.floor(r / 2), Math.min(119 - Math.floor(r / 2),
+      Math.round(nx * 120 - r / 2)));
+    return { q, r };
+  };
+  function minimapModel(state) {
+    const gals = (state && state.universeMap && state.universeMap.galaxies) || [];
+    const galaxies = gals.map(gal => {
+      const cells = [];
+      if (gal.discovered && gal.mask) {
+        for (let my = 0; my < MINIMAP.maskH; my++) {
+          const row = gal.mask[my] || '';
+          for (let mx = 0; mx < MINIMAP.maskW; mx++) {
+            const ch = row[mx];
+            if (ch === '#' || ch === '+') cells.push({ mx, my, core: ch === '#' });
+          }
+        }
+      }
+      const c = gal.centre ? minimapPoint(gal.centre.q, gal.centre.r) : { x: .5, y: .5 };
+      return { id: gal.id, role: gal.role, name: gal.discovered ? gal.name : null,
+        hue: gal.hue == null ? 195 : gal.hue, discovered: !!gal.discovered,
+        cells, centre: c, smudgeR: Math.max(.045, (gal.radius || 8) / 120) };
+    });
+    /* Territory wash: owned hexes aggregated to mask cells per owner. */
+    const washMap = new Map();
+    for (const k in (state && state.tiles) || {}) {
+      const t = state.tiles[k];
+      if (!t || !t.o) continue;
+      const comma = k.indexOf(',');
+      const q = Number(k.slice(0, comma)), r = Number(k.slice(comma + 1));
+      if (!Number.isFinite(q) || !Number.isFinite(r)) continue;
+      const mx = Math.floor((q + Math.floor(r / 2)) / 3), my = Math.floor(r / 3);
+      if (mx < 0 || mx >= MINIMAP.maskW || my < 0 || my >= MINIMAP.maskH) continue;
+      const key = mx + ',' + my + '|' + t.o;
+      washMap.set(key, (washMap.get(key) || 0) + 1);
+    }
+    const territory = [...washMap.entries()].map(([key, n]) => {
+      const [cell, owner] = key.split('|'), [mx, my] = cell.split(',').map(Number);
+      return { mx, my, owner, n };
+    });
+    const capitals = ((state && state.colonies) || [])
+      .filter(c => c.capital || (c.tier || 1) >= 4)
+      .map(c => ({ ...minimapPoint(c.q, c.r), ownerPid: c.ownerPid || null,
+        ownerFaction: c.ownerFaction || null, tier: c.tier || 1, capital: !!c.capital }));
+    const pips = ((state && state.fleets) || [])
+      .filter(f => f.hp > 0 && (f.owner === 'terran' || f.owner === 'leviathan' || f.type === 'leviathan'))
+      .map(f => ({ ...minimapPoint(f.q, f.r), threat: f.owner === 'leviathan' || f.type === 'leviathan',
+        playerId: f.playerId || null, flagship: !!f.flagship }));
+    return { galaxies, territory, capitals, pips,
+      multi: !!(state && state.universeMap && state.universeMap.multi) };
+  }
+  /* Signature of everything the bake shows: rebake only when this moves. */
+  function minimapSig(state) {
+    const m = minimapModel(state);
+    return m.galaxies.map(g => g.id + ':' + (g.discovered ? 1 : 0) + ':' + g.hue + ':' + g.cells.length).join(',')
+      + '|' + m.territory.map(t => t.mx + ',' + t.my + t.owner + t.n).join(';')
+      + '|' + m.capitals.length + '|' + m.pips.map(p => p.x.toFixed(3) + ',' + p.y.toFixed(3) + (p.threat ? '!' : '')).join(';');
+  }
+  /* Bake silhouettes + smudges + territory wash into a reusable canvas.
+     makeCanvas(w,h) is injected so headless tests can record the bake. */
+  function bakeMinimap(state, makeCanvas, ownerColor) {
+    const model = minimapModel(state);
+    const c = makeCanvas(MINIMAP.bakeW, MINIMAP.bakeH);
+    const g = c.getContext('2d');
+    const W = MINIMAP.bakeW, H = MINIMAP.bakeH;
+    const cw = W / MINIMAP.maskW, ch = H / MINIMAP.maskH;
+    g.fillStyle = '#02050d'; g.fillRect(0, 0, W, H); /* deep-void ocean */
+    for (const gal of model.galaxies) {
+      if (gal.discovered) {
+        for (const cell of gal.cells) {
+          g.fillStyle = `hsla(${gal.hue},85%,${cell.core ? 62 : 48}%,${cell.core ? .5 : .3})`;
+          g.fillRect(cell.mx * cw - .5, cell.my * ch - .5, cw + 1, ch + 1);
+        }
+      } else {
+        /* Fogged distant galaxy: unresolved-signal smudge, no outline. */
+        const cx = gal.centre.x * W, cy = gal.centre.y * H, rad = gal.smudgeR * W;
+        const gr = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
+        gr.addColorStop(0, `hsla(${gal.hue},80%,65%,.42)`);
+        gr.addColorStop(.6, `hsla(${gal.hue},80%,55%,.16)`);
+        gr.addColorStop(1, `hsla(${gal.hue},80%,55%,0)`);
+        g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rad, 0, 7); g.fill();
+      }
+    }
+    for (const t of model.territory) {
+      const col = ownerColor ? ownerColor(t.owner) : '#63eaff';
+      g.fillStyle = col + '66';
+      g.fillRect(t.mx * cw, t.my * ch, cw, ch);
+    }
+    return { canvas: c, model, sig: minimapSig(state) };
+  }
+  /* Viewport rectangle in normalized coords, clamped to the map. */
+  function minimapViewport(cx, cy, halfW, halfH) {
+    const x0 = Math.max(0, Math.min(1, cx - halfW)), x1 = Math.max(0, Math.min(1, cx + halfW));
+    const y0 = Math.max(0, Math.min(1, cy - halfH)), y1 = Math.max(0, Math.min(1, cy + halfH));
+    return { x: x0, y: y0, w: Math.max(.012, x1 - x0), h: Math.max(.012, y1 - y0) };
+  }
+  /* Draw a baked minimap + live bits (capitals, pips, viewport, D-pad
+     cursor) into any 2D context at w x h. No shadowBlur: cheap. */
+  function drawMinimap(g, w, h, bake, opts = {}) {
+    if (!g || !bake || !bake.canvas) return false;
+    g.save();
+    g.fillStyle = '#02050d'; g.fillRect(0, 0, w, h);
+    g.drawImage(bake.canvas, 0, 0, w, h);
+    const model = bake.model;
+    for (const c of model.capitals) {
+      const col = opts.capitalColor ? opts.capitalColor(c) : '#ffd166';
+      g.fillStyle = c.tier >= 6 ? '#ffd166' : col;
+      g.beginPath(); g.arc(c.x * w, c.y * h, c.capital ? 3 : 2.2, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1; g.stroke();
+    }
+    for (const p of model.pips) {
+      g.fillStyle = p.threat ? '#ff3b5c' : (opts.pipColor ? opts.pipColor(p) : '#63eaff');
+      const r = p.threat ? 3.2 : p.flagship ? 2.6 : 1.8;
+      g.beginPath(); g.arc(p.x * w, p.y * h, r, 0, 7); g.fill();
+    }
+    if (opts.labels) {
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const gal of model.galaxies) {
+        g.font = `800 ${Math.max(8, h * .055)}px sans-serif`;
+        g.fillStyle = gal.discovered ? `hsl(${gal.hue},90%,84%)` : 'rgba(185,212,232,.7)';
+        g.fillText(gal.discovered ? String(gal.name).toUpperCase() : 'UNRESOLVED SIGNAL',
+          gal.centre.x * w, Math.max(8, gal.centre.y * h - h * .16));
+      }
+    }
+    if (opts.viewport) {
+      const v = opts.viewport;
+      g.strokeStyle = 'rgba(234,250,255,.95)'; g.lineWidth = 1.6;
+      g.strokeRect(v.x * w, v.y * h, v.w * w, v.h * h);
+      g.strokeStyle = 'rgba(99,234,255,.45)'; g.lineWidth = 3.4;
+      g.strokeRect(v.x * w, v.y * h, v.w * w, v.h * h);
+    }
+    if (opts.cursor) {
+      const cx = opts.cursor.x * w, cy = opts.cursor.y * h, r = Math.max(7, h * .07);
+      g.strokeStyle = '#ffd166'; g.lineWidth = 2;
+      g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
+      g.beginPath();
+      g.moveTo(cx - r * 1.5, cy); g.lineTo(cx - r * .5, cy);
+      g.moveTo(cx + r * .5, cy); g.lineTo(cx + r * 1.5, cy);
+      g.moveTo(cx, cy - r * 1.5); g.lineTo(cx, cy - r * .5);
+      g.moveTo(cx, cy + r * .5); g.lineTo(cx, cy + r * 1.5);
+      g.stroke();
+    }
+    g.restore();
+    return true;
+  }
+
+
   const api = {
     hash, PALETTE, FC, GLYPH, PCOL_STD, PCOL_CB, PCOL_3D,
     KCOL, PLANET_3D, TILE_FILL, TILE_3D, BUILDING, SHIPS, QUALITY,
@@ -1027,7 +1189,9 @@
     hexDist, sprawlCells, cityLights, trafficSpecks, cityBanner,
     drawDistrict, drawCityCore,
     HULL, PIP, UNIT_ART, GRAMMAR, unitArt, drawUnitSilhouette,
-    createUnitAtlas, unitLod, drawUnitPip, drawUnit, unitBanner, drawUnitBanner
+    createUnitAtlas, unitLod, drawUnitPip, drawUnit, unitBanner, drawUnitBanner,
+    MINIMAP, minimapPoint, minimapHexAt, minimapModel, minimapSig,
+    bakeMinimap, minimapViewport, drawMinimap
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.SFArt = api;

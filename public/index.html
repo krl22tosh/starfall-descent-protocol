@@ -19,19 +19,10 @@
 <header id="topbar">
   <div class="logo"><span class="sigil">✦</span><div><b>STARFALL</b><small>GALACTIC COMMAND NETWORK</small></div></div>
   <div id="turnbox"><small>CYCLE</small><b id="turn">01</b></div>
-  <div id="captainChips" aria-label="Captains"></div><div id="eraBox"><small>ERA</small><b id="eraName">FRONTIER</b></div><div id="resources"></div>
+  <div id="captainChips" aria-label="Captains"></div><div id="eraBox"><small>ERA</small><b id="eraName">FRONTIER</b></div><div id="galaxyBox"><small id="altitudeLbl">GALAXY VIEW</small><b id="galaxyName">HOME GALAXY</b></div><div id="resources"></div>
   <div id="doom"><small id="doomLabel">THE SIGNAL AWAKENS</small><div class="doombar"><i id="doomFill"></i></div><b id="doomNum">20</b></div>
 </header>
 
-<aside id="side">
-  <section class="card" id="campaignCard"><h3>ACTIVE OPERATIONS <span id="battleStatus">STRATEGIC OPERATIONS</span></h3><div id="campaign"></div><div id="strategicPulse" aria-label="Galactic strategic status"></div><div id="galacticTicker" aria-label="Live galactic operations"></div></section>
-  <section class="card" id="researchCard"><h3>RESEARCH</h3><div id="research"></div></section>
-  <section class="card"><h3>POWERS OF THE REACH</h3><div id="factions"></div></section>
-  <section class="card cosmos-tv-card"><h3>THE LIVING COSMOS <span id="cosmosTvCycle">12.7</span></h3><div id="cosmosTv"></div></section>
-  <section class="card"><h3>CREW <span id="readyCount"></span></h3><div id="crew"></div><div id="civRank"></div></section>
-  <section class="card" id="loopCard"><h3>COMMAND LOOP</h3><div id="loopBody"></div></section>
-  <section class="card grow"><h3>TRANSMISSIONS</h3><div id="comms"></div></section>
-</aside>
 
 <footer id="bottom">
   <div id="narration"><small id="headline">STARFALL</small><p id="story"></p></div>
@@ -53,8 +44,24 @@
 <div id="thinking"><div class="scan"></div><b>THE AI DIRECTOR IS PLOTTING</b><span>The galaxy takes its turn…</span></div>
 <div id="victory"><div><small id="vSmall"></small><h1 id="vTitle"></h1><p id="vText"></p><div id="vStats"></div><div id="vReveal"></div><span id="vHint">The host can restart from the GM console.</span></div></div>
 <div id="paused">PAUSED</div>
-<button id="dispBtn" type="button" aria-label="Display settings" title="Display settings (G graphics, P palette, T text, M map view)">⚙</button>
+
+<!-- 12.34.0 Phase 6: edge rails + bottom-right minimap/ready cluster.
+     Legacy side-column DOM removed (not CSS-hidden): galaxy is hero. -->
+<nav id="edgeRail" aria-label="Shared screen controls">
+  <button id="railView" type="button" aria-label="Cycle map view: auto frame, universe, full map" title="Map view (M)"><span class="rail-ico">◉</span><span class="rail-lbl">VIEW</span></button>
+  <button id="railDeck" type="button" aria-label="Cycle information view" title="Information views (arrow keys)"><span class="rail-ico">▦</span><span class="rail-lbl">DECK</span></button>
+  <button id="dispBtn" type="button" aria-label="Display settings" title="Display settings (G graphics, P palette, T text, M map view)"><span class="rail-ico">⚙</span><span class="rail-lbl">DISPLAY</span></button>
+  <button id="railJoin" type="button" aria-label="Show or hide join QR codes" title="Join QR codes"><span class="rail-ico">▩</span><span class="rail-lbl">JOIN</span></button>
+  <button id="railLegend" type="button" aria-label="Show or hide fleet status legend" title="Fleet legend"><span class="rail-ico">☰</span><span class="rail-lbl">LEGEND</span></button>
+</nav>
 <div id="dispPanel" role="group" aria-label="Display settings"><small id="dispState"></small><div><button id="dispGfx" type="button">GRAPHICS</button><button id="dispPal" type="button">PALETTE</button><button id="dispTxt" type="button">TEXT SIZE</button><button id="dispView" type="button">VIEW</button></div></div>
+<div id="brCluster">
+  <button id="minimapBtn" type="button" aria-label="Universe minimap. Focus, then use arrow keys to aim and OK to jump the camera. Tap or click to jump.">
+    <canvas id="minimap" width="480" height="288" aria-hidden="true"></canvas>
+    <span id="minimapLbl">UNIVERSE</span>
+  </button>
+  <div id="turnState" role="status" aria-label="Turn readiness">AWAITING CAPTAINS</div>
+</div>
 <div id="lobby"><div class="lobbybox"><small>STARFALL · DESCENT PROTOCOL</small><h1>THE REACH AWAITS</h1><p>Browser play: scan the first code. Android app: scan the second.</p><div class="lobbyqrs"><div><img src="/api/join-qr" alt="Join in browser QR"><b>PLAY IN BROWSER</b></div><div><img src="/api/app-qr" alt="Android app QR"><b>ANDROID · PLAYER + GM</b></div></div><b id="lobbyUrl"></b></div></div>
 
 <script src="/socket.io/socket.io.js"></script>
