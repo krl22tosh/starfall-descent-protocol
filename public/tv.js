@@ -7,6 +7,8 @@
   const KCOL = { rocky: ['#e0b184', '#7a4f33'], ocean: ['#78c2ff', '#1a4f8f'], ice: ['#e8fbff', '#6aa6c9'], gas: ['#ffd29a', '#a5622a'], ruins: ['#d9b8ff', '#4a2c7a'], forge: ['#ffb070', '#8f2410'], beacon: ['#ff8a9b', '#5b1020'] };
   const EDGE = [[0, 1], [5, 0], [4, 5], [3, 4], [2, 3], [1, 2]];
   const stage = $('stage'), ctx = stage.getContext('2d');
+  const BROADCAST = document.documentElement.classList.contains('sf-broadcast-mode');
+  const NATIVE_TV = !!window.StarfallNative; // Android TV app (Shield/projector)
   let S = null, vis = new Set(), first = true, lastFx = 0, W = 0, H = 0, dpr = 1, size = 30, ox = 0, oy = 0, T = 0, dprBudget = 8.3e6, dprMin = 1, mapBox = { x: 0, y: 0, w: 0, h: 0 };
   let stat = null, statOld = null, statFade = 1, statDirty = true, lastTileCount = -1, bgLayer = null, starLayer = null, vignette = null;
   const anims = {}, ghosts = {}, cursors = {}, fxQueue = [], bannerQ = [], parts = [], floats = [], rings = [], beams = [];
@@ -66,8 +68,20 @@
     g.strokeStyle = lt + 'bb'; g.lineWidth = Math.max(1, r * .07); g.shadowColor = lt; g.shadowBlur = r * .45; g.beginPath(); g.arc(x, y, r * .97, -2.1, 1.2); g.stroke(); g.shadowBlur = 0;
     const shade = g.createLinearGradient(x - r * .15, y - r, x + r, y + r * .25); shade.addColorStop(0, '#0000'); shade.addColorStop(1, '#02061088'); g.fillStyle = shade; g.beginPath(); g.arc(x, y, r * .96, 0, 7); g.fill();
   }
+  const statPool = [null, null], viewPool = [null]; let statFlip = 0;
+  function pooledCanvas(pool, i) { // 12.28.0: reuse static-layer canvases instead of allocating a fullscreen canvas per rebuild (GC churn on 1GB projector)
+    let c = pool[i];
+    if (!c) { c = document.createElement('canvas'); pool[i] = c; }
+    const w = Math.round(W * dpr), h = Math.round(H * dpr);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    if (!g.__glowChoked) { g.__glowChoked = true; const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur');
+      if (d && d.set) Object.defineProperty(g, 'shadowBlur', { configurable: true, get() { return d.get.call(g); }, set(v) { d.set.call(g, (Number(v) || 0) * Q().glow); } }); }
+    return [c, g];
+  }
   function buildStatic(viewMode) {
-    const [c, g] = mkCanvas(W, H); g.lineJoin = 'round';
+    const [c, g] = viewMode ? pooledCanvas(viewPool, 0) : pooledCanvas(statPool, statFlip ^= 1); g.lineJoin = 'round';
     let offscreen = () => false;
     if (viewMode) { // 12.16.1: re-render the visible terrain at the current zoom so it stays sharp instead of stretching a whole-map bitmap
       const mcv = mapCenter(); g.translate(mcv.x, mcv.y); g.scale(cam.z, cam.z); g.translate(-cam.x, -cam.y); guardWidth(g, () => Math.min(cam.z, 2.2) / cam.z);
@@ -106,7 +120,7 @@
         const d = SFx.DIRS[i], nt = S.tiles[SFx.key(q + d[0], r + d[1])]; if (nt && nt.o === t.o) continue;
         const [a, b] = EDGE[i], A = Math.PI / 180 * (60 * a - 30), B = Math.PI / 180 * (60 * b - 30), s = size * .985;
         g.beginPath(); g.moveTo(p.x + s * Math.cos(A), p.y + s * Math.sin(A)); g.lineTo(p.x + s * Math.cos(B), p.y + s * Math.sin(B));
-        g.strokeStyle = col; g.lineWidth = 2.4; g.shadowColor = col; g.shadowBlur = 10; g.stroke(); g.shadowBlur = 0;
+        g.strokeStyle = col; g.lineWidth = 2.4; g.shadowColor = col; g.shadowBlur = 6; g.stroke(); g.shadowBlur = 0; // 12.28.0: border glow diet (also quality-choked)
       }
     }
     if (viewMode) { statView = c; statViewKey = viewKeyNow(); statViewCam = { x: cam.x, y: cam.y, z: cam.z }; return; }
@@ -359,7 +373,8 @@
   const store = { get(k, d) { try { return localStorage.getItem(k) || d; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
   const pref = { gfx: store.get('sfTvGfx', 'auto'), pal: store.get('sfTvPal', 'std'), text: store.get('sfTvText', 'normal') };
   const QLV = [{ name: 'LOW', glow: 0, parts: .25, cap: 140, fancy: false }, { name: 'MEDIUM', glow: .5, parts: .6, cap: 320, fancy: true }, { name: 'HIGH', glow: 1, parts: 1, cap: 700, fancy: true }];
-  let qLevel = pref.gfx === 'low' ? 0 : pref.gfx === 'medium' ? 1 : pref.gfx === 'high' ? 2 : (REDUCED ? 1 : 2), qGood = 0, qLastDrop = -1e9, qAcc = 0, qN = 0, qT = 0;
+  // 12.28.0: TV app starts MEDIUM in auto; adaptive quality can still climb.
+  let qLevel = pref.gfx === 'low' ? 0 : pref.gfx === 'medium' ? 1 : pref.gfx === 'high' ? 2 : (REDUCED || (typeof NATIVE_TV !== 'undefined' && NATIVE_TV) ? 1 : 2), qGood = 0, qLastDrop = -1e9, qAcc = 0, qN = 0, qT = 0;
   const Q = () => QLV[qLevel];
   { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur'); // one choke point throttles every glow draw
     if (d && d.set) Object.defineProperty(ctx, 'shadowBlur', { configurable: true, get() { return d.get.call(ctx); }, set(v) { d.set.call(ctx, (Number(v) || 0) * Q().glow); } }); }
@@ -371,7 +386,7 @@
     const chip = document.getElementById('dispState'); if (chip) chip.textContent = `GRAPHICS ${pref.gfx === 'auto' ? 'AUTO · ' : ''}${Q().name}  ·  PALETTE ${pref.pal === 'cb' ? 'COLOUR-BLIND SAFE' : 'STANDARD'}  ·  TEXT ${pref.text === 'large' ? 'LARGE' : 'NORMAL'}  ·  VIEW ${viewMode === 'full' ? 'FULL MAP' : 'AUTO FRAME'}`;
   }
   const cyc = (list, cur) => list[(list.indexOf(cur) + 1) % list.length];
-  function cycleGfx() { pref.gfx = cyc(['auto', 'low', 'medium', 'high'], pref.gfx); store.set('sfTvGfx', pref.gfx); qLevel = pref.gfx === 'low' ? 0 : pref.gfx === 'medium' ? 1 : pref.gfx === 'high' ? 2 : 2; qLastDrop = -1e9; qGood = 0; applyPrefs(); }
+  function cycleGfx() { pref.gfx = cyc(['auto', 'low', 'medium', 'high'], pref.gfx); store.set('sfTvGfx', pref.gfx); qLevel = pref.gfx === 'low' ? 0 : pref.gfx === 'medium' ? 1 : pref.gfx === 'high' ? 2 : (typeof NATIVE_TV !== 'undefined' && NATIVE_TV ? 1 : 2); qLastDrop = -1e9; qGood = 0; applyPrefs(); }
   function cyclePal() { pref.pal = pref.pal === 'cb' ? 'std' : 'cb'; store.set('sfTvPal', pref.pal); applyPrefs(); }
   function cycleText() { pref.text = pref.text === 'large' ? 'normal' : 'large'; store.set('sfTvText', pref.text); applyPrefs(); }
   /** Adaptive quality: step down fast when the screen cannot hold ~38 fps, step back up slowly and never right after a drop. */
@@ -398,7 +413,13 @@
   // (1920x1080x4 = 8.3M); the old 4.2M cap rendered a 4K TV at ~1.42x and
   // upscaled, which read as blur. Floor is 1.0 at every level — adaptive
   // quality sheds glow/particles first, resolution last.
-  function onQualityChanged() { dprBudget = [1.4e6, 4.2e6, 8.3e6][qLevel]; dprMin = 1; if (W) { const nd = pickDpr(); if (Math.abs(nd - dpr) > .04) layout(); } }
+  function onQualityChanged() { dprBudget = [1.4e6, 4.2e6, 8.3e6][qLevel]; dprMin = 1;
+    // 12.28.0: quality now gates the big costs, not just glow/particles —
+    // LOW stops the spacefx shader and the 3D overlay mesh rebuild entirely,
+    // MEDIUM slows the 3D rebuild; statView throttle is per-level in frame().
+    try { if (window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.setEnabled) window.STARFALL_SPACEFX.setEnabled(qLevel > 0); } catch (_) {}
+    try { if (window.STARFALL_3D && window.STARFALL_3D.setQuality) window.STARFALL_3D.setQuality(qLevel); } catch (_) {}
+    if (W) { const nd = pickDpr(); if (Math.abs(nd - dpr) > .04) layout(); } }
 
   /* Label manager: every label asks for a spot at a constant on-screen size; highest priority wins, overlaps are dropped. */
   const LM = { items: [] };
@@ -603,7 +624,7 @@
       if (!W || !H) layout();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      if (window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.ready) {
+      if (window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.ready && window.STARFALL_SPACEFX.enabled !== false) {
         window.STARFALL_SPACEFX.draw(T);
       } else if (bgLayer && starLayer) {
         ctx.drawImage(bgLayer, 0, 0, W, H);
@@ -628,12 +649,12 @@
     // is rebuilt (throttled) once drift/zoom would resample it noticeably.
     const viewDrift = statViewCam ? Math.hypot(cam.x - statViewCam.x, cam.y - statViewCam.y) * cam.z : Infinity;
     const viewZoomOff = statViewCam ? Math.abs(cam.z / statViewCam.z - 1) : Infinity;
-    if ((!statView || viewDrift > Math.min(48, size * 1.2) || viewZoomOff > .05) && T - lastViewBuild > .35) { buildStatic(true); lastViewBuild = T; }
+    if ((!statView || viewDrift > Math.min(48, size * 1.2) || viewZoomOff > .05) && T - lastViewBuild > [1.0, .8, .35][qLevel]) { buildStatic(true); lastViewBuild = T; } // 12.28.0: LOW/MEDIUM rebuild the crisp layer less often
     const viewOk = !!(statView && statViewCam); if (statFade < 1) statFade = Math.min(1, statFade + dt * 1.6);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     const shx = shake ? (Math.random() - .5) * shake : 0, shy = shake ? (Math.random() - .5) * shake : 0;
     ctx.save(); ctx.translate(shx, shy);
-    if (window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.ready) window.STARFALL_SPACEFX.draw(T);
+    if (window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.ready && window.STARFALL_SPACEFX.enabled !== false) window.STARFALL_SPACEFX.draw(T);
     else { ctx.drawImage(bgLayer, 0, 0, W, H); const off = (T * 4) % W; ctx.globalAlpha = .9; ctx.drawImage(starLayer, -off, 0, W * 2, H); ctx.drawImage(starLayer, W * 2 - off, 0, W * 2, H); ctx.globalAlpha = 1; }
     for (let i = 0, nStars = Q().fancy ? 40 : 12; i < nStars; i++) { const x = hash(i, 1) * W, y = hash(i, 2) * H, a = .3 + .7 * Math.abs(Math.sin(T * (.6 + hash(i, 3)) + i)); ctx.fillStyle = `rgba(220,240,255,${a})`; ctx.fillRect(x, y, 1.6, 1.6); }
     if (Q().fancy) drawComets(dt);
@@ -671,7 +692,7 @@
   /* ───────── state ingestion ───────── */
   let cosmosTvData=null,cosmosTvAt=0,cosmosTvBusy=false;
   function updateCosmosTV(){
-    if(cosmosTvBusy||Date.now()-cosmosTvAt<5000)return;cosmosTvBusy=true;cosmosTvAt=Date.now();
+    if(BROADCAST||cosmosTvBusy||Date.now()-cosmosTvAt<5000)return; // side column retired/hidden: don't fetch for itcosmosTvBusy=true;cosmosTvAt=Date.now();
     fetch('/api/universe',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(u=>{if(!u)return;cosmosTvData=u;const el=$('cosmosTv');if(!el)return;const stars=u.stars||[],levs=u.leviathans||[],um=u.umbral||{},forces=u.forces||{},crew=u.crew||{};const top=stars.slice(0,4).map(s=>`<div class="ctv-star"><i class="ctv-sun ${String(s.stage).replace(/[^a-z_]/g,'')}"></i><span><b>${String(s.name||'Unnamed Star').replace(/[&<>]/g,'')}</b><small>${String(s.stage||'stellar').replaceAll('_',' ')} · ${Math.round(s.stability||0)}% stable</small></span></div>`).join('');const life=levs.slice(0,3).map(l=>`<div class="ctv-life"><b>◉ ${String(l.name).replace(/[&<>]/g,'')}</b><small>${l.discovered?'CONTACT':'DEEP FIELD'} · ${String(l.temperament||'unknown')}</small></div>`).join('');el.innerHTML=`<div class="ctv-topline"><span>${stars.length} STARS</span><span>${levs.length} LIFE SIGNS</span><span>${(u.chronicle||[]).length} EVENTS</span></div><div class="ctv-stars">${top||'<small>Stellar survey pending</small>'}</div><div class="ctv-forces"><div><span>DEVOURING</span><b>${forces.devouring||0}%</b><i><em style="width:${forces.devouring||0}%"></em></i></div><div><span>RADIANCE</span><b>${forces.radiance||0}%</b><i><em style="width:${forces.radiance||0}%"></em></i></div></div><div class="ctv-umbral"><b>THE UM­BRAL</b><span>${um.unlocked?'GATEWAY ACTIVE':'DIMENSIONAL SIGNAL'} · ${Math.round(um.stability??100)}% STABILITY</span></div><div class="ctv-life-list">${life||'<small>No confirmed Leviathan contacts</small>'}</div>`;}).catch(()=>{}).finally(()=>cosmosTvBusy=false);
   }
   function onState(ns) {
@@ -712,7 +733,8 @@
 
   const TV_VIEWS=['GALAXY','EMPIRE','CITIES','CONSTRUCTION','RESEARCH','FLEETS','EXPLORATION','DIPLOMACY','LIVING COSMOS','CHRONICLE'];let tvView=0;
   const safe=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  function renderViewDeck(){const root=$('tvViewDeck');if(!root||!S)return;const me=S.players[0],cities=(S.colonies||[]),player=me||{},tech=player.researching&&player.techTree?.[player.researching],techPct=tech?Math.min(100,Math.round((player.research||0)/Math.max(1,tech.cost)*100)):0;let title=TV_VIEWS[tvView],body='';const row=(label,value,detail='')=>`<article class="tv-vrow"><b>${safe(label)}</b><strong>${safe(value)}</strong><small>${safe(detail)}</small></article>`,bar=(label,pct,detail)=>`<div class="tv-vbar"><div><b>${safe(label)}</b><strong>${Math.round(pct)}%</strong></div><i><em style="width:${Math.max(0,Math.min(100,pct))}%"></em></i><small>${safe(detail||'')}</small></div>`;
+  // 12.28.0: broadcast picture is galaxy+HUD+narration, no deck.
+  function renderViewDeck(){const root=$('tvViewDeck');if(!root)return;if(BROADCAST||!S){root.innerHTML='';return;} const me=S.players[0],cities=(S.colonies||[]),player=me||{},tech=player.researching&&player.techTree?.[player.researching],techPct=tech?Math.min(100,Math.round((player.research||0)/Math.max(1,tech.cost)*100)):0;let title=TV_VIEWS[tvView],body='';const row=(label,value,detail='')=>`<article class="tv-vrow"><b>${safe(label)}</b><strong>${safe(value)}</strong><small>${safe(detail)}</small></article>`,bar=(label,pct,detail)=>`<div class="tv-vbar"><div><b>${safe(label)}</b><strong>${Math.round(pct)}%</strong></div><i><em style="width:${Math.max(0,Math.min(100,pct))}%"></em></i><small>${safe(detail||'')}</small></div>`;
     if(tvView===0){body=`<div class="tv-vgrid">${row('CYCLE',S.turn)}${row('YOUR CITIES',cities.length)}${row('YOUR FLEETS',(S.fleets||[]).filter(f=>f.owner==='terran'&&(!me||f.playerId===me.id)&&f.hp>0).length)}${row('KNOWN SYSTEMS',Object.values(S.tiles||{}).filter(t=>t.t==='system'&&t.s).length)}${row('GALAXY STATUS',S.doom?.spawned?'LEVIATHAN AWAKE':'FRONTIER OPEN')}</div><p class="tv-vhint">The galaxy map remains the shared command backdrop. Use ← / → to change views.</p>`;}
     if(tvView===1){const r=player.civ?.resources||{};body=`<div class="tv-vgrid">${['credits','alloys','crystals','food','influence'].map(k=>row(k.toUpperCase(),Math.floor(r[k]||0),`INCOME ${Math.floor(player.civ?.income?.[k]||0)} / CYCLE`)).join('')}${row('POPULATION',player.civ?.population||0)}${row('TERRITORY',player.civ?.territory||0,'CONTROLLED HEXES')}</div>`;}
     if(tvView===2){body=`<div class="tv-vgrid">${cities.map(c=>row(c.name,`POP ${c.pop} · TIER ${c.tier}`,`${c.specialty||'balanced'} · ${c.buildings?.length||0} completed buildings`)).join('')||row('NO CITIES','Awaiting settlement')}</div>`;}
@@ -783,7 +805,7 @@
     else $('sgCount').textContent = '';
     if (phase !== sgPhase) { if (phase === 'live' && window.SFX) SFX.play('banner'); sgPhase = phase; }
     const challenge=sgLive?.challenge||sg.challenge;
-    $('sgBeats').innerHTML = challenge ? `<div class="tv-challenge-prompt">${esc(challenge.prompt)}</div><div class="tv-challenge-next">NEXT COMMAND · ${esc((challenge.next||'').toUpperCase())}</div><div class="tv-challenge-steps">${Array.from({length:challenge.length},(_,i)=>`<i class="${i<(challenge.step||0)?'done':i===(challenge.step||0)?'next':''}"></i>`).join('')}</div><small>SEQUENCE ${Math.min(challenge.length,(challenge.step||0)+1)}/${challenge.length} · ERRORS ${challenge.errors||0}</small>` : sg.variant === 'sync' ? sg.beats.map((b, i) => { const nxt = sg.beats.findIndex(x => x > now - 200); return `<i class="${now >= b - 100 && now < b + 250 ? 'on' : i === nxt && phase !== 'done' ? 'next' : ''}"></i>`; }).join('') : '';
+    $('sgBeats').innerHTML = challenge ? `<div class="tv-challenge-prompt">${esc(challenge.prompt)}</div><div class="tv-challenge-next">${sg.variant==='strategy'?'CAPTAINS VOTE ON THEIR PHONES':'PLAY ON YOUR PHONE · '+esc((challenge.howto||'').toUpperCase())}</div><div class="tv-challenge-steps">${Array.from({length:challenge.length},(_,i)=>`<i class="${i<(challenge.step||0)?'done':i===(challenge.step||0)?'next':''}"></i>`).join('')}</div><small>TEAM ${prog}/${sg.need} · ERRORS ${challenge.errors||0}</small>` : sg.variant === 'sync' ? sg.beats.map((b, i) => { const nxt = sg.beats.findIndex(x => x > now - 200); return `<i class="${now >= b - 100 && now < b + 250 ? 'on' : i === nxt && phase !== 'done' ? 'next' : ''}"></i>`; }).join('') : '';
     const mx = Math.max(1, ...Object.values(per));
     $('sgPlayers').innerHTML = S.players.map(p => `<div class="sgp"><b><span style="color:${PCOL[p.color]}">${esc(p.name)}</span><span>${per[p.id] || 0}</span></b><div class="bar"><i style="width:${(per[p.id] || 0) / mx * 100}%;background:${PCOL[p.color]}"></i></div></div>`).join('');
     const r = sg.result; $('sgResult').innerHTML = r ? `<span style="color:${r.tier === 'fail' ? '#ff647f' : '#6cf0bc'}">${r.tier === 'fail' ? 'SURGE FAILED' : r.tier === 'perfect' ? 'PERFECT SURGE' : r.tier === 'success' ? 'SURGE SUCCESS' : 'PARTIAL SURGE'} · ${r.ratio}%</span><small>${esc(r.text)}${r.mvp ? ' MVP: ' + esc(r.mvp) : ''}</small>` : '';
@@ -816,6 +838,10 @@
     $('doomLabel').textContent = dm.spawned ? (dm.defeated ? 'THE LEVIATHAN IS SLAIN' : 'THE LEVIATHAN HUNTS') : 'THE SIGNAL AWAKENS';
     $('doomFill').style.width = (dm.spawned ? 100 : Math.round((1 - dm.left / Math.max(1, dm.turn)) * 100)) + '%';
     $('doomNum').textContent = dm.spawned ? (dm.defeated ? 'SLAIN' : 'AWAKE') : `${dm.left} CYCLES`;
+    // 12.28.0: side column is retired/hidden on the shared screen — skip
+    // rebuilding its panels every state emit (DOM churn on weak TVs).
+    const sideEl = $('side'), sideVisible = !BROADCAST && sideEl && getComputedStyle(sideEl).display !== 'none';
+    if (sideVisible) {
     // Dynamic campaign operation panel.
     const campaign = S.campaign || {}, op = campaign.active;
     const cp = $('campaign');
@@ -842,6 +868,7 @@
     $('comms').innerHTML = S.comms.slice(0, 4).map(c => `<div class="msg"><span class="glyph" style="color:${FC[c.faction] || '#fff'}">${GLYPH[c.faction] || '✦'}</span><div><b>${esc((S.factions.find(f => f.id === c.faction) || { name: c.faction === 'leviathan' ? 'THE SIGNAL' : c.faction }).name)}</b><p>“${esc(c.text)}”</p></div></div>`).join('') || '<div class="tdesc">The airwaves are silent.</div>';
     // AI tag
     const ai = S.aiStatus || {}; $('comms').parentElement.querySelector('h3').innerHTML = `TRANSMISSIONS <span style="color:${ai.enabled ? (ai.ok === false ? '#ffae5c' : '#d36bff') : '#5c7a92'}">${ai.enabled ? (ai.ok === false ? '◌ AI OFFLINE · LOCAL' : '● AI DIRECTOR') : '○ LOCAL DIRECTOR'}</span>`;
+    } // end sideVisible
     // narration
     $('headline').textContent = S.headline || 'STARFALL';
     if (S.story !== typed) { typed = S.story; clearInterval(typeTimer); const el = $('story'); let i = 0; typeTimer = setInterval(() => { i += 3; el.textContent = typed.slice(0, i); if (i >= typed.length) clearInterval(typeTimer); }, 22); }

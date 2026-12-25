@@ -876,13 +876,21 @@
     el.innerHTML = `<div class="ph">CYCLE ${r.turn} REPORT <span>₡${i.credits >= 0 ? '+' : ''}${i.credits || 0} · FOOD ${i.food >= 0 ? '+' : ''}${i.food || 0} · THREATS ${r.threats}</span></div><div class="mvp">${r.mvp ? '⭐ MVP ' + esc(r.mvp.name) + ' — ' + esc(r.mvp.why) : '⭐ A quiet cycle'}</div><ul>${(r.lines || []).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
   }
   /* surge minigame */
-  let sgId = null, sgLive = null, sgLocal = 0, sgUsed = new Set(), sgCountLast = null, sgPhase = '';
+  let sgId = null, sgLive = null, sgLocal = 0, sgUsed = new Set(), sgCountLast = null, sgPhase = '', sgGame = null;
   socket.on('surgeTick', t => { sgLive = t; updateSurge(); });
   const sgBtn = () => $('sgArena').querySelector('.sgbtn');
   function buildSurge(sg) {
     sgId=sg.id;sgLocal=0;sgUsed=new Set();sgCountLast=null;sgPhase='';const a=$('sgArena');
-    if(sg.challenge){
-      a.innerHTML=`<div class="sg-challenge"><div class="sg-prompt">${esc(sg.challenge.prompt)}</div><div id="sgNext" class="sg-next">SYSTEM CALL · ${esc((sg.challenge.next||'').toUpperCase())}</div><div class="sg-choices">${sg.challenge.choices.map(c=>`<button class="sg-choice" data-choice="${c.id}"><b>${esc(c.label)}</b><small>${esc(c.hint)}</small></button>`).join('')}</div><div id="sgSteps" class="sg-steps"></div><div id="sgFeedback" class="sg-feedback">Awaiting tactical input…</div></div>`;
+    if(sgGame){sgGame.destroy();sgGame=null;}
+    if(sg.challenge&&sg.variant!=='strategy'&&window.SFMinigames&&SFMinigames.MECHANICS[sg.variant]){
+      // 12.28.0: actual canvas game; performance sends hit/miss beats through
+      // the existing choose path (hit = expected system, miss = wrong system).
+      a.innerHTML=`<div class="sg-challenge"><div class="sg-prompt">${esc(sg.challenge.howto||sg.challenge.prompt)}</div><canvas id="sgGameCanvas" class="sg-game" aria-label="${esc(sg.title)} mini-game"></canvas><div id="sgFeedback" class="sg-feedback">Get ready…</div></div>`;
+      const beat=ok=>{const ch=(sgLive&&sgLive.id===sg.id&&sgLive.challenge)||sg.challenge;if(!ch||!ch.next)return;const wrong=(ch.choices||[]).find(c=>c.id!==ch.next);socket.emit('mg',{t:'choose',choice:ok?ch.next:(wrong?wrong.id:ch.next)});sfx(ok?'tap':'bad');navigator.vibrate&&navigator.vibrate(ok?12:60);const fb=$('sgFeedback');if(fb){fb.textContent=ok?'HIT — team progress +1':'MISS — error logged';fb.style.color=ok?'#6cf0bc':'#ff9b73';}};
+      sgGame=SFMinigames.createGame(sg.variant,{onHit:()=>beat(true),onMiss:()=>beat(false)});
+      if(sgGame)sgGame.attach($('sgGameCanvas'));
+    }else if(sg.challenge){
+      a.innerHTML=`<div class="sg-challenge"><div class="sg-prompt">${esc(sg.challenge.prompt)}</div><div id="sgNext" class="sg-next">STRATEGIC VOTE · ${esc((sg.challenge.next||'').toUpperCase())}</div><div class="sg-choices">${sg.challenge.choices.map(c=>`<button class="sg-choice" data-choice="${c.id}"><b>${esc(c.label)}</b><small>${esc(c.hint)}</small></button>`).join('')}</div><div id="sgSteps" class="sg-steps"></div><div id="sgFeedback" class="sg-feedback">Awaiting tactical input…</div></div>`;
       a.querySelectorAll('[data-choice]').forEach(b=>b.addEventListener('click',()=>{if(b.disabled)return;socket.emit('mg',{t:'choose',choice:b.dataset.choice});sfx('tap');navigator.vibrate&&navigator.vibrate(12);const fb=$('sgFeedback');if(fb)fb.textContent='Command transmitted…';}));
     }else{
       a.innerHTML=(sg.variant==='sync'?'<div class="sgring" id="sgRing"></div>':'')+`<div id="sgFeedback"></div><button class="sgbtn" disabled>${sg.variant==='mash'?'MASH!':sg.variant==='hold'?'HOLD':sg.variant==='relay'?'PASS CHARGE':sg.variant==='salvage'?'SCAN':'TAP'}</button>`;
@@ -893,7 +901,7 @@
     navigator.vibrate&&navigator.vibrate([60,40,60]);sfx('alarm');
   }
   function updateSurge() {
-    const el = $('surge'), sg = S && S.surge; if (!sg || !me) { if (!el.classList.contains('hidden')) { el.classList.add('hidden'); const b = sgBtn(); if (b && b.classList.contains('down')) socket.emit('mg', { t: 'release' }); } sgId = null; return; }
+    const el = $('surge'), sg = S && S.surge; if (!sg || !me) { if (!el.classList.contains('hidden')) { el.classList.add('hidden'); const b = sgBtn(); if (b && b.classList.contains('down')) socket.emit('mg', { t: 'release' }); } if(sgGame){sgGame.destroy();sgGame=null;} sgId = null; return; }
     if (sg.id !== sgId) buildSurge(sg); el.classList.remove('hidden'); if (sgLive && sgLive.id !== sg.id) sgLive = null;
     const now = Date.now() + skew, prog = sgLive ? sgLive.progress : sg.progress, holders = sgLive ? sgLive.holders : sg.holders, done = sg.status === 'done', phase = done ? 'done' : now < sg.startAt ? 'count' : 'live';
     $('sgKind').textContent = sg.kind === 'lance' ? 'LEVIATHAN ENCOUNTER' : 'EMERGENCY'; $('sgTitle').textContent = sg.title; $('sgDesc').textContent = sg.desc; $('sgFill').style.width = Math.min(100, prog / sg.need * 100) + '%';
@@ -903,8 +911,9 @@
     else $('sgCount').textContent = '';
     if (phase !== sgPhase) { if (phase === 'live') { sfx('banner'); navigator.vibrate && navigator.vibrate(120); } sgPhase = phase; }
     const challenge=sgLive?.challenge||sg.challenge;
-    $('sgStatus').textContent = challenge ? `TACTICAL SEQUENCE ${Math.min(challenge.length,(challenge.step||0)+1)}/${challenge.length} · TEAM ${prog}/${sg.need} · ERRORS ${challenge.errors||0}` : sg.variant === 'hold' ? `HOLDING ${holders}/${sg.holdNeed} — hold together!` : sg.variant === 'mash' ? `YOUR TAPS: ${sgLocal}` : sg.variant === 'relay' ? `CAPTAINS READY: ${prog}/${sg.need}` : sg.variant === 'salvage' ? `YOUR SCANS: ${sg.per[me.id] || 0}/5 · TEAM ${prog}/${sg.need}` : phase === 'live' ? 'Tap as the ring closes!' : '';
-    if(challenge){const next=challenge.choices.find(c=>c.id===challenge.next);const nx=$('sgNext');if(nx)nx.textContent=phase==='live'&&next?`SYSTEM CALL · ${next.label}`:'STANDBY · REVIEW THE SYSTEMS';const steps=$('sgSteps');if(steps)steps.innerHTML=Array.from({length:challenge.length},(_,i)=>`<i class="${i<(challenge.step||0)?'done':i===(challenge.step||0)?'next':''}"></i>`).join('');const fb=$('sgFeedback');if(fb&&challenge.last){const who=S.players.find(p=>p.id===challenge.last.pid);fb.textContent=challenge.last.ok?`${who?.name||'Captain'} · CORRECT SYSTEM ACTION`:`${who?.name||'Captain'} · INCORRECT — SEQUENCE RESET`;fb.style.color=challenge.last.ok?'#6cf0bc':'#ff9b73';}el.querySelectorAll('[data-choice]').forEach(b=>b.disabled=phase!=='live'||!!challenge.complete);}
+    if(sgGame)sgGame.setLive(phase==='live'&&!(challenge&&challenge.complete));
+    $('sgStatus').textContent = challenge&&sg.variant!=='strategy' ? `${(challenge.mechanic||'game').toUpperCase()} · TEAM ${prog}/${sg.need} · ERRORS ${challenge.errors||0}` : challenge ? `STRATEGIC VOTE ${prog}/${sg.need}` : sg.variant === 'hold' ? `HOLDING ${holders}/${sg.holdNeed} — hold together!` : sg.variant === 'mash' ? `YOUR TAPS: ${sgLocal}` : sg.variant === 'relay' ? `CAPTAINS READY: ${prog}/${sg.need}` : sg.variant === 'salvage' ? `YOUR SCANS: ${sg.per[me.id] || 0}/5 · TEAM ${prog}/${sg.need}` : phase === 'live' ? 'Tap as the ring closes!' : '';
+    if(challenge&&sg.variant==='strategy'){const next=challenge.choices.find(c=>c.id===challenge.next);const nx=$('sgNext');if(nx)nx.textContent=phase==='live'?'CHOOSE YOUR RESPONSE':'STANDBY · REVIEW THE OPTIONS';const steps=$('sgSteps');if(steps)steps.innerHTML=Array.from({length:challenge.length},(_,i)=>`<i class="${i<(challenge.step||0)?'done':i===(challenge.step||0)?'next':''}"></i>`).join('');const fb=$('sgFeedback');if(fb&&challenge.last){const who=S.players.find(p=>p.id===challenge.last.pid);fb.textContent=`${who?.name||'Captain'} · RESPONSE COMMITTED`;fb.style.color=challenge.last.ok?'#6cf0bc':'#ff9b73';}el.querySelectorAll('[data-choice]').forEach(b=>b.disabled=phase!=='live'||!!challenge.complete);}
 
     const r = sg.result; $('sgResult').innerHTML = r ? `<span style="color:${r.tier === 'fail' ? '#ff647f' : '#6cf0bc'}">${r.tier === 'fail' ? 'SURGE FAILED' : r.tier === 'perfect' ? 'PERFECT SURGE' : r.tier === 'success' ? 'SURGE SUCCESS' : 'PARTIAL SURGE'} · ${r.ratio}%</span><small>${esc(r.text)}</small>` : '';
     if (r && sgPhase === 'done' && !sg._rs) { sg._rs = 1; sfx(r.tier === 'fail' ? 'bad' : 'tech'); }

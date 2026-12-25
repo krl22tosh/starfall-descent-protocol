@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.27.1",
+  "version": "12.28.0",
   "private": true,
-  "description": "STARFALL 12.27.1 \u2014 Advisor building cards name the building, exact cost, where to build, and any shortfall; Android apps at server parity, GitHub Actions compiles both APKs.",
+  "description": "STARFALL 12.28.0 — Couch polish: broadcast/DirectCast picture fixed (galaxy+HUD+narration, standby slate), surge mini-games are actual canvas games (needle/lanes/tuning), TV app defaults 2D + MEDIUM with quality gating the expensive layers.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

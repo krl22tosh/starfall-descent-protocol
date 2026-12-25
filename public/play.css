@@ -711,3 +711,6 @@ button,select,input{border-radius:11px}
 .later-system summary em{font-style:normal;font-size:.66rem;color:var(--gold,#ffd166);letter-spacing:.08em}
 .later-badge{font-size:.62rem;color:var(--gold,#ffd166);letter-spacing:.08em;margin-left:8px}
 @media(max-width:650px){#modeChoice{grid-template-columns:1fr}}
+
+/* 12.28.0 surge mini-game canvas */
+.sg-game{width:100%;height:min(46vh,320px);display:block;border:1px solid var(--line);border-radius:12px;touch-action:none;background:#040a18}

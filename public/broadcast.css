@@ -14,23 +14,29 @@ html.sf-broadcast-mode body {
 }
 
 /* The HLS renderer captures this page, not the browser's window chrome.
-   Remove every interactive/browser-only prompt from the transmitted picture. */
+   Remove every interactive/browser-only prompt from the transmitted picture.
+   12.28.0 (Karl: DirectCast channel blank): the galaxy, top HUD bar and
+   narration/ticker footer ARE the broadcast picture, so they stay; the
+   empty view deck (a blue bar with no state behind it) and the side panels
+   go. No-state shows the standby slate below instead of a blank screen. */
 html.sf-broadcast-mode #browserTvFullscreen,
 html.sf-broadcast-mode #joinPanel,
 html.sf-broadcast-mode #appPanel,
-html.sf-broadcast-mode #lobby,
 html.sf-broadcast-mode #soundGate,
 html.sf-broadcast-mode #soundPill,
 html.sf-broadcast-mode #side,
-html.sf-broadcast-mode #bottom {
+html.sf-broadcast-mode #tvViewDeck {
   display: none !important;
+}
+html.sf-broadcast-mode #topbar,
+html.sf-broadcast-mode #bottom {
+  display: flex !important;
 }
 
 
 /* Keep the HLS capture free of STARFALL's interactive command chrome.
    Chromium window controls/address bars are outside the DOM and are not
    captured by the page renderer; these selectors remove the in-page toolbar. */
-html.sf-broadcast-mode #topbar,
 html.sf-broadcast-mode .sf3d-toggle,
 html.sf-broadcast-mode #dispBtn,
 html.sf-broadcast-mode #dispPanel,
@@ -92,3 +98,25 @@ html.sf-broadcast-mode #broadcastBug em {
   50% { opacity: .42; }
 }
 #broadcastBug { display: none; }
+
+/* Standby slate: no game state / no captains yet is a channel ident, never
+   a blank screen. Reuses #lobby (tv.js toggles .on), minus the QR prompts. */
+html.sf-broadcast-mode #lobby { display: none !important; }
+html.sf-broadcast-mode #lobby.on {
+  display: flex !important;
+  position: fixed; inset: 0; z-index: 40;
+  align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 38%, rgba(11,29,54,.55), rgba(2,5,13,.88) 75%);
+}
+html.sf-broadcast-mode #lobby .lobbyqrs,
+html.sf-broadcast-mode #lobbyUrl { display: none !important; }
+html.sf-broadcast-mode #lobby .lobbybox { text-align: center; color: #e9f8ff; }
+html.sf-broadcast-mode #lobby .lobbybox h1 {
+  font-size: clamp(2rem, 6vw, 4.5rem); letter-spacing: .18em; margin: .4rem 0;
+  text-shadow: 0 0 32px rgba(99,234,255,.55);
+}
+html.sf-broadcast-mode #lobby .lobbybox p::after {
+  content: "STANDBY — AWAITING CAPTAINS";
+  display: block; margin-top: 1rem;
+  font: 800 .8rem/1 system-ui, sans-serif; letter-spacing: .34em; color: #91b6ca;
+}
