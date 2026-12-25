@@ -1,6 +1,7 @@
 package com.starfalldescent.tv;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -191,6 +192,19 @@ public class MainActivity extends Activity {
         map = new WebView(this); map.setLayerType(View.LAYER_TYPE_HARDWARE, null); map.setBackgroundColor(Color.BLACK);
         WebSettings ws = map.getSettings(); ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true); ws.setMediaPlaybackRequiresUserGesture(false); ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE); ws.setSupportZoom(false); ws.setOffscreenPreRaster(true); ws.setAllowFileAccess(false); ws.setAllowContentAccess(false); ws.setAllowFileAccessFromFileURLs(false); ws.setAllowUniversalAccessFromFileURLs(false);
         map.addJavascriptInterface(new Object() {
+            // 12.28.2: device identity for the web graphics profile — Shield
+            // (Tegra) gets HIGH/GPU defaults, projector-class boxes stay lean.
+            @JavascriptInterface public String deviceInfo() {
+                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                long totalMemMb = 0; int memoryClassMb = 0;
+                if (am != null) { am.getMemoryInfo(mi); totalMemMb = mi.totalMem / (1024 * 1024); memoryClassMb = am.getMemoryClass(); }
+                return "{\"model\":\"" + json(Build.MODEL) + "\",\"manufacturer\":\"" + json(Build.MANUFACTURER)
+                    + "\",\"device\":\"" + json(Build.DEVICE) + "\",\"hardware\":\"" + json(Build.HARDWARE)
+                    + "\",\"board\":\"" + json(Build.BOARD) + "\",\"memoryClassMb\":" + memoryClassMb
+                    + ",\"totalMemMb\":" + totalMemMb + ",\"hardwareConcurrency\":" + Runtime.getRuntime().availableProcessors() + "}";
+            }
+            private String json(String v) { return v == null ? "" : v.replace("\\", "").replace("\"", ""); }
             @JavascriptInterface public void gameStateReady() { runOnUiThread(new Runnable() { @Override public void run() { mapError = false; if (mapMessage != null) mapMessage.setVisibility(View.GONE); } }); }
             @JavascriptInterface public void configureSubwave(final String url, final boolean enabled, final double volume) {
                 runOnUiThread(new Runnable() { @Override public void run() { MainActivity.this.configureSubwave(url, enabled, volume); } });

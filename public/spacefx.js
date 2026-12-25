@@ -3,6 +3,9 @@
   let canvas = document.getElementById('spacefx'); if (!canvas) return;
   const api = { ready: false, mode: 'canvas', enabled: true, draw: () => {} }; window.STARFALL_SPACEFX = api;
   let gl = null, program = null, buffer = null, ctx = null, w = 0, h = 0, dpr = 1, stars = [];
+  // 12.28.2: Shield-class profile raises the backdrop cap (GPU shader);
+  // lean/browser keep 1.0 so the projector never pays for it.
+  let dprCap = 1; try { dprCap = window.SFDeviceProfile.detect().defaults.spacefxDprCap; } catch (_) {}
   const vertex = 'attribute vec2 p; void main(){ gl_Position=vec4(p,0.0,1.0); }';
   const fragment = `precision mediump float; uniform vec2 res; uniform float time;
     float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -15,7 +18,7 @@
       float stars=step(.9975,hash(floor(uv*res*.34))); col+=vec3(.5,.72,1.)*stars*(.55+.45*sin(time*2.0+uv.x*80.));
       float vign=1.0-smoothstep(.35,1.5,length(p)); col*=.55+.45*vign; gl_FragColor=vec4(col,1.0); }`;
   function shader(type, source) { const s=gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s)); return s; }
-  function resize(){ dpr=Math.min(devicePixelRatio||1,1); w=innerWidth; h=innerHeight; canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr); canvas.style.width=w+'px'; canvas.style.height=h+'px'; if(gl)gl.viewport(0,0,canvas.width,canvas.height); if(ctx){ctx.setTransform(dpr,0,0,dpr,0,0);stars=Array.from({length:180},()=>({x:Math.random()*w,y:Math.random()*h,r:.3+Math.random()*1.1,a:.2+Math.random()*.65,s:.15+Math.random()*.6}));}}
+  function resize(){ dpr=Math.min(devicePixelRatio||1,dprCap); w=innerWidth; h=innerHeight; canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr); canvas.style.width=w+'px'; canvas.style.height=h+'px'; if(gl)gl.viewport(0,0,canvas.width,canvas.height); if(ctx){ctx.setTransform(dpr,0,0,dpr,0,0);stars=Array.from({length:180},()=>({x:Math.random()*w,y:Math.random()*h,r:.3+Math.random()*1.1,a:.2+Math.random()*.65,s:.15+Math.random()*.6}));}}
   try {
     gl=canvas.getContext('webgl',{alpha:false,antialias:false,powerPreference:'low-power'});
     if(gl){ program=gl.createProgram(); gl.attachShader(program,shader(gl.VERTEX_SHADER,vertex)); gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragment)); gl.linkProgram(program); if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link failed'); gl.useProgram(program);
@@ -26,6 +29,7 @@
   resize(); addEventListener('resize',resize,{passive:true});
   api.ready=true;
   api.setEnabled=v=>{api.enabled=!!v;canvas.style.display=api.enabled?'':'none';}; // 12.28.0: LOW quality stops the backdrop shader
+  api.setDprCap=v=>{const n=Math.max(.5,Math.min(2,Number(v)||1)); if(n!==dprCap){dprCap=n; resize();}}; // 12.28.2 profile/quality cap
   api.draw=(t)=>{ if(!api.ready||!api.enabled)return; if(gl){ gl.useProgram(program); gl.uniform2f(gl.getUniformLocation(program,'res'),canvas.width,canvas.height); gl.uniform1f(gl.getUniformLocation(program,'time'),t); gl.drawArrays(gl.TRIANGLE_STRIP,0,4); }
     else if(ctx){ ctx.clearRect(0,0,w,h); const g=ctx.createRadialGradient(w*.52,h*.48,0,w*.52,h*.48,Math.max(w,h)*.78); g.addColorStop(0,'#0a1d36');g.addColorStop(.52,'#050c1b');g.addColorStop(1,'#02050d');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
       [[.18,.28,.43,'100,50,190'],[.7,.62,.48,'30,105,190'],[.52,.15,.32,'190,55,145'],[.85,.2,.3,'25,175,165']].forEach(([x,y,r,c],i)=>{const px=w*(x+.012*Math.sin(t*.08+i)),py=h*(y+.015*Math.cos(t*.06+i));const a=ctx.createRadialGradient(px,py,0,px,py,w*r);a.addColorStop(0,`rgba(${c},.17)`);a.addColorStop(1,`rgba(${c},0)`);ctx.fillStyle=a;ctx.fillRect(0,0,w,h);});

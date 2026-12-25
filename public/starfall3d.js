@@ -5,7 +5,13 @@
   // crisp 2D map to 42% and rebuilds its whole mesh every 32ms — default to
   // 2D inside the Android TV app unless the user explicitly toggled 3D on.
   let savedMode=null; try { savedMode=localStorage.getItem('starfallGraphicsMode'); } catch (_) {}
-  if (!savedMode) savedMode = window.StarfallNative ? '2d' : '3d';
+  // 12.28.2: Shield-class profile defaults 3D on (GPU mesh, native DPR);
+  // lean TV app stays 2D. A stored toggle always wins (resolveMode).
+  const PROFILE = (() => { try { return window.SFDeviceProfile.detect(); } catch (_) { return null; } })();
+  const D3_DPR_CAP = PROFILE ? PROFILE.defaults.d3DprCap : 1.5;
+  const STAGE_OPACITY_3D = PROFILE ? PROFILE.defaults.stageOpacity3d : '.42';
+  savedMode = window.SFDeviceProfile ? window.SFDeviceProfile.resolveMode(savedMode, PROFILE && PROFILE.tier)
+    : (savedMode || (window.StarfallNative ? '2d' : '3d'));
   const api = { available: false, enabled: savedMode !== '2d', mode: savedMode === '2d' ? '2D' : '3D', render: () => false };
   window.STARFALL_3D = api;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -18,7 +24,7 @@
   const planetColors = { rocky:'#bd895d', ocean:'#318dc3', ice:'#b8e9f5', gas:'#c68a4e', ruins:'#9c78bd', forge:'#c65d32', beacon:'#ce687e' };
   const vertex = `attribute vec3 aPos; attribute vec3 aColor; attribute vec3 aNormal; uniform float uTilt; varying vec3 vColor; varying float vLight; void main(){ float y=aPos.y*cos(uTilt)+aPos.z*sin(uTilt); float z=aPos.y*sin(uTilt)-aPos.z*cos(uTilt); gl_Position=vec4(aPos.x,y,z,1.0); vColor=aColor; vec3 n=normalize(vec3(aNormal.x,aNormal.y*cos(uTilt)+aNormal.z*sin(uTilt),aNormal.y*sin(uTilt)-aNormal.z*cos(uTilt))); vLight=.48+.52*max(0.0,dot(n,normalize(vec3(-.35,.55,.76)))); }`;
   const fragment = `precision mediump float; varying vec3 vColor; varying float vLight; void main(){ gl_FragColor=vec4(vColor*(.72+.42*vLight),1.0); }`;
-  let gl, program, buffers, loc, canvas, source, parent, labels, labelCtx, lastW=0,lastH=0,pixelW=0,pixelH=0, tilt=.52, button, attempted=false, lastFrame=0, quality=2;
+  let gl, program, buffers, loc, canvas, source, parent, labels, labelCtx, lastW=0,lastH=0,pixelW=0,pixelH=0, tilt=.52, button, attempted=false, lastFrame=0, quality=2, d3DprCap=D3_DPR_CAP;
   function compile(type, src) { const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
   function init(canvasId, sourceId, parentId) {
     if(attempted)return api.available; attempted=true;
@@ -34,10 +40,10 @@
       loc={p:gl.getAttribLocation(program,'aPos'),c:gl.getAttribLocation(program,'aColor'),n:gl.getAttribLocation(program,'aNormal'),tilt:gl.getUniformLocation(program,'uTilt')};
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;display:'+(api.enabled?'block':'none');
-      source.style.opacity=api.enabled?'.42':'1'; source.style.transition='opacity .2s';
+      source.style.opacity=api.enabled?STAGE_OPACITY_3D:'1'; source.style.transition='opacity .2s';
       labels=document.createElement('canvas'); labels.setAttribute('aria-hidden','true'); labels.style.cssText='position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;display:'+(api.enabled?'block':'none'); parent.appendChild(labels); labelCtx=labels.getContext('2d');
       button=document.createElement('button'); button.type='button'; button.className='sf3d-toggle'; button.textContent=api.enabled?'3D VIEW':'2D VIEW'; button.setAttribute('aria-pressed',String(api.enabled)); button.title='Switch between 3D and classic 2D map';
-      button.addEventListener('click',()=>{api.enabled=!api.enabled; api.mode=api.enabled?'3D':'2D'; try{localStorage.setItem('starfallGraphicsMode',api.enabled?'3d':'2d');}catch(_){} canvas.style.display=api.enabled?'block':'none'; if(labels)labels.style.display=api.enabled?'block':'none'; source.style.opacity=api.enabled?'.42':'1'; button.textContent=api.enabled?'3D VIEW':'2D VIEW'; button.setAttribute('aria-pressed',String(api.enabled));});
+      button.addEventListener('click',()=>{api.enabled=!api.enabled; api.mode=api.enabled?'3D':'2D'; try{localStorage.setItem('starfallGraphicsMode',api.enabled?'3d':'2d');}catch(_){} canvas.style.display=api.enabled?'block':'none'; if(labels)labels.style.display=api.enabled?'block':'none'; source.style.opacity=api.enabled?STAGE_OPACITY_3D:'1'; button.textContent=api.enabled?'3D VIEW':'2D VIEW'; button.setAttribute('aria-pressed',String(api.enabled));});
       parent.appendChild(button);
       api.available=true; api.mode=api.enabled?'3D':'2D';
       const ro=typeof ResizeObserver!=='undefined'?new ResizeObserver(()=>resize()):null; if(ro)ro.observe(parent); else addEventListener('resize',resize,{passive:true}); resize();
@@ -45,7 +51,7 @@
       return true;
     } catch(err) { console.warn('STARFALL 3D renderer unavailable; using 2D fallback.',err); if(canvas)canvas.style.display='none'; if(source)source.style.opacity='1'; return false; }
   }
-  function resize(){ if(!canvas||!parent)return; const r=parent.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,1.5); const w=Math.max(1,Math.round(r.width)),h=Math.max(1,Math.round(r.height)),pw=Math.max(1,Math.round(w*dpr)),ph=Math.max(1,Math.round(h*dpr)); if(w===lastW&&h===lastH&&pw===pixelW&&ph===pixelH)return;lastW=w;lastH=h;pixelW=pw;pixelH=ph;canvas.width=pw;canvas.height=ph;if(labels){labels.width=pw;labels.height=ph;}if(gl)gl.viewport(0,0,pw,ph); }
+  function resize(){ if(!canvas||!parent)return; const r=parent.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,d3DprCap); const w=Math.max(1,Math.round(r.width)),h=Math.max(1,Math.round(r.height)),pw=Math.max(1,Math.round(w*dpr)),ph=Math.max(1,Math.round(h*dpr)); if(w===lastW&&h===lastH&&pw===pixelW&&ph===pixelH)return;lastW=w;lastH=h;pixelW=pw;pixelH=ph;canvas.width=pw;canvas.height=ph;if(labels){labels.width=pw;labels.height=ph;}if(gl)gl.viewport(0,0,pw,ph); }
   function makeMesh(){return {p:[],c:[],n:[]};}
   function tri(m,a,b,c,col,n){const C=rgb(col);for(const v of [a,b,c]){m.p.push(v[0],v[1],v[2]);m.c.push(C[0],C[1],C[2]);m.n.push(n[0],n[1],n[2]);}}
   function quad(m,a,b,c,d,col,n){tri(m,a,b,c,col,n);tri(m,a,c,d,col,n);}
@@ -83,6 +89,6 @@
     upload('p',mesh.p,3);upload('c',mesh.c,3);upload('n',mesh.n,3);gl.drawArrays(gl.TRIANGLES,0,mesh.p.length/3);
     if(labelCtx&&labels){const dpr=canvas.width/Math.max(1,w);labelCtx.setTransform(dpr,0,0,dpr,0,0);labelCtx.clearRect(0,0,w,h);labelCtx.textAlign='center';labelCtx.textBaseline='middle';labelCtx.lineJoin='round';const fs=clamp((Number(opts.tileSize)||24)*.28,8,15);labelCtx.font=`700 ${fs}px system-ui,sans-serif`;labelCtx.shadowColor='#020711';labelCtx.shadowBlur=4;Object.entries(tiles).forEach(([k,tile])=>{if(!tile||!tile.s||!tile.s.n)return;const parts=k.split(',').map(Number),q=Number.isFinite(tile.q)?tile.q:parts[0],r=Number.isFinite(tile.r)?tile.r:parts[1];if(seen.size&&!seen.has(`${q},${r}`))return;const p=project(q,r);if(!p||p.x<0||p.x>w||p.y<0||p.y>h)return;labelCtx.fillStyle='#d9efff';labelCtx.fillText(String(tile.s.n).slice(0,24),p.x,p.y+(Number(opts.tileSize)||24)*1.13);});(state.colonies||[]).forEach(c=>{const p=project(c.q,c.r);if(!p||p.x<0||p.x>w||p.y<0||p.y>h)return;labelCtx.fillStyle='#f4fbff';labelCtx.fillText(String(c.name||'COLONY').slice(0,22),p.x,p.y+(Number(opts.tileSize)||24)*1.32);});labelCtx.shadowBlur=0;}return true;
   }
-  api.setQuality=v=>{quality=Math.max(0,Math.min(2,Number(v)||0));const show=api.enabled&&quality>0;if(canvas)canvas.style.display=show?'block':'none';if(labels)labels.style.display=show?'block':'none';if(source)source.style.opacity=show?'.42':'1';};
-  api.init=init;api.render=render;api.setEnabled=v=>{api.enabled=!!v;api.mode=api.enabled?'3D':'2D';try{localStorage.setItem('starfallGraphicsMode',api.enabled?'3d':'2d');}catch(_){}const show=api.enabled&&quality>0;if(canvas)canvas.style.display=show?'block':'none';if(labels)labels.style.display=show?'block':'none';if(source)source.style.opacity=show?'.42':'1';if(button){button.textContent=api.enabled?'3D VIEW':'2D VIEW';button.setAttribute('aria-pressed',String(api.enabled));}};
+  api.setDprCap=v=>{const n=Math.max(.5,Math.min(2,Number(v)||1.5)); if(n!==d3DprCap){d3DprCap=n; lastW=0; resize();}}; api.setQuality=v=>{quality=Math.max(0,Math.min(2,Number(v)||0));const show=api.enabled&&quality>0;if(canvas)canvas.style.display=show?'block':'none';if(labels)labels.style.display=show?'block':'none';if(source)source.style.opacity=show?STAGE_OPACITY_3D:'1';};
+  api.init=init;api.render=render;api.setEnabled=v=>{api.enabled=!!v;api.mode=api.enabled?'3D':'2D';try{localStorage.setItem('starfallGraphicsMode',api.enabled?'3d':'2d');}catch(_){}const show=api.enabled&&quality>0;if(canvas)canvas.style.display=show?'block':'none';if(labels)labels.style.display=show?'block':'none';if(source)source.style.opacity=show?STAGE_OPACITY_3D:'1';if(button){button.textContent=api.enabled?'3D VIEW':'2D VIEW';button.setAttribute('aria-pressed',String(api.enabled));}};
 })();

@@ -9,6 +9,9 @@
   const stage = $('stage'), ctx = stage.getContext('2d');
   const BROADCAST = document.documentElement.classList.contains('sf-broadcast-mode');
   const NATIVE_TV = !!window.StarfallNative; // Android TV app (Shield/projector)
+  // 12.28.2: Shield-class = HIGH + GPU layers at native DPR; projector/unknown
+  // TV stays lean MEDIUM/2D; browser unchanged. Stored choices win.
+  const PROFILE = (() => { try { return window.SFDeviceProfile.detect(); } catch (_) { return { tier: NATIVE_TV ? 'lean' : 'browser', label: NATIVE_TV ? 'TV \u00b7 LEAN' : 'BROWSER', defaults: { q: NATIVE_TV ? 1 : 2 } }; } })();
   let S = null, vis = new Set(), first = true, lastFx = 0, W = 0, H = 0, dpr = 1, size = 30, ox = 0, oy = 0, T = 0, dprBudget = 8.3e6, dprMin = 1, mapBox = { x: 0, y: 0, w: 0, h: 0 };
   let stat = null, statOld = null, statFade = 1, statDirty = true, lastTileCount = -1, bgLayer = null, starLayer = null, vignette = null;
   const anims = {}, ghosts = {}, cursors = {}, fxQueue = [], bannerQ = [], parts = [], floats = [], rings = [], beams = [];
@@ -380,8 +383,10 @@
   const store = { get(k, d) { try { return localStorage.getItem(k) || d; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
   const pref = { gfx: store.get('sfTvGfx', 'auto'), pal: store.get('sfTvPal', 'std'), text: store.get('sfTvText', 'normal') };
   const QLV = [{ name: 'LOW', glow: 0, parts: .25, cap: 140, fancy: false }, { name: 'MEDIUM', glow: .5, parts: .6, cap: 320, fancy: true }, { name: 'HIGH', glow: 1, parts: 1, cap: 700, fancy: true }];
-  // 12.28.0: TV app starts MEDIUM in auto; adaptive quality can still climb.
-  let qLevel = pref.gfx === 'low' ? 0 : pref.gfx === 'medium' ? 1 : pref.gfx === 'high' ? 2 : (REDUCED || (typeof NATIVE_TV !== 'undefined' && NATIVE_TV) ? 1 : 2), qGood = 0, qLastDrop = -1e9, qAcc = 0, qN = 0, qT = 0;
+  // 12.28.2: auto quality starts at the device profile (Shield HIGH,
+  // projector MEDIUM, browser HIGH); adaptive quality still steps it.
+  const autoQ = () => window.SFDeviceProfile ? window.SFDeviceProfile.resolveQuality(pref.gfx, typeof PROFILE !== 'undefined' ? PROFILE.tier : 'browser', REDUCED) : (pref.gfx === 'low' ? 0 : pref.gfx === 'medium' ? 1 : pref.gfx === 'high' ? 2 : (REDUCED || (typeof NATIVE_TV !== 'undefined' && NATIVE_TV) ? 1 : 2));
+  let qLevel = autoQ(), qGood = 0, qLastDrop = -1e9, qAcc = 0, qN = 0, qT = 0, fpsShown = 0, fpsEma = 0, chipT = 0;
   const Q = () => QLV[qLevel];
   { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur'); // one choke point throttles every glow draw
     if (d && d.set) Object.defineProperty(ctx, 'shadowBlur', { configurable: true, get() { return d.get.call(ctx); }, set(v) { d.set.call(ctx, (Number(v) || 0) * Q().glow); } }); }
@@ -390,14 +395,20 @@
     document.documentElement.classList.toggle('tv-large', pref.text === 'large');
     if (typeof statDirty !== 'undefined') statDirty = true;
     if (typeof onQualityChanged === 'function') onQualityChanged();
-    const chip = document.getElementById('dispState'); if (chip) chip.textContent = `GRAPHICS ${pref.gfx === 'auto' ? 'AUTO · ' : ''}${Q().name}  ·  PALETTE ${pref.pal === 'cb' ? 'COLOUR-BLIND SAFE' : 'STANDARD'}  ·  TEXT ${pref.text === 'large' ? 'LARGE' : 'NORMAL'}  ·  VIEW ${viewMode === 'full' ? 'FULL MAP' : 'AUTO FRAME'}`;
+    updateDispChip();
+  }
+  function updateDispChip() { // 12.28.2: profile + live fps so Karl can verify Shield vs projector
+    const chip = document.getElementById('dispState'); if (!chip) return;
+    chip.textContent = `${typeof PROFILE !== 'undefined' ? PROFILE.label : 'BROWSER'}  \u00b7  GRAPHICS ${pref.gfx === 'auto' ? 'AUTO \u00b7 ' : ''}${Q().name}${fpsShown ? `  \u00b7  ${fpsShown} FPS` : ''}  \u00b7  PALETTE ${pref.pal === 'cb' ? 'COLOUR-BLIND SAFE' : 'STANDARD'}  \u00b7  TEXT ${pref.text === 'large' ? 'LARGE' : 'NORMAL'}  \u00b7  VIEW ${typeof viewMode !== 'undefined' && viewMode === 'full' ? 'FULL MAP' : 'AUTO FRAME'}`;
   }
   const cyc = (list, cur) => list[(list.indexOf(cur) + 1) % list.length];
-  function cycleGfx() { pref.gfx = cyc(['auto', 'low', 'medium', 'high'], pref.gfx); store.set('sfTvGfx', pref.gfx); qLevel = pref.gfx === 'low' ? 0 : pref.gfx === 'medium' ? 1 : pref.gfx === 'high' ? 2 : (typeof NATIVE_TV !== 'undefined' && NATIVE_TV ? 1 : 2); qLastDrop = -1e9; qGood = 0; applyPrefs(); }
+  function cycleGfx() { pref.gfx = cyc(['auto', 'low', 'medium', 'high'], pref.gfx); store.set('sfTvGfx', pref.gfx); qLevel = autoQ(); qLastDrop = -1e9; qGood = 0; applyPrefs(); }
   function cyclePal() { pref.pal = pref.pal === 'cb' ? 'std' : 'cb'; store.set('sfTvPal', pref.pal); applyPrefs(); }
   function cycleText() { pref.text = pref.text === 'large' ? 'normal' : 'large'; store.set('sfTvText', pref.text); applyPrefs(); }
   /** Adaptive quality: step down fast when the screen cannot hold ~38 fps, step back up slowly and never right after a drop. */
   function qualityTick(dt) {
+    if (dt > 0) { fpsEma = fpsEma ? fpsEma * .95 + (1 / dt) * .05 : 1 / dt; chipT += dt;
+      if (chipT >= 1) { chipT = 0; const f = Math.round(fpsEma); if (f !== fpsShown) { fpsShown = f; const p = document.getElementById('dispPanel'); if (p && p.classList && p.classList.contains('open')) updateDispChip(); } } }
     if (pref.gfx !== 'auto') return; qAcc += dt; qN++; qT += dt; if (qT < 2) return;
     const avg = qAcc / qN, fps = 1 / Math.max(.001, avg); qAcc = 0; qN = 0; qT = 0;
     if (fps < 38 && qLevel > 0) { qLevel--; qLastDrop = T; qGood = 0; applyPrefs(); }
@@ -426,6 +437,11 @@
     // MEDIUM slows the 3D rebuild; statView throttle is per-level in frame().
     try { if (window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.setEnabled) window.STARFALL_SPACEFX.setEnabled(qLevel > 0); } catch (_) {}
     try { if (window.STARFALL_3D && window.STARFALL_3D.setQuality) window.STARFALL_3D.setQuality(qLevel); } catch (_) {}
+    // 12.28.2: native-DPR WebGL caps only on the high profile at HIGH;
+    // stepping quality down sheds resolution on the GPU layers too.
+    const hi = typeof PROFILE !== 'undefined' && PROFILE.tier === 'high' && qLevel === 2;
+    try { if (window.STARFALL_3D && window.STARFALL_3D.setDprCap) window.STARFALL_3D.setDprCap(hi ? PROFILE.defaults.d3DprCap : 1.5); } catch (_) {}
+    try { if (window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.setDprCap) window.STARFALL_SPACEFX.setDprCap(hi ? PROFILE.defaults.spacefxDprCap : 1); } catch (_) {}
     if (W) { const nd = pickDpr(); if (Math.abs(nd - dpr) > .04) layout(); } }
 
   /* Label manager: every label asks for a spot at a constant on-screen size; highest priority wins, overlaps are dropped. */
