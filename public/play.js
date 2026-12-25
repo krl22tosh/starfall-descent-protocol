@@ -381,7 +381,12 @@
       const p = P(tl.q, tl.r); if (p.x < -s * 2 || p.y < -s * 2 || p.x > CW + s * 2 || p.y > CH + s * 2) continue;
       const k = key(tl.q, tl.r), t = S.tiles[k]; hexPath(g, p.x, p.y, s * .97);
       if (!t) { g.fillStyle = '#050b16'; g.fill(); g.strokeStyle = '#0d2236'; g.lineWidth = 1; g.stroke(); continue; }
+      /* 12.30.0 Phase 2: deep void is ocean (near-black, no board feel),
+       * rim shoals read as shallows, galaxy hue tints its continent. */
+      if (t.deepVoid) { g.fillStyle = t.shoal != null ? '#0a1a2e' : '#010309'; g.fill(); if (t.t !== 'nebula' && t.t !== 'asteroid') { if (!vis.has(k)) { hexPath(g, p.x, p.y, s * .97); g.fillStyle = '#02060ecc'; g.fill(); } continue; } }
       const palette=terrainColor[t.t]||terrainColor.void,shade=g.createLinearGradient(p.x-s*.8,p.y-s,p.x+s*.75,p.y+s);shade.addColorStop(0,palette[0]);shade.addColorStop(1,palette[1]);g.fillStyle=shade;g.fill();
+      const galTint = t.gal != null && t.gal >= 0 && S.universeMap ? (S.universeMap.galaxies || []).find(x => x.id === t.gal) : null;
+      if (galTint) { g.fillStyle = `hsla(${galTint.hue},80%,55%,.08)`; g.fill(); }
       if (t.o) { g.fillStyle = territoryColor(t.o) + '26'; g.fill(); }
       hexPath(g,p.x,p.y,s*.9);g.strokeStyle='rgba(190,230,255,.26)';g.lineWidth=1;g.stroke();g.beginPath();g.moveTo(p.x-s*.68,p.y-s*.48);g.lineTo(p.x+s*.48,p.y-s*.48);g.strokeStyle='rgba(255,255,255,.09)';g.stroke();
       if(t.t==='nebula'){g.save();hexPath(g,p.x,p.y,s*.86);g.clip();for(let i=0;i<3;i++){const a=tileHash(tl.q+i,tl.r)*6.28,dx=Math.cos(a)*s*.25,dy=Math.sin(a)*s*.22;g.strokeStyle=i%2?'#8ceaff44':'#dda2ff44';g.lineWidth=s*.12;g.beginPath();g.ellipse(p.x+dx,p.y+dy,s*.56,s*.2,a,0,4.8);g.stroke()}g.restore()}
@@ -438,6 +443,16 @@
     });
     if(placementMode){const city=S.colonies.find(c=>c.id===placementMode.cityId);if(city){const radius=city.territoryRadius||1;Object.entries(S.tiles).forEach(([tk,t])=>{const pos=SFx.parse(tk);if(validBuildingHex(city,mode,pos,t)){const pp=P(pos.q,pos.r);g.save();g.strokeStyle='#6cf0bc';g.fillStyle='#6cf0bc18';g.lineWidth=2;g.shadowColor='#6cf0bc';g.shadowBlur=8;hexPath(g,pp.x,pp.y,s*.91);g.fill();g.stroke();g.restore();}});}}
     drawCombatFx(g, s);
+    /* Universe chip: which continent you're on + unresolved signals east. */
+    if (S.universeMap && S.universeMap.multi) {
+      const gals = S.universeMap.galaxies || [], home = gals.find(x => x.role === 'home');
+      const signals = gals.filter(x => !x.discovered).length;
+      const label = `${(home && home.name || 'HOME GALAXY').toUpperCase()}${signals ? ` · ${signals} UNRESOLVED SIGNAL${signals > 1 ? 'S' : ''} ACROSS THE VOID` : ''}`;
+      g.save(); g.font = '800 10px sans-serif'; const w = g.measureText(label).width + 18;
+      g.fillStyle = 'rgba(3,13,27,.82)'; g.strokeStyle = 'rgba(111,218,255,.45)'; g.lineWidth = 1;
+      g.beginPath(); g.roundRect(8, CH - 34, w, 24, 7); g.fill(); g.stroke();
+      g.fillStyle = '#cfeaff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(label, 17, CH - 21); g.restore();
+    }
     if (sel) { const p = P(sel.q, sel.r); g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.shadowColor = '#ffd166'; g.shadowBlur = 10; hexPath(g, p.x, p.y, s * .98); g.stroke(); g.shadowBlur = 0; }
     if (window.STARFALL_3D) { if (!window.STARFALL_3D.available) window.STARFALL_3D.init('map3d','map','mapwrap'); if (window.STARFALL_3D.available) window.STARFALL_3D.render(S,(q,r)=>P(q,r),{time:T,tileSize:s}); }
   }

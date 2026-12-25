@@ -75,7 +75,7 @@ test('12.26 spread-out crews: camera follows action, then whole galaxy when quie
   h.resetFrameLog(); h.frames(60); const actionZ = Math.max(...h.log.scales);
   h.frames(900); h.resetFrameLog(); h.frames(60); const quietZ = Math.max(...h.log.scales);
   assert.ok(actionZ > 1.3, `action framing zoomed in (z=${actionZ.toFixed(1)})`);
-  assert.ok(quietZ < 1.3, `quiet whole-galaxy zoom (z=${quietZ.toFixed(1)})`);
+  assert.ok(quietZ < 1.45 && quietZ < actionZ, `quiet resting zoom = home continent, not action framing (z=${quietZ.toFixed(1)})`); // 12.30 Phase 2: resting view frames the home galaxy
 });
 
 test('12.16.1 each captain with a Settler Convoy gets a pulsing closest-site marker on the shared screen', () => {

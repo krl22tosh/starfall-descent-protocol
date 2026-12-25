@@ -819,7 +819,7 @@ test('7.2 public map state never fog-hides an owned fleet even outside sensor vi
 
 test('8.0 rival civilizations start with equivalent expeditionary openings and found colonies through settlers', () => {
   const Turn=require('../turn'),g=E.createGame(880001,[{name:'Pioneer',class:'Vanguard'}]);
-  assert.equal(g.colonies.length,0);assert.equal(g.strongholds.length,0);
+  assert.equal(g.colonies.length,0);assert.ok(g.strongholds.every(s=>s.dormant&&s.gal>0),'12.30: only dormant distant-galaxy strongholds at start');
   for(const fid of ['choir','syndicate','helix']){
     const units=g.fleets.filter(f=>f.owner===fid);assert.equal(units.length,2);
     assert.ok(units.some(f=>f.unitDesign==='settler'));assert.ok(units.some(f=>f.unitDesign!=='settler'));

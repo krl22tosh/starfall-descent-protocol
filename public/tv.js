@@ -79,6 +79,101 @@
     g.strokeStyle = lt + 'bb'; g.lineWidth = Math.max(1, r * .07); g.shadowColor = lt; g.shadowBlur = r * .45; g.beginPath(); g.arc(x, y, r * .97, -2.1, 1.2); g.stroke(); g.shadowBlur = 0;
     const shade = g.createLinearGradient(x - r * .15, y - r, x + r, y + r * .25); shade.addColorStop(0, '#0000'); shade.addColorStop(1, '#02061088'); g.fillStyle = shade; g.beginPath(); g.arc(x, y, r * .96, 0, 7); g.fill();
   }
+  /* 12.30.0 Phase 2: galaxies as continents. Public universeMap carries the
+   * home silhouette in full and distant galaxies as unresolved smudges
+   * until discovered (name + mask then, never per-tile detail). */
+  const galaxiesOf = () => (S && S.universeMap && S.universeMap.galaxies) || [];
+  const galaxyById = id => galaxiesOf().find(g => g.id === id) || null;
+  function maskGalaxyAt(q, r) {
+    const col = q + Math.floor(r / 2), mx = Math.floor(col / 3), my = Math.floor(r / 3);
+    if (mx < 0 || mx >= 40 || my < 0 || my >= 24) return null;
+    for (const gal of galaxiesOf()) {
+      if (!gal.mask || !gal.mask[my]) continue;
+      const ch = gal.mask[my][mx];
+      if (ch === '#' || ch === '+') return gal;
+    }
+    return null;
+  }
+  let universeLayer = null, universeSig = '';
+  function bakeUniverseLayer() {
+    const gals = galaxiesOf();
+    const owned = Object.entries(S.tiles || {}).filter(([, t]) => t.o).map(([k, t]) => k + t.o).join('|');
+    const sig = gals.map(g => g.id + ':' + (g.discovered ? 1 : 0) + ':' + g.hue).join(',') + '|' + owned.length + '|' + hash(owned.length, S.turn);
+    if (universeLayer && sig === universeSig) return universeLayer;
+    universeSig = sig;
+    const c = document.createElement('canvas'); c.width = 960; c.height = 540;
+    const g = c.getContext('2d');
+    const cw = 960 / 40, ch = 540 / 24;
+    for (const gal of gals) {
+      if (gal.discovered && gal.mask) {
+        for (let my = 0; my < 24; my++) for (let mx = 0; mx < 40; mx++) {
+          const cell = gal.mask[my][mx];
+          if (cell === '.') continue;
+          g.fillStyle = `hsla(${gal.hue},85%,${cell === '#' ? 62 : 48}%,${cell === '#' ? .34 : .2})`;
+          g.fillRect(mx * cw - 1, my * ch - 1, cw + 2, ch + 2);
+        }
+      } else if (!gal.discovered) {
+        /* Unresolved signal: a soft smudge, no silhouette, no name. */
+        const cx = (gal.centre.q + Math.floor(gal.centre.r / 2)) / SFx.W * 960;
+        const cy = gal.centre.r / SFx.H * 540, rad = Math.max(26, gal.radius / SFx.W * 960);
+        const gr = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
+        gr.addColorStop(0, `hsla(${gal.hue},80%,65%,.4)`);
+        gr.addColorStop(.6, `hsla(${gal.hue},80%,55%,.16)`);
+        gr.addColorStop(1, `hsla(${gal.hue},80%,55%,0)`);
+        g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rad, 0, 7); g.fill();
+      }
+    }
+    /* Territory washes: owned explored hexes aggregated to mask cells. */
+    const wash = {};
+    for (const [k, t] of Object.entries(S.tiles || {})) {
+      if (!t.o) continue;
+      const { q, r } = SFx.parse(k), col = q + Math.floor(r / 2);
+      const cell = Math.floor(col / 3) + ',' + Math.floor(r / 3) + '|' + t.o;
+      wash[cell] = (wash[cell] || 0) + 1;
+    }
+    for (const cell in wash) {
+      const [mx, my, own] = [Number(cell.split(',')[0]), Number(cell.split(',')[1].split('|')[0]), cell.split('|')[1]];
+      g.fillStyle = territoryColor(own) + '55';
+      g.fillRect(mx * cw, my * ch, cw, ch);
+    }
+    universeLayer = c;
+    return c;
+  }
+  function drawUniverseLayer() {
+    const layer = bakeUniverseLayer();
+    const x0 = ox - S3 * size * .5, y0 = oy - size * .75;
+    ctx.drawImage(layer, x0, y0, S3 * size * SFx.W, 1.5 * size * SFx.H);
+    /* Capital stars + flagship/threat pips + galaxy labels (live, few). */
+    ctx.save(); ctx.textAlign = 'center';
+    for (const gal of galaxiesOf()) {
+      const p = P(gal.centre.q, gal.centre.r);
+      ctx.fillStyle = gal.discovered ? `hsl(${gal.hue},90%,82%)` : 'rgba(185,212,232,.75)';
+      ctx.font = `800 ${Math.max(11, size * 1.5) / cam.z}px "Segoe UI",sans-serif`;
+      ctx.shadowColor = '#000'; ctx.shadowBlur = 6;
+      ctx.fillText(gal.discovered ? String(gal.name).toUpperCase() : 'UNRESOLVED GALACTIC SIGNAL', p.x, p.y - size * 5.4);
+      if (gal.discovered && gal.characterLabel) {
+        ctx.font = `600 ${Math.max(9, size * 1.05) / cam.z}px "Segoe UI",sans-serif`;
+        ctx.fillStyle = 'rgba(185,212,232,.85)';
+        ctx.fillText(String(gal.characterLabel).toUpperCase(), p.x, p.y - size * 2.0);
+      }
+    }
+    ctx.shadowBlur = 0;
+    for (const c of S.colonies || []) {
+      if (!c.capital) continue;
+      const p = P(c.q, c.r), col = c.ownerPid ? pcol(c.ownerPid) : (FC[c.ownerFaction] || '#ffd166');
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.2, size * .32), 0, 7); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / cam.z; ctx.stroke();
+    }
+    for (const f of S.fleets || []) {
+      if (f.hp <= 0) continue;
+      const threat = f.owner === 'leviathan' || f.type === 'leviathan';
+      if (!threat && f.owner !== 'terran') continue;
+      const p = P(f.q, f.r);
+      ctx.fillStyle = threat ? '#ff3b5c' : pcol(f.playerId);
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1.8, size * (threat ? .42 : .24)), 0, 7); ctx.fill();
+    }
+    ctx.restore();
+  }
   const statPool = [null, null], viewPool = [null]; let statFlip = 0;
   function pooledCanvas(pool, i) { // 12.28.0: reuse static-layer canvases instead of allocating a fullscreen canvas per rebuild (GC churn on 1GB projector)
     let c = pool[i];
@@ -102,15 +197,34 @@
       const k = SFx.key(tl.q, tl.r), t = S.tiles[k], p = P(tl.q, tl.r), seen = vis.has(k);
       if (offscreen(p)) continue;
       hexPath(g, p.x, p.y, size * .985);
-      if (!t) { g.fillStyle = ART.TILE_FILL.unseen; g.fill(); g.strokeStyle = 'rgba(30,70,100,.18)'; g.lineWidth = 1; g.stroke(); continue; }
+      if (!t) {
+        /* Unexplored: home/discovered continent silhouette stays readable,
+         * everything else is deep-void ocean — no board grid in the void. */
+        const gal = maskGalaxyAt(tl.q, tl.r);
+        if (gal) {
+          g.fillStyle = `hsla(${gal.hue},70%,32%,.34)`; g.fill();
+          g.strokeStyle = 'rgba(30,70,100,.18)'; g.lineWidth = 1; g.stroke();
+        } else {
+          g.fillStyle = 'rgba(1,3,9,.92)'; g.fill();
+          if (hash(tl.q, tl.r) > .93) { g.fillStyle = 'rgba(190,220,255,.5)'; g.fillRect(p.x, p.y, 1.3, 1.3); }
+        }
+        continue;
+      }
+      if (t.deepVoid) {
+        g.fillStyle = t.shoal != null ? 'rgba(16,34,58,.66)' : 'rgba(1,3,9,.94)'; g.fill();
+        if (hash(tl.q, tl.r) > .9) { g.fillStyle = 'rgba(190,220,255,.55)'; g.fillRect(p.x, p.y, 1.4, 1.4); }
+        if (t.t !== 'nebula' && t.t !== 'asteroid') continue;
+      }
       const fill = ART.TILE_FILL[t.t] || ART.TILE_FILL.void;
       g.fillStyle = fill; g.fill();
+      const galTint = t.gal != null && t.gal >= 0 ? galaxyById(t.gal) : null;
+      if (galTint) { g.fillStyle = `hsla(${galTint.hue},80%,55%,.07)`; g.fill(); }
       if (t.t === 'nebula') { g.save(); hexPath(g, p.x, p.y, size * .96); g.clip(); for (let i = 0; i < 3; i++) { const a = hash(tl.q + i, tl.r * 7) * 6.28, d = size * .4 * hash(tl.r, tl.q + i), cx = p.x + Math.cos(a) * d, cy = p.y + Math.sin(a) * d, gr = g.createRadialGradient(cx, cy, 0, cx, cy, size * .9); gr.addColorStop(0, i % 2 ? 'rgba(80,200,230,.3)' : 'rgba(210,100,255,.32)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fill(); }
         for (let i = 0; i < 4; i++) { const yy = p.y - size * .55 + i * size * .34, sway = (hash(tl.q + i, tl.r) - .5) * size * .8; g.beginPath(); g.moveTo(p.x - size, yy + sway); g.bezierCurveTo(p.x - size * .35, yy - size * .26, p.x + size * .3, yy + size * .24, p.x + size, yy - sway); g.strokeStyle = i % 2 ? 'rgba(100,220,255,.25)' : 'rgba(232,142,255,.2)'; g.lineWidth = Math.max(1, size * .035); g.shadowColor = i % 2 ? '#63eaff' : '#d36bff'; g.shadowBlur = size * .2; g.stroke(); } g.restore(); }
       if(t.cityBuilding){const id=t.cityBuilding.buildingId,col=ART.BUILDING[id]||'#8fc8d9';g.save();hexPath(g,p.x,p.y,size*.94);g.fillStyle=col+'35';g.fill();g.strokeStyle=col;g.lineWidth=Math.max(2,size*.055);g.stroke();g.clip();g.fillStyle='#071522';g.fillRect(p.x-size*.55,p.y+size*.38,size*1.1,size*.55);const h=size*(.28+(hash(tl.q,tl.r)*.12)),w=size*.43;g.fillStyle=col;g.shadowColor=col;g.shadowBlur=size*.18;g.fillRect(p.x-w/2,p.y-h*.15,w,h);g.fillRect(p.x-w*.72,p.y+h*.18,w*.34,h*.55);g.fillRect(p.x+w*.38,p.y+h*.12,w*.34,h*.62);g.shadowBlur=0;g.fillStyle='#eafaff';for(let yy=p.y-h*.05;yy<p.y+h*.65;yy+=Math.max(4,size*.17))for(let xx=p.x-w*.3;xx<p.x+w*.3;xx+=Math.max(4,size*.18))g.fillRect(xx,yy,Math.max(2,size*.055),Math.max(2,size*.07));g.restore();}
       if(t.structure){g.save();g.fillStyle=t.structure.id==='extractor'?'#ffd166':'#8df5b7';g.strokeStyle='#071522';g.lineWidth=1;g.font=`900 ${Math.max(9,size*.4)}px sans-serif`;g.textAlign='center';g.fillText(t.structure.id==='extractor'?'⛏':'⬡',p.x+size*.36,p.y-size*.34);g.restore();}
       if (t.o) { g.fillStyle = territoryColor(t.o) + '24'; g.fill(); }
-      g.strokeStyle = 'rgba(70,150,195,.42)'; g.lineWidth = 1; hexPath(g, p.x, p.y, size * .985); g.stroke();
+      if (!t.deepVoid) { g.strokeStyle = 'rgba(70,150,195,.42)'; g.lineWidth = 1; hexPath(g, p.x, p.y, size * .985); g.stroke(); }
       if (t.t === 'asteroid') { g.save(); hexPath(g, p.x, p.y, size * .94); g.clip(); for (let i = 0; i < 9; i++) { const a = hash(tl.q * 3 + i, tl.r) * 6.28, d = size * .62 * Math.sqrt(hash(tl.r + i, tl.q * 5)), rad = size * (.035 + hash(i + 3, tl.q + tl.r) * .075), rx = p.x + Math.cos(a) * d, ry = p.y + Math.sin(a) * d; g.fillStyle = `rgba(${125 + hash(i, tl.q) * 80 | 0},${135 + hash(i, tl.r) * 60 | 0},165,.9)`; g.beginPath(); for (let j = 0; j < 7; j++) { const an = j * Math.PI * 2 / 7, rr = rad * (.72 + hash(i + j, tl.q + tl.r) * .55); g.lineTo(rx + Math.cos(an) * rr, ry + Math.sin(an) * rr); } g.closePath(); g.fill(); g.strokeStyle = 'rgba(220,235,255,.18)'; g.lineWidth = 1; g.stroke(); g.fillStyle = '#0a1020aa'; g.beginPath(); g.ellipse(rx + rad * .16, ry + rad * .2, rad * .38, rad * .24, a, 0, 7); g.fill(); } g.restore(); }
       if (t.t === 'system' && t.s) {
         if (!(S.colonies.some(cc => cc.q === tl.q && cc.r === tl.r) || S.strongholds.some(ss => ss.q === tl.q && ss.r === tl.r))) {
@@ -362,7 +476,7 @@
         const urg = S.doom.spawned ? 1 : 1 - S.doom.left / Math.max(1, S.doom.turn);
         for (let i = 0; i < 3; i++) { const ph = (T * (.4 + urg * .8) + i / 3) % 1; ctx.strokeStyle = `rgba(255,70,100,${(1 - ph) * (.35 + urg * .55)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, size * (.5 + ph * 2.4), 0, 7); ctx.stroke(); }
         ctx.save(); ctx.translate(x, y); ctx.rotate(-.5); ctx.fillStyle = '#5b1020'; ctx.strokeStyle = '#ff8a9b'; ctx.lineWidth = 1.5; ctx.shadowColor = '#ff3b5c'; ctx.shadowBlur = 10; poly([[1.1, 0], [.3, .3], [-.1, .22], [-.35, .6], [-.8, .3], [-.9, -.2], [-.3, -.35], [.4, -.25]], size * .55); ctx.fill(); ctx.stroke(); ctx.restore();
-        ctx.font = `800 ${Math.max(8, size * .27)}px "Segoe UI",sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#ffb3c0'; ctx.fillText('THE SHATTERED SIGNAL', x, y + size * .95);
+        ctx.font = `800 ${Math.max(9, size * 1.6) / cam.z}px "Segoe UI",sans-serif`; /* screen-constant at any zoom */ ctx.textAlign = 'center'; ctx.fillStyle = '#ffb3c0'; ctx.fillText('THE SHATTERED SIGNAL', x, y + size * .95);
       } else if (t.a) {
         const a = .6 + .4 * Math.sin(T * 3 + q * 2); glowDot(x, y, size * .8, '#ffd166', .35 * a);
         ctx.save(); ctx.translate(x, y); ctx.rotate(T); ctx.fillStyle = '#ffe9a8'; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 10; poly([[0, -1], [.25, -.25], [1, 0], [.25, .25], [0, 1], [-.25, .25], [-1, 0], [-.25, -.25]], size * .3 * (.8 + .2 * a)); ctx.fill(); ctx.restore();
@@ -404,7 +518,7 @@
   function updateDispChip() {
     const chip = document.getElementById('dispState'); if (!chip) return;
     const detail = window.STARFALL_3D && window.STARFALL_3D.effective ? 'DIORAMA' : 'FLAT';
-    chip.textContent = `${typeof PROFILE !== 'undefined' ? PROFILE.label : 'BROWSER'}  \u00b7  GRAPHICS ${pref.gfx === 'auto' ? 'AUTO \u00b7 ' : ''}${Q().name}${fpsShown ? `  \u00b7  ${fpsShown} FPS` : ''}  \u00b7  DPR ${(typeof dpr !== 'undefined' ? dpr : 1).toFixed(2)}  \u00b7  LAYERS ${layerCount()}  \u00b7  DETAIL ${detail}  \u00b7  PALETTE ${pref.pal === 'cb' ? 'COLOUR-BLIND SAFE' : 'STANDARD'}  \u00b7  TEXT ${pref.text === 'large' ? 'LARGE' : 'NORMAL'}  \u00b7  VIEW ${typeof viewMode !== 'undefined' && viewMode === 'full' ? 'FULL MAP' : 'AUTO FRAME'}`;
+    chip.textContent = `${typeof PROFILE !== 'undefined' ? PROFILE.label : 'BROWSER'}  \u00b7  GRAPHICS ${pref.gfx === 'auto' ? 'AUTO \u00b7 ' : ''}${Q().name}${fpsShown ? `  \u00b7  ${fpsShown} FPS` : ''}  \u00b7  DPR ${(typeof dpr !== 'undefined' ? dpr : 1).toFixed(2)}  \u00b7  LAYERS ${layerCount()}  \u00b7  DETAIL ${detail}  \u00b7  PALETTE ${pref.pal === 'cb' ? 'COLOUR-BLIND SAFE' : 'STANDARD'}  \u00b7  TEXT ${pref.text === 'large' ? 'LARGE' : 'NORMAL'}  \u00b7  VIEW ${typeof viewMode !== 'undefined' && viewMode === 'full' ? 'FULL MAP' : typeof viewMode !== 'undefined' && viewMode === 'universe' ? 'UNIVERSE' : 'AUTO FRAME · HOME'}`;
   }
   const cyc = (list, cur) => list[(list.indexOf(cur) + 1) % list.length];
   function cycleGfx() { pref.gfx = cyc(['auto', 'low', 'medium', 'high'], pref.gfx); store.set('sfTvGfx', pref.gfx); qLevel = autoQ(); qLastDrop = -1e9; qGood = 0; applyPrefs(); }
@@ -486,20 +600,30 @@
     const m = size * S3 * MARGIN_HEX, w = (x1 - x0) + 2 * m, h = (y1 - y0) + 2 * m * .9, z = Math.min(mapBox.w / w, mapBox.h / h), step = size * S3 * .5;
     return { x: Math.round(((x0 + x1) / 2) / step) * step, y: Math.round(((y0 + y1) / 2) / step) * step, z: Math.max(1.08, Math.round(Math.min(z, MAX_EFF / size) * 20) / 20) };
   }
+  function homeGalaxyFrame() {
+    const home = galaxyById(0);
+    if (!home || !home.bounds || !(S.universeMap && S.universeMap.multi)) return null;
+    const b = home.bounds;
+    const tl = P(b.minCol - Math.floor(b.minRow / 2), b.minRow), br = P(b.maxCol - Math.floor(b.maxRow / 2), b.maxRow);
+    const w = Math.max(1, br.x - tl.x), h = Math.max(1, br.y - tl.y);
+    const z = Math.max(1.08, Math.min(mapBox.w / w, mapBox.h / h) * .98);
+    return { x: (tl.x + br.x) / 2, y: (tl.y + br.y) / 2, z, eff: size * z };
+  }
   function homeView(dt) {
     const mc = mapCenter(), full = { x: mc.x, y: mc.y, z: 1.08, eff: size * 1.08 };
-    if (viewMode === 'full' || !S || !mapBox.w) return (homeCache = full);
-    // 12.26 camera director (Karl): follow the action, then ease back to
-    // the whole galaxy with a slow drift when nothing is happening.
-    if (!curFx && !fxQueue.length && T - lastActionT > 7) return (homeCache = { x: full.x + Math.sin(T * .05) * size * 1.2, y: full.y + Math.cos(T * .04) * size * .7, z: 1.08, eff: size * 1.08 });
-    const pts = interestPoints(); if (!pts.length) return (homeCache = full);
+    if (viewMode === 'full' || viewMode === 'universe' || !S || !mapBox.w) return (homeCache = full);
+    /* 12.30.0: resting view is the home continent, not the whole universe —
+     * distant galaxies stay smudges until the couch zooms out (plan §6). */
+    const home = homeGalaxyFrame() || full;
+    if (!curFx && !fxQueue.length && T - lastActionT > 7) return (homeCache = { x: home.x + Math.sin(T * .05) * size * 1.2, y: home.y + Math.cos(T * .04) * size * .7, z: home.z, eff: size * home.z });
+    const pts = interestPoints(); if (!pts.length) return (homeCache = home);
     let fr = frameOf(pts);
     if (size * fr.z < MIN_EFF) { const byP = {}; pts.forEach(p => (byP[p.pid] = byP[p.pid] || []).push(p)); const ids = Object.keys(byP); tourT += dt; if (tourT > 12) { tourT = 0; tourIdx++; }
       const mine = byP[ids[tourIdx % ids.length]], anchor = mine.slice().sort((a, b) => b.w - a.w)[0], reach = size * S3 * 12; // a tour stop centres on the captain's capital or flagship and keeps only what is nearby
       fr = frameOf(mine.filter(p => Math.hypot(p.x - anchor.x, p.y - anchor.y) <= reach)); }
     return (homeCache = { x: fr.x, y: fr.y, z: fr.z, eff: size * fr.z });
   }
-  function cycleView() { viewMode = viewMode === 'full' ? 'auto' : 'full'; store.set('sfTvView', viewMode); cam.hold = 0; applyPrefs(); }
+  function cycleView() { viewMode = viewMode === 'auto' ? 'universe' : viewMode === 'universe' ? 'full' : 'auto'; store.set('sfTvView', viewMode); cam.hold = 0; applyPrefs(); }
 
   /* ───────── effects ───────── */
   const burst = (x, y, col, n = 14, sp = 90, life = .7, sz = 2.2) => { n = Math.min(Math.max(0, Q().cap - parts.length), Math.max(1, Math.round(n * Q().parts))); if (!n) return; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = sp * (.3 + Math.random()); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: life * (.6 + Math.random() * .6), max: life, col, sz }); } };
@@ -679,7 +803,7 @@
     processFx(dt); stepAnims(dt); updateFx(dt); qualityTick(dt); if (REDUCED) shake = 0;
     moodT += dt; if (moodT > 1) { moodT = 0; updateMood(); }
     const mc0 = mapCenter(); lmMc = mc0; if (!cam.ready) { const h0 = homeView(0); cam.x = cam.tx = h0.x; cam.y = cam.ty = h0.y; cam.z = cam.tz = h0.z; cam.ready = true; } cam.hold -= dt; if (cam.hold <= 0) { const hv = homeView(dt); cam.tx = hv.x; cam.ty = hv.y; cam.tz = hv.z; } const ck = 1 - Math.exp(-dt * 2.6); cam.z += (cam.tz - cam.z) * ck; cam.x += (cam.tx - cam.x) * ck; cam.y += (cam.ty - cam.y) * ck; for (const id in ghosts) if (T - ghosts[id].born > 25) { delete ghosts[id]; if (anims[id] && !S.fleets.some(f => f.id === id)) delete anims[id]; }
-    if (!stat || statDirty) { buildStatic(); statDirty = false; statView = null; statViewCam = null; }
+    if (!(viewMode === 'universe' || (viewMode === 'full' && SFx.lodFor(size * cam.tz) === 'universe' && galaxiesOf().length > 1)) && (!stat || statDirty)) { buildStatic(); statDirty = false; statView = null; statViewCam = null; }
     // 12.26.1 crisp shared view: the terrain layer is re-rendered at the
     // camera's own zoom at ANY zoom (the old settled && z>1.25 gate meant the
     // home view never sharpened and the slow drift rarely settled, so the
@@ -688,7 +812,7 @@
     // is rebuilt (throttled) once drift/zoom would resample it noticeably.
     const viewDrift = statViewCam ? Math.hypot(cam.x - statViewCam.x, cam.y - statViewCam.y) * cam.z : Infinity;
     const viewZoomOff = statViewCam ? Math.abs(cam.z / statViewCam.z - 1) : Infinity;
-    if ((!statView || viewDrift > Math.min(48, size * 1.2) || viewZoomOff > .05) && T - lastViewBuild > QLV[qLevel].statViewThrottle) { buildStatic(true); lastViewBuild = T; } // §4: view rebuild throttled per quality
+    if (!(viewMode === 'universe' || (viewMode === 'full' && SFx.lodFor(size * cam.tz) === 'universe' && galaxiesOf().length > 1)) && (!statView || viewDrift > Math.min(48, size * 1.2) || viewZoomOff > .05) && T - lastViewBuild > QLV[qLevel].statViewThrottle) { buildStatic(true); lastViewBuild = T; } // §4: view rebuild throttled per quality
     const viewOk = !!(statView && statViewCam); if (statFade < 1) statFade = Math.min(1, statFade + dt * 1.6);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     const shx = shake ? (Math.random() - .5) * shake : 0, shy = shake ? (Math.random() - .5) * shake : 0;
@@ -699,6 +823,18 @@
     for (let i = 0, nStars = Q().fancy ? 40 : 12; i < nStars; i++) { const x = hash(i, 1) * W, y = hash(i, 2) * H, a = .3 + .7 * Math.abs(Math.sin(T * (.6 + hash(i, 3)) + i)); ctx.fillStyle = `rgba(220,240,255,${a})`; ctx.fillRect(x, y, 1.6, 1.6); }
     if (Q().fancy) drawComets(dt);
     ctx.save(); ctx.translate(mc0.x, mc0.y); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y); lmBegin(); lwF = Math.min(cam.z, 2.2) / cam.z;
+    const universeLod = viewMode === 'universe' || (viewMode === 'full' && SFx.lodFor(size * cam.z) === 'universe' && galaxiesOf().length > 1);
+    if (universeLod) {
+      /* Universe altitude: pre-baked silhouettes + washes + pips only.
+       * One drawImage per frame — cheaper than the galaxy view (plan §4). */
+      drawUniverseLayer();
+      lmFlush(); lwF = 1;
+      ctx.restore(); ctx.restore();
+      drawBattleOverlay();
+      if (vignette) ctx.drawImage(vignette, 0, 0, W, H);
+      pumpBanner();
+      return;
+    }
     if (viewOk) { const k = cam.z / statViewCam.z; ctx.save(); ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * (mc0.x * (1 - k) + (statViewCam.x - cam.x) * cam.z + shx), dpr * (mc0.y * (1 - k) + (statViewCam.y - cam.y) * cam.z + shy)); ctx.drawImage(statView, 0, 0, W, H); ctx.restore(); }
     else { if (statOld && statFade < 1) { ctx.globalAlpha = 1 - statFade; ctx.drawImage(statOld, 0, 0, W, H); ctx.globalAlpha = statFade; }
       ctx.drawImage(stat, 0, 0, W, H); ctx.globalAlpha = 1; }
