@@ -10,7 +10,7 @@
   let sfPal = (() => { try { return localStorage.getItem('sfPalette') || 'std'; } catch (_) { return 'std'; } })();
   const applyPalette = () => (sfPal === 'cb' ? PCOL_CB : PCOL_STD).forEach((c, i) => { PCOL[i] = c; });
   applyPalette();
-  const FC = { terran: '#63eaff', choir: '#d36bff', syndicate: '#ff9a3d', helix: '#6cf0bc', leviathan: '#ff3b5c' };
+  const FC = { terran: '#63eaff', choir: '#d36bff', syndicate: '#ff9a3d', helix: '#6cf0bc', leviathan: '#ff3b5c', mycelial: '#5ee8a0', spore: '#9be15d', forge: '#ffb35c', claimjumpers: '#ff8a5c' }; /* 12.35.0 New World */
   const territoryColor = id => id && id.startsWith('player:') ? PCOL[(S.players.find(p=>p.id===id.slice(7))||{color:0}).color] : (FC[id] || '#fff');
   const KCOL = Object.fromEntries(Object.entries(ART.KCOL).map(([k, v]) => [k, v[0]])); // lit colour per planet kind
   const HNAME = { ion: 'ION STORM', debris: 'DEBRIS FIELD', radiation: 'RADIATION FRONT', shear: 'GRAVITY SHEAR' };
@@ -473,6 +473,7 @@
     if (reach) { for (const [k, c] of reach.cost) { if (!c) continue; const { q, r } = SFx.parse(k), p = P(q, r); hexPath(g, p.x, p.y, s * .9); g.fillStyle = 'rgba(99,234,255,.12)'; g.fill(); g.strokeStyle = 'rgba(99,234,255,.55)'; g.lineWidth = 1; g.stroke(); if (s >= 42) { g.fillStyle = 'rgba(190,240,255,.7)'; g.font = `${s * .3}px sans-serif`; g.textAlign = 'center'; g.fillText(c, p.x, p.y + s * .1); } } }
     if (sel && reach && reach.cost.has(key(sel.q, sel.r)) && fleet) { const path = SFx.pathTo(reach, fleet, sel); if (path) { g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.setLineDash([6, 5]); g.beginPath(); const a = P(fleet.q, fleet.r); g.moveTo(a.x, a.y); path.forEach(st => { const p = P(st.q, st.r); g.lineTo(p.x, p.y); }); g.stroke(); g.setLineDash([]); } }
     (S.fleets||[]).filter(u=>u.owner==='terran'&&u.orders?.mode==='patrol'&&(u.orders.route||[]).length>=2).forEach(u=>{const route=u.orders.route;g.save();g.strokeStyle='#65eaffaa';g.lineWidth=Math.max(2,s*.045);g.setLineDash([s*.18,s*.12]);g.beginPath();route.forEach((pt,i)=>{const p=P(pt.q,pt.r);if(i)g.lineTo(p.x,p.y);else g.moveTo(p.x,p.y);});g.stroke();g.setLineDash([]);g.fillStyle='#a8f4ff';route.forEach(pt=>{const p=P(pt.q,pt.r);g.beginPath();g.arc(p.x,p.y,s*.09,0,Math.PI*2);g.fill();});g.restore();});
+    ART.drawCrossingArcs(g, (S.newWorld || {}).crossings, (q, r) => P(q, r), s, T, !mapFxEnabled); /* 12.35.0 Phase 7 expedition arcs (phone) */
     // Trade routes are visible strategic infrastructure, not just a number in the empire panel.
     (S.tradeRoutes||[]).forEach(route=>{
       if(!route||!route.a||!route.b)return;
@@ -536,6 +537,7 @@
       /* 12.33.0: shared silhouette (leviathan included) + banner with
          HP/shield/status, identical language to the TV. */
       const lod = drawShipModel(g,p.x,p.y,s*1.22,col,f.unitDesign||f.design||f.type,f.owner,f.owner==='terran'&&(f.domain==='ground'||!!f.unitDesign));
+      if (f.infected) { g.save(); g.strokeStyle = '#5ee8a0'; g.lineWidth = Math.max(2, s * .06); g.setLineDash([4, 3]); g.beginPath(); g.arc(p.x, p.y, s * .82, T * 1.5, T * 1.5 + 5.2); g.stroke(); g.setLineDash([]); g.font = `${Math.max(10, s * .5)}px sans-serif`; g.textAlign = 'center'; g.fillStyle = '#9be15d'; g.fillText('✿', p.x + s * .62, p.y - s * .55); g.restore(); }
       if(f.fort>=3){g.save();g.strokeStyle='#8df5b7';g.lineWidth=Math.max(2,s*.06);g.setLineDash([s*.12,s*.08]);g.beginPath();g.arc(p.x,p.y,s*.9,0,Math.PI*2);g.stroke();g.restore();}
       if (mine) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.globalAlpha = mapFxEnabled ? .5 + .5 * Math.sin(T * 5) : .8; g.beginPath(); g.arc(p.x, p.y, s * .85, 0, 7); g.stroke(); g.globalAlpha = 1; }
       const bannerArt = ART.unitArt(f);
@@ -786,7 +788,13 @@
       ...(col && col.ownerPid===me.id && S.colonies.some(c=>c.ownerPid===me.id&&c.id!==col.id) ? [['launchConvoy','⇢ LAUNCH SUPPLY CONVOY','85 credits · 40 alloys · autonomous relief route',ap>=1,'hot']] : []),
       ['repair', '✚ REPAIR / FORTIFY', '1 AP · heal + 25% damage cut', ap >= 1, ''],
       ['ability', `✧ ${ab.name.toUpperCase()}`, `${ab.cost} energy · ${targeted ? (abOk ? 'target locked' : 'select a hostile in range') : ab.desc.slice(0, 40)}`, ap >= 1 && me.energy >= ab.cost && abOk, 'foe'],
-      ['contribute', '⌬ BOOST RESEARCH', '1 AP · 8 alloys 3 crystals', ap >= 1 && wallet().alloys >= 8 && wallet().crystals >= 3, '']
+      ['contribute', '⌬ BOOST RESEARCH', '1 AP · 8 alloys 3 crystals', ap >= 1 && wallet().alloys >= 8 && wallet().crystals >= 3, ''],
+      /* 12.35.0 Phase 7 counterplay actions (server validates) */
+      ...(fleet.infected ? [['purgeSpores','✿ PURGE SPORES','1 AP · beside Research Lab / Biosphere colony or medevac/medic',ap>=1,'hot']] : []),
+      ...((S.fleets||[]).some(f=>f.unitType==='mother_of_gardens'&&dist(fleet,f)<=2) ? [['shepherdMother','♧ SHEPHERD MOTHER OF GARDENS','1 AP · 20 food · scout/survey ship within 2 hexes',ap>=1,'hot']] : []),
+      ...((S.newWorld?.galaxies||[]).some(g=>g.gal===2&&g.contacted&&g.auction) ? [['forgeBid','⚒ FORGE BID','bid credits at the Clan auction (next increment)',true,'hot']] : []),
+      ...((S.newWorld?.galaxies||[]).some(g=>g.gal===2&&g.contacted) && (S.fleets||[]).some(f=>f.owner==='claimjumpers') ? [['forgeBounty','⚓ FORGE BOUNTY ON CLAIMJUMPERS','120 credits · the Clans always collect',wallet().credits>=120,'hot']] : []),
+      ...((S.fleets||[]).some(f=>f.unitType==='kiln'&&dist(fleet,f)<=3) ? [['lureKiln','♨ LURE THE KILN','1 AP · 30 alloys · to the selected asteroid hex',ap>=1&&!!sel,'hot']] : [])
     ];
     el.innerHTML = defs.map(([id, name, sub, ok, cls]) => `<button data-a="${id}" class="${ok ? cls : ''}" ${ok && !locked ? '' : 'disabled'}>${name}<small>${esc(sub)}</small></button>`).join('');
     el.querySelectorAll('button').forEach(b => b.onclick = () => doAction(b.dataset.a, foe));
@@ -797,7 +805,10 @@
     if (id === 'tradeRoute') return openTradeRoute();
     if (id === 'launchConvoy') return openConvoySheet();
     if (id === 'ability') { const p = foe ? { kind: foe.kind, id: foe.id } : {}; return send('ability', p); }
-    const r = await send(id); if (r && r.ok) navigator.vibrate && navigator.vibrate(15);
+    if (id === 'forgeBid') { const auc = (S.newWorld?.galaxies||[]).find(g=>g.gal===2)?.auction; const amount = auc ? auc.bid + 20 : 0; const r = await send(id, { amount }); if (r && r.ok) toast(`Bid ${amount} credits at the Forge auction.`); return; }
+    if (id === 'lureKiln') { if (!sel) return toast('Select an asteroid hex in the Ashen Crown first.', true); return send(id, { q: sel.q, r: sel.r }); }
+    if (id === 'shepherdMother') return send(id, sel ? { q: sel.q, r: sel.r } : {});
+    const r = await send(id, { unitId: fleet.id }); if (r && r.ok) navigator.vibrate && navigator.vibrate(15);
   }
   function openFrontierBuild(){const t=tileAt(fleet.q,fleet.r)||{};if(t.o!=='player:'+me.id)return toast('Build only on your claimed territory.',true);const opts=Object.entries(S.builds||{}).filter(([id])=>!['precursor_archive'].includes(id)).map(([id,b])=>{const tech=id==='sensorOutpost'?'sensors':id==='antiCloak'?'countercloak':null,locked=tech&&!me.techTree[tech]?.owned,ok=!locked&&canPay(b,true);return `<div class="item"><div><b>${esc(b.name)}</b><span>${esc(b.desc)} · ${costTxt(b,true)}${locked?' · REQUIRES '+me.techTree[tech].name:''}</span></div><button data-frontier-structure="${id}" ${ok&&fleet.ap>=1&&!me.ready?'':'disabled'}>BUILD</button></div>`;}).join('');openSheet('FRONTIER CONSTRUCTION',`<p>Structures are built directly on owned hexes. Resource Extractors automatically produce strategic materials each cycle; no mining ships are required. Defensive installations fire automatically when hostiles enter range.</p>${opts}`);$('sheetBody').querySelectorAll('[data-frontier-structure]').forEach(b=>b.onclick=async()=>{const r=await send('buildStructure',{structure:b.dataset.frontierStructure,q:fleet.q,r:fleet.r});if(r&&r.ok)$('sheet').classList.add('hidden');});}
 
