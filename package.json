@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.31.0",
+  "version": "12.31.1",
   "private": true,
-  "description": "STARFALL 12.31.0 — Civ VII visual Phase 3: terrain diorama (hex-line fade, bleeding nebula drift, asteroid ridges, system depth, soft breathing territory borders, fog softening).",
+  "description": "STARFALL 12.31.1 — crash + TV label fix: captain-ship-down no longer kills the server (publicState/aiContext fleet guards); black-hole disc restores the stage transform so shared-view labels stop overlapping.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

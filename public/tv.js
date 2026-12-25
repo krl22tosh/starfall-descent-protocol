@@ -614,7 +614,12 @@
       if(t.h){const hc={ion:'#73eaff',debris:'#ffc66d',radiation:'#9df27b',shear:'#ce9bff'}[t.h]||'#ff9b73',sym={ion:'ϟ',debris:'!',radiation:'☢',shear:'↯'}[t.h]||'!';glowDot(x+size*.53,y+size*.5,size*.33,hc,.72+.28*Math.sin(T*3+q));ctx.save();ctx.translate(x+size*.53,y+size*.5);ctx.fillStyle='#07101be8';ctx.strokeStyle=hc;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,-size*.25);ctx.lineTo(size*.23,size*.2);ctx.lineTo(-size*.23,size*.2);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle=hc;ctx.font=`900 ${Math.max(9,size*.28)}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(sym,0,0);ctx.restore()}
       if (t.t === 'hole') {
         const gr = ctx.createRadialGradient(x, y, size * .1, x, y, size * 1.2); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(.4, 'rgba(120,70,255,.35)'); gr.addColorStop(1, 'rgba(120,70,255,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, size * 1.2, 0, 7); ctx.fill();
-        ctx.save(); ctx.translate(x, y); ctx.rotate((REDUCED ? 0 : T * .8) + q); ctx.scale(1, .42); // 12.31.0 reduced-motion: disc holds still over baked base for (let i = 0; i < 3; i++) { ctx.strokeStyle = `rgba(${200 - i * 40},${140 + i * 30},255,${.75 - i * .2})`; ctx.lineWidth = 3 - i; ctx.beginPath(); ctx.arc(0, 0, size * (.55 + i * .16), i, i + 4.2); ctx.stroke(); } ctx.restore();
+        // 12.31.1: comment must not share the line with the loop/restore —
+        // in 12.31.0 it ate both, so every black hole permanently rotated
+        // and squashed the stage transform (labels overlapped, map skewed).
+        ctx.save(); ctx.translate(x, y); ctx.rotate((REDUCED ? 0 : T * .8) + q); ctx.scale(1, .42);
+        for (let i = 0; i < 3; i++) { ctx.strokeStyle = `rgba(${200 - i * 40},${140 + i * 30},255,${.75 - i * .2})`; ctx.lineWidth = 3 - i; ctx.beginPath(); ctx.arc(0, 0, size * (.55 + i * .16), i, i + 4.2); ctx.stroke(); }
+        ctx.restore();
         ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(x, y, size * .33, 0, 7); ctx.fill();
       } else if (t.t === 'beacon') {
         const urg = S.doom.spawned ? 1 : 1 - S.doom.left / Math.max(1, S.doom.turn);

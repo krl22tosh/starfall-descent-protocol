@@ -10,8 +10,8 @@ const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 test('10.14 release metadata is aligned across server and Android surfaces',()=>{
  const pkg=require('../package.json');assert.equal(pkg.version, require('../package.json').version);
  assert.match(read('server.js'), /version: RELEASE_VERSION/);
- assert.match(read('android/app/build.gradle'),/versionName '12\.31\.0'/);
- assert.match(read('androidtv/app/build.gradle'),/versionName '12\.31\.0'/);
+ assert.match(read('android/app/build.gradle'),/versionName '12\.31\.1'/);
+ assert.match(read('androidtv/app/build.gradle'),/versionName '12\.31\.1'/);
 });
 
 test('expanded technology tree contains seven new strategic branches and valid prerequisites',()=>{
