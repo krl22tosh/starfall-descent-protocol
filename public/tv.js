@@ -181,9 +181,14 @@
       if (f.hp <= 0) continue;
       const threat = f.owner === 'leviathan' || f.type === 'leviathan';
       if (!threat && f.owner !== 'terran') continue;
-      const p = P(f.q, f.r);
-      ctx.fillStyle = threat ? '#ff3b5c' : pcol(f.playerId);
-      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1.8, size * (threat ? .42 : .24)), 0, 7); ctx.fill();
+      /* 12.33.0 Phase 5: universe LOD = shape-coded pip (scout needle,
+         settler round, dreadnought big) + banner for flagship/threat. */
+      const p = P(f.q, f.r), art = ART.unitArt(f);
+      const col = threat ? '#ff3b5c' : pcol(f.playerId);
+      const lod = ART.drawUnit(ctx, p.x, p.y, size * .58, art, col,
+        { effPx: Math.min(7, size * cam.z), deviceScale: cam.z, angle: -Math.PI / 2 });
+      ART.drawUnitBanner(ctx, p.x, p.y, lod.r, ART.unitBanner(f, art), col,
+        { effPx: Math.min(7, size * cam.z), deviceScale: cam.z });
     }
     ctx.restore();
   }
@@ -430,38 +435,40 @@
   const territoryColor = id => id && id.startsWith('player:') ? pcol(id.slice(7)) : (FC[id] || '#fff');
   function glowDot(x, y, r, col, a = 1) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, withHexAlpha(col, 'ff')); g.addColorStop(1, withHexAlpha(col, '00')); ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
   function poly(pts, r) { ctx.beginPath(); pts.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p[0] * r, p[1] * r)); ctx.closePath(); }
-  const SHIPS = ART.SHIPS;
-  function drawPlayerShip(f, a, x, y, col) {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(a.ang); const r = size * .55;
-    glowDot(0, 0, r * 2, col, .35);
-    if (f.domain === 'ground') { const glyph = ({ marines: '✚', rangers: '➤', mechs: '▣', artillery: '◉', hero: '✹' })[f.unitDesign] || '✚'; ctx.globalAlpha = f.cloak ? .35 : 1; ctx.fillStyle = col; ctx.strokeStyle = f.unitDesign === 'hero' ? '#ffd166' : '#fff'; ctx.lineWidth = f.unitDesign === 'hero' ? 2.4 : 1.4; ctx.shadowColor = f.unitDesign === 'hero' ? '#ffd166' : col; ctx.shadowBlur = f.unitDesign === 'hero' ? 24 : 14; ctx.beginPath(); ctx.arc(0, -r * .2, r * .35, 0, 7); ctx.fill(); ctx.fillRect(-r * .38, r * .1, r * .76, r * .8); ctx.shadowBlur = 0; ctx.strokeRect(-r * .38, r * .1, r * .76, r * .8); ctx.fillStyle = '#fff'; ctx.font = `900 ${r * .75}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(glyph, 0, r * .52); ctx.textBaseline = 'alphabetic'; ctx.restore(); return; }
-    ctx.globalAlpha = f.cloak ? .35 : 1; const hull = ctx.createLinearGradient(-r, -r * .7, r, r * .7); hull.addColorStop(0, '#f5fdff'); hull.addColorStop(.22, col); hull.addColorStop(.58, col); hull.addColorStop(1, '#142334'); ctx.fillStyle = hull; ctx.strokeStyle = '#eafaff'; ctx.lineWidth = 1.4; ctx.shadowColor = col; ctx.shadowBlur = 14;
-    poly(SHIPS[f.design] || SHIPS[f.cls] || SHIPS.Vanguard, r); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke();
-    ctx.strokeStyle = '#ffffff88'; ctx.lineWidth = Math.max(1, r * .045); ctx.beginPath(); ctx.moveTo(-r * .62, -r * .02); ctx.lineTo(r * .52, 0); ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-r * .15, 0, r * .12, 0, 7); ctx.fill();
-    const fl = .6 + .4 * Math.sin(T * 18 + a.q); ctx.fillStyle = col; ctx.globalAlpha *= .8; ctx.beginPath(); ctx.moveTo(-r * .7, r * .18); ctx.lineTo(-r * (1.1 + .5 * fl), 0); ctx.lineTo(-r * .7, -r * .18); ctx.fill();
-    ctx.restore();
-  }
-  function drawEnemy(f, a, x, y) {
-    const col = FC[f.owner] || '#ff5555', r = size * (f.type === 'leviathan' ? 1.7 : f.type === 'brood' ? .72 : .66);
-    ctx.save(); ctx.translate(x, y);
-    if (f.type === 'leviathan') {
-      glowDot(0, 0, r * 2.6, '#ff3b5c', .35 + .1 * Math.sin(T * 3));
-      ctx.strokeStyle = '#ff3b5c'; ctx.shadowColor = '#ff3b5c'; ctx.shadowBlur = 16; ctx.lineWidth = 3;
-      for (let i = 0; i < 9; i++) { const base = i / 9 * 6.28 + T * .2; ctx.beginPath(); ctx.moveTo(Math.cos(base) * r * .5, Math.sin(base) * r * .5); for (let k = 1; k <= 8; k++) { const d = r * (.5 + k * .17), w = Math.sin(T * 2 + k * .7 + i) * .22; ctx.lineTo(Math.cos(base + w) * d, Math.sin(base + w) * d); } ctx.stroke(); }
-      ctx.shadowBlur = 0; const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, r * .7); gr.addColorStop(0, '#fff'); gr.addColorStop(.25, '#ff5a78'); gr.addColorStop(1, '#2a0510'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, r * .62, 0, 7); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0, 0, r * .28, r * .1, T, 0, 7); ctx.fill();
-    } else {
-      ctx.rotate(a.ang); glowDot(0, 0, r * 1.9, col, .3);
-      ctx.fillStyle = withHexAlpha(col, 'dd'); ctx.strokeStyle = '#fff6'; ctx.lineWidth = 1; ctx.shadowColor = col; ctx.shadowBlur = 12;
-      if (f.owner === 'choir') {
-        if (f.type === 'brood') { ctx.beginPath(); for (let i = 0; i < 12; i++) { const rr = i % 2 ? r * .55 : r * 1.05; ctx.lineTo(Math.cos(i * .5236) * rr, Math.sin(i * .5236) * rr); } ctx.closePath(); }
-        else if (f.type === 'spitter') poly([[1, 0], [0, .55], [-.8, .2], [-1.1, 0], [-.8, -.2], [0, -.55]], r);
-        else { ctx.beginPath(); ctx.moveTo(r, 0); ctx.quadraticCurveTo(-r * .2, r * .7, -r * 1.1 + Math.sin(T * 10 + a.q) * 3, 0); ctx.quadraticCurveTo(-r * .2, -r * .7, r, 0); }
-        ctx.fill(); ctx.shadowBlur = 0; ctx.stroke();
-      } else if (f.owner === 'syndicate') { poly(f.type === 'corsair' ? [[1.1, 0], [.2, .45], [-.3, 1], [-.5, .3], [-.9, 0], [-.5, -.3], [-.3, -1], [.2, -.45]] : [[1, 0], [-.6, .7], [-.3, 0], [-.6, -.7]], r); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); }      else { poly([[1.1, 0], [.4, .6], [-.7, .6], [-1, 0], [-.7, -.6], [.4, -.6]], r); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(0, 0, r * 1.2, 0, 7); ctx.stroke(); }
+  /* 12.33.0 Phase 5 unit silhouettes & banners: shared art.js path
+     table (scout needle / settler ark / angular warship / massive
+     dreadnought / jagged raider / organic monster, faction grammar),
+     baked into a sprite atlas per class x owner-colour. Atlas bakes
+     lazily on first sight and is dropped on quality/palette change
+     (applyPrefs), so per-frame cost is drawImage + banner only:
+     no path construction, no per-unit shadowBlur on the live layer
+     (glow is baked into the sprite, LOW bakes without it). Minimum
+     couch size ~14 device px at galaxy zoom; below 8px hexes the
+     shape-coded LOD pip stands in. Colour-blind palette swaps PCOL,
+     which changes atlas keys, and banner/pip shapes carry identity
+     without colour. */
+  let unitAtlas = null, unitAtlasKey = '';
+  function getUnitAtlas() {
+    const key = qLevel + '|' + pref.pal;
+    if (!unitAtlas || key !== unitAtlasKey) {
+      unitAtlasKey = key;
+      unitAtlas = ART.createUnitAtlas((w, h) => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h; return c;
+      }, { cell: Q().atlasCell || 128, glow: !!Q().unitGlow });
     }
-    ctx.restore();
+    return unitAtlas;
+  }
+  function drawUnitModel(f, a, x, y, col) {
+    const art = ART.unitArt(f);
+    const eff = size * cam.z;
+    const baseR = size * (art.id === 'leviathan' ? .92 : .58);
+    if (Q().fancy && eff >= 8 && (art.flagship || art.id === 'leviathan'))
+      glowDot(x, y, baseR * art.scale * 2, col, .3);
+    const lod = ART.drawUnit(ctx, x, y, baseR, art, col, {
+      atlas: getUnitAtlas(), angle: a.ang, effPx: eff, deviceScale: cam.z,
+      alpha: f.cloak ? .35 : 1, detail: eff >= 10,
+      flame: Q().fancy && !art.ground, time: T, reduced: REDUCED });
+    return { art, lod };
   }
   function drawFleet(f, a) {
     if (a.hidden) return;
@@ -469,14 +476,19 @@
     if (f.hp != null && Number.isFinite(Number(f.hp)) && f.hp <= 0) { ctx.save(); ctx.strokeStyle = '#9aabba'; ctx.fillStyle = '#182838'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x,y,size*.25,0,7); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x-size*.16,y-size*.16); ctx.lineTo(x+size*.16,y+size*.16); ctx.moveTo(x+size*.16,y-size*.16); ctx.lineTo(x-size*.16,y+size*.16); ctx.stroke(); ctx.restore(); return; }
     const player = f.owner === 'terran', col = player ? pcol(f.playerId) : (FC[f.owner] || '#ff647f');
     if (player && f.relics && f.relics.length) { ctx.save(); ctx.translate(x, y); for (let i = 0; i < f.relics.length; i++) { const id = f.relics[i], relicCol = id === 'blackhole_shield' ? '#a78bfa' : id === 'precursor_lance' ? '#d36bff' : '#63eaff'; ctx.strokeStyle = relicCol; ctx.lineWidth = id === 'blackhole_shield' ? 2.4 : 1.3; ctx.globalAlpha = .7 + .25 * Math.sin(T * 3 + i); ctx.shadowColor = relicCol; ctx.shadowBlur = id === 'blackhole_shield' ? 16 : 8; ctx.beginPath(); ctx.ellipse(0, 0, size * (.8 + i * .13), size * (.38 + i * .08), T * (.2 + i * .08), T + i * 2.1, T + i * 2.1 + 4.2); ctx.stroke(); } ctx.restore(); }
-    if (player) drawPlayerShip(f, a, x, y, col); else drawEnemy(f, a, x, y);
+    const { art, lod } = drawUnitModel(f, a, x, y, col);
     if(f.fort>=3){ctx.save();ctx.strokeStyle='#8df5b7';ctx.lineWidth=2.5;ctx.setLineDash([5,4]);ctx.beginPath();ctx.arc(x,y,size*.92,0,7);ctx.stroke();ctx.restore();}
     if (f.stun) { ctx.strokeStyle = '#ffe36a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, size * .7, T * 6, T * 6 + 4); ctx.stroke(); }
-    const bw = size * (f.type === 'leviathan' ? 2.4 : 1.1), by = y - size * (f.type === 'leviathan' ? 1.9 : .85), pct = f.hp == null || !Number.isFinite(Number(f.hp)) || !(f.maxHp > 0) ? 1 : Math.max(0, Number(f.hp) / Number(f.maxHp));
-    ctx.fillStyle = '#000a'; ctx.fillRect(x - bw / 2 - 1, by - 1, bw + 2, 5); ctx.fillStyle = f.hp == null ? '#a9b9c8' : pct < .35 ? '#ff647f' : player ? '#6cf0bc' : col; ctx.fillRect(x - bw / 2, by, bw * pct, 3);
-    if (f.maxShield && f.shield > 0) { ctx.fillStyle = '#7ec8ff'; ctx.fillRect(x - bw / 2, by - 3, bw * Math.min(1, f.shield / f.maxShield), 2); }
+    /* 12.33.0 banner: owner-colour pennant (shape-coded player/hostile/
+       neutral/flagship) + role glyph + HP/shield on the pennant edge +
+       status pips. Replaces the old floating HP/shield bars. */
+    const pl0 = player ? S.players.find(z => z.id === f.playerId) : null;
+    const banner = ART.unitBanner(f, art, { ready: !!(pl0 && pl0.ready) });
+    ART.drawUnitBanner(ctx, x, y, lod.r, banner, col,
+      { effPx: size * cam.z, deviceScale: cam.z, alpha: f.cloak ? .5 : 1 });
+    const by = y - lod.r - 24 / cam.z;
     if (f.nem) { ctx.save(); ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.shadowColor = '#ff3b5c'; ctx.shadowBlur = 16; ctx.globalAlpha = .7 + .3 * Math.sin(T * 5); ctx.beginPath(); ctx.arc(x, y, size * .85, 0, 7); ctx.stroke(); ctx.restore(); ctx.font = `${size * .6}px sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd166'; ctx.fillText('☠', x, by - size * .15); ctx.font = `900 ${Math.max(9, size * .3)}px "Segoe UI",sans-serif`; ctx.fillStyle = '#ffd166'; ctx.shadowColor = '#000'; ctx.shadowBlur = 5; label(`★${f.nem.rank} ${f.name.toUpperCase()}`, x, y, { px: 11, off: Math.max(16, size * cam.z * 1.05 + 4), pri: 6, minEff: 10, color: '#ffd166', weight: 900 }); ctx.shadowBlur = 0; }
-    if (player) { const pl = S.players.find(z => z.id === f.playerId); label((pl && pl.ready ? '✓ ' : '') + f.name.toUpperCase(), x, y, { px: 11, off: Math.max(15, size * cam.z * .98 + 4), pri: pl && pl.fleetId === f.id ? 5 : 4, minEff: 12, color: col, weight: 800 }); }
+    if (player) { const pl = S.players.find(z => z.id === f.playerId); label((pl && pl.ready ? '✓ ' : '') + f.name.toUpperCase(), x, y, { px: 11, off: Math.max(15, size * cam.z * .98 + 4), pri: Math.max(banner.priority, pl && pl.fleetId === f.id ? 5 : 4), minEff: 12, color: col, weight: 800 }); }
     else if (f.type === 'leviathan') { ctx.font = `900 ${size * .42}px "Segoe UI",sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#ff9aa9'; ctx.fillText('VOID LEVIATHAN', x, y + size * 2.3); }
   }
   function drawColony(c, alpha = 1) {
@@ -715,6 +727,7 @@
     if (d && d.set) Object.defineProperty(ctx, 'shadowBlur', { configurable: true, get() { return d.get.call(ctx); }, set(v) { d.set.call(ctx, (Number(v) || 0) * Q().glow); } }); }
   function applyPrefs() {
     const src = pref.pal === 'cb' ? PCOL_CB : PCOL_STD; src.forEach((c, i) => { PCOL[i] = c; });
+    if (typeof unitAtlas !== 'undefined' && unitAtlas) unitAtlas.clear(); // 12.33.0 atlas rebakes on quality/palette change only
     document.documentElement.classList.toggle('tv-large', pref.text === 'large');
     if (typeof statDirty !== 'undefined') statDirty = true;
     if (typeof onQualityChanged === 'function') onQualityChanged();

@@ -1,6 +1,6 @@
-# STARFALL 12.32.0 — Civ VII Phase 4: Cities Sprawl
+# STARFALL 12.33.0 — Civ VII Phase 5: Unit Silhouettes & Banners
 
-A server-authoritative, multiplayer 3D galactic strategy game for browser, Android phones and Android TV / NVIDIA Shield, with a read-only spectator renderer that publishes live HLS video for Jellyfin DirectCastTV. See `CHANGELOG-12.32.0.md` (and `CHANGELOG-12.31.0.md`) for this release, `INSTALL-12.8.0.md` / `UPGRADE-12.9.1.md` for installation, and the **Android APKs** GitHub Actions workflow artifacts for prebuilt Android and Android TV APKs (see `android/README.md` / `androidtv/README.md`).
+A server-authoritative, multiplayer 3D galactic strategy game for browser, Android phones and Android TV / NVIDIA Shield, with a read-only spectator renderer that publishes live HLS video for Jellyfin DirectCastTV. See `CHANGELOG-12.33.0.md` (and `CHANGELOG-12.32.0.md`) for this release, `INSTALL-12.8.0.md` / `UPGRADE-12.9.1.md` for installation, and the **Android APKs** GitHub Actions workflow artifacts for prebuilt Android and Android TV APKs (see `android/README.md` / `androidtv/README.md`).
 
 The sections below describe the feature history this release builds on.
 

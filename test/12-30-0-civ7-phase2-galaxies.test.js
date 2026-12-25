@@ -161,10 +161,10 @@ test('12.30.0 payload + generation stay inside §4 budgets', () => {
 });
 
 test('12.30.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.32.0');
+  assert.equal(JSON.parse(read('package.json')).version, '12.33.0');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionCode 12320/, mod);
-    assert.match(gradle, /versionName '12\.32\.0'/, mod);
+    assert.match(gradle, /versionCode 12330/, mod);
+    assert.match(gradle, /versionName '12\.33\.0'/, mod);
   }
 });
