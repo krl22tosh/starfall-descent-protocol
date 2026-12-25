@@ -341,7 +341,7 @@ function moveToward(g, f, t, mp, interruptOnDiscoveryOrThreat = false) {
     if(interrupt.special||interrupt.threat){const tile=g.tiles[`${cur.q},${cur.r}`],special=interrupt.special&&tile?.special&&!tile.special.discovered&&!(f.reviewedSpecials||[]).includes(`${cur.q},${cur.r}`),threat=interrupt.threat&&g.fleets.some(x=>x!==f&&x.hp>0&&x.owner!=='terran'&&dist(x,cur)<=Math.max(1,f.vision||2));if(special||threat)break;}
     if (cur.q === t.q && cur.r === t.r) break;
   }
-  if (steps.length) { const from = { q: f.q, r: f.r }; f.q = cur.q; f.r = cur.r; g.fleets.filter(x=>x.embarkedOn===f.id).forEach(x=>{x.q=f.q;x.r=f.r;}); steps.forEach(t=>E.explore(g,t.q,t.r,f.vision||2)); E.computeVisible(g); E.fx(g, 'move', { id: f.id, path: [from, ...steps], owner: f.owner }); } return cur;
+  if (steps.length) { const from = { q: f.q, r: f.r }; f.q = cur.q; f.r = cur.r; g.fleets.filter(x=>x.embarkedOn===f.id).forEach(x=>{x.q=f.q;x.r=f.r;}); steps.forEach(t=>E.explore(g,t.q,t.r,f.vision||2)); E.computeVisible(g); E.fx(g, 'move', { id: f.id, path: [from, ...steps], owner: f.owner }); if (f.owner === 'terran') E.NewWorld.onFleetMoved(g, E.NW_HELPERS(), g.players.find(x => x.id === f.playerId), f, from); } return cur;
 }
 
 const beamKind = fid => ({ choir: 'swarm', syndicate: 'laser', helix: 'beam', leviathan: 'void' }[fid] || 'laser');
@@ -653,6 +653,7 @@ function resolveTurn(g, aiOut, use) {
   // reset crew for the new turn
   guard(g, 'galactic', () => Galactic.tick(g,{log:E.log,fx:E.fx,gainXp:E.gainXp,makeUnit:E.makeUnit,makeStronghold:E.makeStronghold,dist,key,neighbors:SF.neighbors,explore:E.explore,civilizationScore:E.civilizationScore}));
   guard(g, 'galaxy', () => Galaxy.tick(g,{log:E.log,fx:E.fx}));
+  guard(g, 'new-world', () => E.NewWorld.tick(g, E.NW_HELPERS())); /* 12.35.0 crossing attrition + dormant-until-contact continents */
   guard(g, 'living-frontier', () => LivingFrontier.tick(g));
   const energyRecovered = new Set();
   const parasiteThreat=g.galaxy?.threatSystem?.selected?.find(t=>t.id==='stellar_parasite'&&['emerging','active','critical','cataclysmic'].includes(t.stage));

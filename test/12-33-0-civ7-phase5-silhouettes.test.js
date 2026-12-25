@@ -48,7 +48,7 @@ const fakeCanvas = () => (w, h) => {
 };
 
 test('12.33.0 silhouette audit: every roster unit covered, hulls unique', () => {
-  assert.equal(ROSTER.length, 90, '34 ships + 40 ground + 7 enemy + 9 flagships');
+  assert.equal(ROSTER.length, 96, '34 ships + 40 ground + 7 enemy + 9 flagships + 6 New World (12.35.0)');
   for (const id of ROSTER) {
     const a = ART.unitArt(id);
     assert.equal(a.id, id, `${id} resolves to itself, no fallback`);
@@ -280,10 +280,10 @@ test('12.33.0 TV renders 100-fleet stress state (harness)', () => {
 });
 
 test('12.33.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.34.0');
+  assert.equal(JSON.parse(read('package.json')).version, '12.35.0');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionCode 12340/, mod);
-    assert.match(gradle, /versionName '12\.34\.0'/, mod);
+    assert.match(gradle, /versionCode 12350/, mod);
+    assert.match(gradle, /versionName '12\.35\.0'/, mod);
   }
 });

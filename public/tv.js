@@ -148,6 +148,7 @@
     const layer = bakeUniverseLayer();
     const x0 = ox - S3 * size * .5, y0 = oy - size * .75;
     ctx.drawImage(layer, x0, y0, S3 * size * SFx.W, 1.5 * size * SFx.H);
+    ART.drawCrossingArcs(ctx, (S.newWorld || {}).crossings, (q, r) => P(q, r), size, T, REDUCED); /* 12.35.0 arcs crawl across the dark at universe altitude */
     /* Capital stars + flagship/threat pips + galaxy labels (live, few). */
     ctx.save(); ctx.textAlign = 'center';
     for (const gal of galaxiesOf()) {
@@ -477,6 +478,11 @@
     const player = f.owner === 'terran', col = player ? pcol(f.playerId) : (FC[f.owner] || '#ff647f');
     if (player && f.relics && f.relics.length) { ctx.save(); ctx.translate(x, y); for (let i = 0; i < f.relics.length; i++) { const id = f.relics[i], relicCol = id === 'blackhole_shield' ? '#a78bfa' : id === 'precursor_lance' ? '#d36bff' : '#63eaff'; ctx.strokeStyle = relicCol; ctx.lineWidth = id === 'blackhole_shield' ? 2.4 : 1.3; ctx.globalAlpha = .7 + .25 * Math.sin(T * 3 + i); ctx.shadowColor = relicCol; ctx.shadowBlur = id === 'blackhole_shield' ? 16 : 8; ctx.beginPath(); ctx.ellipse(0, 0, size * (.8 + i * .13), size * (.38 + i * .08), T * (.2 + i * .08), T + i * 2.1, T + i * 2.1 + 4.2); ctx.stroke(); } ctx.restore(); }
     const { art, lod } = drawUnitModel(f, a, x, y, col);
+    if (f.infected) { /* 12.35.0 spore infection: green growth ring + glyph */
+      ctx.save(); ctx.strokeStyle = '#5ee8a0'; ctx.lineWidth = 2.4; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.arc(x, y, size * .8, T * 1.5, T * 1.5 + 5.2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.font = `${Math.max(10, size * .5)}px sans-serif`; ctx.textAlign = 'center';
+      ctx.fillStyle = '#9be15d'; ctx.fillText('✿', x + size * .62, y - size * .55); ctx.restore(); }
     if(f.fort>=3){ctx.save();ctx.strokeStyle='#8df5b7';ctx.lineWidth=2.5;ctx.setLineDash([5,4]);ctx.beginPath();ctx.arc(x,y,size*.92,0,7);ctx.stroke();ctx.restore();}
     if (f.stun) { ctx.strokeStyle = '#ffe36a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, size * .7, T * 6, T * 6 + 4); ctx.stroke(); }
     /* 12.33.0 banner: owner-colour pennant (shape-coded player/hostile/
@@ -543,6 +549,15 @@
     ctx.translate(x, y); ctx.fillStyle = col + 'cc'; ctx.strokeStyle = '#fff8'; ctx.lineWidth = 1.2; ctx.shadowColor = col; ctx.shadowBlur = 14;
     if (sh.faction === 'choir') { ctx.beginPath(); for (let i = 0; i < 16; i++) { const rr = (i % 2 ? .42 : .9) * s * (1 + .08 * Math.sin(T * 3 + i)); ctx.lineTo(Math.cos(i * .3927 + T * .1) * rr, Math.sin(i * .3927 + T * .1) * rr); } ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); ctx.fillStyle = '#2a0838'; ctx.beginPath(); ctx.arc(0, 0, s * .22, 0, 7); ctx.fill(); }
     else if (sh.faction === 'syndicate') { ctx.beginPath(); for (let i = 0; i < 8; i++) ctx.lineTo(Math.cos(i * .7854 + .39) * s * .8, Math.sin(i * .7854 + .39) * s * .8); ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); ctx.fillStyle = '#2b1204'; ctx.fillRect(-s * .35, -s * .1, s * .7, s * .2); ctx.fillStyle = '#ffe0b0'; for (let i = 0; i < 3; i++) ctx.fillRect(-s * .3 + i * s * .25, -s * .04, 3, 3); }
+    else if (sh.faction === 'mycelial') { /* 12.35.0 grove/node: petal ring + root tendrils */
+      for (let i = 0; i < 7; i++) { const a = i * .8976 + T * .12; ctx.beginPath(); ctx.ellipse(Math.cos(a) * s * .52, Math.sin(a) * s * .52, s * .34, s * .16, a, 0, 7); ctx.fill(); }
+      ctx.shadowBlur = 0; ctx.strokeStyle = col; ctx.lineWidth = 2;
+      for (let i = 0; i < 5; i++) { const a = i * 1.2566; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(Math.cos(a) * s * .7, Math.sin(a) * s * .7, Math.cos(a + .5) * s * 1.02, Math.sin(a + .5) * s * 1.02); ctx.stroke(); }
+      ctx.fillStyle = '#06281a'; ctx.beginPath(); ctx.arc(0, 0, s * .24, 0, 7); ctx.fill(); }
+    else if (sh.faction === 'forge') { /* 12.35.0 anvil-forge: slab + chimney stacks */
+      ctx.beginPath(); ctx.moveTo(-s * .8, s * .55); ctx.lineTo(-s * .8, -s * .15); ctx.lineTo(-s * .35, -s * .15); ctx.lineTo(-s * .35, -s * .75); ctx.lineTo(-s * .05, -s * .75); ctx.lineTo(-s * .05, -s * .3); ctx.lineTo(s * .45, -s * .3); ctx.lineTo(s * .45, -s * .6); ctx.lineTo(s * .7, -s * .6); ctx.lineTo(s * .7, s * .55); ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke();
+      ctx.fillStyle = '#2b1503'; ctx.fillRect(-s * .55, s * .05, s * 1.05, s * .16);
+      ctx.fillStyle = '#ffe6bf'; ctx.beginPath(); ctx.arc(0, s * .34, s * .13, 0, 7); ctx.fill(); }
     else { ctx.beginPath(); for (let i = 0; i < 6; i++) ctx.lineTo(Math.cos(i * 1.0472) * s * .75, Math.sin(i * 1.0472) * s * .75); ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, s * .95, T, T + 2.4); ctx.stroke(); ctx.fillStyle = '#05261a'; ctx.beginPath(); ctx.arc(0, 0, s * .22, 0, 7); ctx.fill(); }
     ctx.restore(); ctx.save(); ctx.globalAlpha = alpha;
     label(sh.name.toUpperCase(), x, y, { px: 11, off: Math.max(16, s * cam.z * 1.12 + 4), pri: 5, minEff: 10, color: col, weight: 800 });
@@ -587,7 +602,9 @@
   }
   /* ───────── narrator voice + subtitles ───────── */
   const sp = { q: [], busy: false }; let voice = null;
-  const VP = { narr: { pitch: .85, rate: .95 }, choir: { pitch: .35, rate: .7 }, syndicate: { pitch: .6, rate: 1.08 }, helix: { pitch: 1.6, rate: .9 }, leviathan: { pitch: .05, rate: .55 } };
+  const VP = { narr: { pitch: .85, rate: .95 }, choir: { pitch: .35, rate: .7 }, syndicate: { pitch: .6, rate: 1.08 }, helix: { pitch: 1.6, rate: .9 }, leviathan: { pitch: .05, rate: .55 },
+    /* 12.35.0 Phase 7: Concord = slow green murmur, Forge = brisk auctioneer */
+    mycelial: { pitch: .5, rate: .72 }, spore: { pitch: .65, rate: .8 }, forge: { pitch: .95, rate: 1.12 }, claimjumpers: { pitch: .8, rate: 1.05 } };
   function pickVoice() { if (!window.speechSynthesis) return; const vs = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)); voice = vs.find(v => /UK English Male|Daniel|George|Arthur|Google UK/i.test(v.name)) || vs.find(v => /male/i.test(v.name)) || vs[0] || null; }
   if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
   function speak(it) { it.t0 = T; sp.q.push(it); while (sp.q.length > 3) { const i = sp.q.findIndex(x => x.src === 'faction'); sp.q.splice(i >= 0 ? i : 0, 1); } pumpSpeech(); }
@@ -1151,6 +1168,7 @@
     drawSpecials(); drawSettleSites(); queueSystemLabels();
     (S.fleets||[]).filter(u=>u.owner==='terran'&&u.orders?.mode==='patrol'&&(u.orders.route||[]).length>=2).forEach(u=>{const route=u.orders.route;ctx.save();ctx.strokeStyle='#65eaff88';ctx.lineWidth=Math.max(2,size*.05);ctx.setLineDash([size*.18,size*.12]);ctx.beginPath();route.forEach((pt,i)=>{const p=P(pt.q,pt.r);if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});ctx.stroke();ctx.setLineDash([]);ctx.restore();});
     (S.tradeRoutes || []).filter(r=>r.active!==false).forEach(r => { const a = P(r.a.q, r.a.r), b = P(r.b.q, r.b.r); ctx.save(); ctx.strokeStyle = 'rgba(255,209,102,.48)'; ctx.lineWidth = Math.max(2, size * .055); ctx.setLineDash([size * .18, size * .14]); ctx.lineDashOffset = -T * size * .32; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]); ctx.restore(); });
+    ART.drawCrossingArcs(ctx, (S.newWorld || {}).crossings, (q, r) => P(q, r), size, T, REDUCED); /* 12.35.0 Phase 7 expedition arcs */
     Object.values(ghosts).forEach(gh => { if (gh.kind === 'colony') drawColony(gh.e, .85); else if (gh.kind === 'stronghold') drawStronghold(gh.e, .85); });
     S.strongholds.forEach(s => { if (!ghosts[s.id]) drawStronghold(s); });
     S.colonies.forEach(c => { if (!ghosts[c.id]) drawColony(c); });

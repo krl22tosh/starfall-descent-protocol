@@ -90,7 +90,7 @@ function recommend(g, p) {
     const warship = units.filter(u => (u.atk || 0) > 0 && u.domain !== 'ground').sort((a,b)=>hexDist(a,foe)-hexDist(b,foe))[0];
     const first = foe.firstBattle;
     add('threat', 99, first ? 'Raiders approaching — your first battle' : 'Hostile contact — ENGAGE', `${foe.name || 'A hostile ship'} is ${own.length ? Math.min(...own.map(c=>hexDist(c,foe))) : '?'} sectors from your colony and closing. ${warship ? `Tap ENGAGE and ${warship.name} will close with it and attack every cycle without pausing — no need to steer.` : 'Commission or move a warship to intercept.'} ${first ? 'These raiders are weaker than your Defense Grid plus one warship. Win this and your civilization has proven it can defend itself.' : ''}`, 'map', warship ? warship.id : null, warship ? { action: 'engage', targetId: foe.id } : null); }
-  const uncontacted = Object.values(g.factions || {}).filter(f => !f.met && f.id !== 'leviathan');
+  const uncontacted = Object.values(g.factions || {}).filter(f => !f.met && f.id !== 'leviathan' && !f.gal && !['mycelial','forge','spore','claimjumpers'].includes(f.id));
   if (uncontacted.length && units.some(u=>u.unitDesign==='scout'||u.unitDesign==='explorer')) add('contact', 45, 'Seek new diplomatic contacts', 'A dedicated scout or explorer can uncover independent powers and open new communication and trade opportunities.', 'diplomacy');
   // 12.22 city expansion legibility: say why a city is not growing.
   if (own.length) {
@@ -106,6 +106,59 @@ function recommend(g, p) {
       add('economic-gate', 92, 'Economic Dominance is close — but gated', 'Your economy is nearing Economic Dominance thresholds, but no victory can trigger until the Void Leviathan is defeated (or 15 cycles after it awakens). Spend the surplus on the task force that kills it.', 'cities');
   }
   if ((g.galaxy?.threats?.selected||[]).some(t=>['active','critical','cataclysmic'].includes(t.stage))) add('galactic-threat', 94, 'Galactic threat activity', 'A major threat is active and will strike a colony every few cycles. Defense Grids halve the damage and warships stationed nearby cut it further — defend expansions, and contribute to countermeasures to end it.', 'diplomacy');
+  /* 12.35.0 Phase 7 landfall directives (plan §7/§10): the crossing
+     arc and each continent's counterplay, named with exact actions —
+     never wiki-only knowledge. */
+  const nw = g.newWorld;
+  if (nw && nw.multi) {
+    const infected = units.find(u => u.infected);
+    if (infected) add('spore-purge', 98, `Purge the spores from ${infected.name}`,
+      'Spore Corsairs infected this ship; it drifts toward the nebula and sickens every cycle. Move it beside a colony with a Research Lab or Planetary Biosphere (or a Medevac/medic unit), select it, and use PURGE SPORES. Guns do not cure this.', 'map', infected.id);
+    const crossing = (nw.crossings || []).find(c => c.pid === p.id && c.status === 'crossing');
+    if (crossing) {
+      const ship = units.find(u => u.id === crossing.fleetId);
+      add('crossing', 93, `Void crossing: ${ship ? ship.name : 'expedition'} at ${crossing.supply}% supply`,
+        'Supply attrition taxes hull every cycle in deep void (it cripples, never quite kills — you can always limp home). A fleet tender, medevac ship or supply convoy alongside halves the toll. Keep moving toward the far rim; landfall wakes whatever lives there.', 'map', crossing.fleetId);
+    } else if (has('void_navigation') && !nw.galaxies[1].contacted && !nw.galaxies[2].contacted) {
+      const scout = units.find(u => ['scout','explorer'].includes(u.unitDesign) || ['survey_cruiser','void_seeker','captain_ship'].includes(u.design)) || units[0];
+      add('launch-crossing', 89, 'Launch a void crossing — the New World waits',
+        'Void Navigation is researched: the deep void is open. Survey, colony and support hulls cross at 2 move per hex, warships at 3, and attrition applies each cycle. Stage at the eastern rim shoals, bring a tender if you can, and cross to the Verdant Reach (nebula, food-rich) or the Ashen Crown (asteroids, alloy-rich). First landfall is a first-contact moment.', 'map', scout ? scout.id : null);
+    } else if (!has('void_navigation') && (has('gravmap') || has('slip'))) {
+      add('void-nav-next', 62, 'Void Navigation opens the New World',
+        'Two distant galaxies sit across the deep void, dormant until landfall. Void Navigation (needs Gravitational Mapping + Slipstream Engines) is the Cartography moment that opens the crossing. Until then you may hug the rim shoals, no farther.', 'research');
+    }
+    for (const galId of [1, 2]) {
+      const st = nw.galaxies[galId];
+      if (!st.contacted) continue;
+      const mineThere = g.colonies.some(c => c.ownerPid === p.id &&
+        g.tiles[`${c.q},${c.r}`] && g.tiles[`${c.q},${c.r}`].gal === galId);
+      const shipThere = units.find(u => g.tiles[`${u.q},${u.r}`] && g.tiles[`${u.q},${u.r}`].gal === galId);
+      if (!mineThere && shipThere) add('landfall-colony-' + galId, 91,
+        galId === 1 ? 'Found a colony in the Verdant Reach' : 'Found a colony in the Ashen Crown',
+        galId === 1
+          ? 'You have made landfall but hold no ground. Bring a Settler Convoy across (ark hulls cross at 2 move/hex) and found beside the bloomed, food-rich systems — before the Mycelial network seeds them all. Do not burn nodes unless you mean war: the Concord remembers ecological harm forever.'
+          : 'You have made landfall but hold no ground. Bring a Settler Convoy across and found near the slag systems and belts — then guard your infrastructure: Claimjumpers steal what patrols do not watch, and the Forge Clans auction mercenaries to whoever bids.',
+        'map', shipThere.id);
+    }
+    const ashen = nw.galaxies[2];
+    if (ashen.contacted && ashen.auction) add('forge-auction', 87,
+      `Forge auction: ${ashen.auction.label}`,
+      `Current bid ${ashen.auction.bid} credits, closes cycle ${ashen.auction.endsTurn}. Your Clan credit rating is ${ashen.credit}. Bid with the FORGE BID action on any ship in the Ashen Crown (amount in credits); outbid captains are refunded. The Clans sell to whoever is winning — including, next time, against you.`, 'diplomacy');
+    const jumpers = g.fleets.some(f => f.owner === 'claimjumpers' && f.hp > 0 && !f.dormant);
+    if (ashen.contacted && jumpers && g.colonies.some(c => c.ownerPid === p.id && g.tiles[`${c.q},${c.r}`]?.gal === 2)) {
+      add('claimjumpers', 90, 'Claimjumpers are working your claims',
+        'They steal extractors, structures and supply lines from unguarded hexes and never fight fleets. Keep a warship within 2 hexes of your infrastructure, garrison it, or post a 120-credit Forge bounty (FORGE BOUNTY action) and let the Clans collect.', 'map');
+    }
+    const mother = g.fleets.find(f => f.type === 'mother_of_gardens' && f.hp > 0 && !f.dormant);
+    if (mother && nw.galaxies[1].monsterProvoked) add('mother-provoked', 96,
+      'Mother of Gardens is provoked',
+      'She will bloom over nearby colonies. Shepherd her away instead of shooting: scout/survey ship within 2 hexes, SHEPHERD action, 20 food for the pollen lure. Killing her makes the Concord hostile forever.', 'map');
+    const kiln = g.fleets.find(f => f.type === 'kiln' && f.hp > 0 && !f.dormant);
+    if (kiln && g.colonies.some(c => c.ownerPid === p.id && g.tiles[`${c.q},${c.r}`]?.gal === 2 && (c.buildings || []).includes('foundry'))) {
+      add('kiln', 88, 'The Kiln is drawn to your foundries',
+        'It eats asteroid belts and leaves alloy-rich slag systems, but battering foundry colonies is its other hobby. Lure it to a belt (ship within 3 hexes, LURE THE KILN, 30 alloys), starve it away from industry, or kill it for +150 alloys and a radiation storm.', 'map');
+    }
+  }
   if (!out.length) add('frontier', 35, 'The frontier awaits', 'Survey unexplored systems, develop specialized colonies and build relationships with civilizations you have encountered.', 'map');
   return out.sort((a,b)=>b.priority-a.priority).slice(0,4);
 }

@@ -1,4 +1,5 @@
-/* STARFALL 12.34.0 — Civ VII Phase 6: HUD & minimap (Phase 1 module).
+/* STARFALL 12.35.0 — Civ VII Phase 7: The New World (Phase 1 module;
+ * Phase 6 HUD/minimap + Phase 7 crossing arcs/new silhouettes).
    One home for palette, seeded hash, colour tables and ship path tables so
    TV, phone and the 3D overlay stop drifting apart (visual plan §5/§8).
    tv.js and play.js both draw cities (Phase 4) and units (Phase 5) from it. Everything is
@@ -21,8 +22,10 @@
   };
 
   /* Faction colours + glyphs (ownership language, reserved for entities). */
-  const FC = { terran: '#63eaff', refugees: '#ffd166', choir: '#d36bff', syndicate: '#ff9a3d', helix: '#6cf0bc', leviathan: '#ff3b5c' };
-  const GLYPH = { choir: '◈', syndicate: '⬟', helix: '⬢', leviathan: '✹' };
+  const FC = { terran: '#63eaff', refugees: '#ffd166', choir: '#d36bff', syndicate: '#ff9a3d', helix: '#6cf0bc', leviathan: '#ff3b5c',
+    /* 12.35.0 Phase 7 New World powers */
+    mycelial: '#5ee8a0', spore: '#9be15d', forge: '#ffb35c', claimjumpers: '#ff8a5c' };
+  const GLYPH = { choir: '◈', syndicate: '⬟', helix: '⬢', leviathan: '✹', mycelial: '♧', spore: '✿', forge: '⚒', claimjumpers: '⚓' };
 
   /* Player colours: standard set + Okabe–Ito colour-blind-safe set. */
   const PCOL_STD = ['#00B7E8', '#E69F00', '#009E73', '#CC79A7', '#0072B2', '#D55E00'];
@@ -554,7 +557,16 @@
     wing:    [[1.3,0],[.35,.22],[-.25,.95],[-.6,.88],[-.45,.18],[-.95,0],[-.45,-.18],[-.6,-.88],[-.25,-.95],[.35,-.22]],
     tank:    [[.95,0],[.7,.45],[.35,.72],[-.5,.72],[-.85,.35],[-.85,-.35],[-.5,-.72],[.35,-.72],[.7,-.45]],
     hero:    [[1.15,0],[.45,.3],[.85,.75],[.3,.6],[.05,1],[-.3,.55],[-.9,.7],[-.65,.1],[-1,0],[-.65,-.1],[-.9,-.7],[-.3,-.55],[.05,-1],[.3,-.6],[.85,-.75],[.45,-.3]],
-    lance:   [[1.35,0],[.7,.22],[.3,.5],[-.35,.45],[-.75,.7],[-.9,.25],[-.7,0],[-.9,-.25],[-.75,-.7],[-.35,-.45],[.3,-.5],[.7,-.22]]
+    lance:   [[1.35,0],[.7,.22],[.3,.5],[-.35,.45],[-.75,.7],[-.9,.25],[-.7,0],[-.9,-.25],[-.75,-.7],[-.35,-.45],[.3,-.5],[.7,-.22]],
+    /* 12.35.0 Phase 7 New World families (plan §10): tendril Concord,
+       pod Corsairs, bloom Mother, anvil Forge, hook Claimjumpers,
+       furnace Kiln — body plans, not reskins. */
+    tendril: [[.95,0],[.55,.3],[.8,.72],[.2,.5],[-.15,.95],[-.4,.4],[-1.05,.75],[-.7,.1],[-1.1,-.25],[-.55,-.35],[-.8,-.85],[-.2,-.5],[.35,-.8],[.6,-.3]],
+    pod:     [[.9,.1],[.45,.55],[.7,.9],[.05,.65],[-.45,.85],[-.6,.3],[-1,.45],[-.8,0],[-1,-.45],[-.6,-.3],[-.45,-.85],[.05,-.65],[.7,-.9],[.45,-.55],[.9,-.1]],
+    bloom:   [[1.15,0],[.75,.45],[1.05,.95],[.4,.7],[.15,1.15],[-.3,.65],[-.95,1],[-.7,.3],[-1.2,0],[-.7,-.3],[-.95,-1],[-.3,-.65],[.15,-1.15],[.4,-.7],[1.05,-.95],[.75,-.45]],
+    anvil:   [[1,0],[.65,.28],[.65,.62],[.1,.62],[.1,.9],[-.7,.9],[-.95,.45],[-.95,-.45],[-.7,-.9],[.1,-.9],[.1,-.62],[.65,-.62],[.65,-.28]],
+    hook:    [[1.2,.35],[.5,.4],[.75,.85],[.05,.55],[-.4,.8],[-.55,.25],[-1.05,.5],[-.75,-.05],[-1.05,-.6],[-.4,-.4],[.2,-.75],[.55,-.3],[1,-.15]],
+    furnace: [[1.1,0],[.8,.45],[.55,.95],[0,.7],[-.45,1.05],[-.8,.55],[-1.1,.7],[-.9,0],[-1.1,-.7],[-.8,-.55],[-.45,-1.05],[0,-.7],[.55,-.95],[.8,-.45]]
   };
   /* LOD pip shape per family: identity survives at universe zoom. */
   const PIP = { needle: 'needle', blade: 'needle', ark: 'round', cross: 'round',
@@ -562,7 +574,8 @@
     jagged: 'jagged', claw: 'jagged', organic: 'organic', monster: 'organic',
     swarm: 'organic', chevron: 'chevron', wing: 'chevron', mech: 'mech',
     barrel: 'barrel', lance: 'barrel', ring: 'ring', spire: 'ring',
-    dart: 'dart', angular: 'dart' };
+    dart: 'dart', angular: 'dart', tendril: 'organic', pod: 'organic',
+    bloom: 'organic', anvil: 'block', hook: 'jagged', furnace: 'big' };
 
   /* Roster table: id -> [family, scale, width, glyph, role, detail].
      scale = screen presence ∝ threat (dreadnought >> scout); width =
@@ -666,19 +679,33 @@
     corsair: ['jagged', 1.08, .95, '⬟', 'raider', 2],
     patrol: ['ring', 1, .85, '⬢', 'patrol', 1],
     leviathan: ['monster', 1.9, 1.3, '✹', 'monster', 4],
+    /* 12.35.0 Phase 7 roster (engine UNITS) */
+    concord_tender: ['tendril', 1.05, .95, '♧', 'support', 2],
+    spore_corsair: ['pod', .95, .9, '✿', 'raider', 2],
+    mother_of_gardens: ['bloom', 2.1, 1.35, '♧', 'monster', 4],
+    forge_mercenary: ['anvil', 1.12, .95, '⚒', 'warship', 3],
+    claimjumper: ['hook', .92, .8, '⚓', 'raider', 1],
+    kiln: ['furnace', 1.95, 1.3, '♨', 'monster', 4],
     unknown: ['dart', .9, .6, '?', 'unknown', 0]
   };
   /* Faction silhouette grammar: owner reads before colour does (§8).
      Choir = organic curves/spines, Syndicate = sharp asymmetric blades,
      Helix = clean rings/arcs, refugees = civilian ark, player = naval. */
   const GRAMMAR = { choir: 'organic', syndicate: 'jagged', helix: 'ring',
-    leviathan: 'organic', refugees: 'ark', terran: 'naval', unknown: 'unknown' };
+    leviathan: 'organic', refugees: 'ark', terran: 'naval', unknown: 'unknown',
+    /* 12.35.0: Concord tendrils, Forge anvil-plates */
+    mycelial: 'organic', spore: 'organic', forge: 'anvil', claimjumpers: 'jagged' };
 
   function unitArt(fleet, opts) {
     const o = opts || {}, f = (fleet && typeof fleet === 'object') ? fleet : { design: fleet };
-    let id = String(o.id || f.unitDesign || f.design || '').toLowerCase();
+    let id = String(o.id || f.unitType || f.unitDesign || f.design || '').toLowerCase();
+    /* display-name aliases (public fleets carry names, not type ids) */
+    const NAME_ID = { 'mother of gardens': 'mother_of_gardens', 'the kiln': 'kiln',
+      'spore corsair': 'spore_corsair', 'concord seed-tender': 'concord_tender',
+      'forge clan mercenary': 'forge_mercenary', 'claimjumper tug': 'claimjumper',
+      'void leviathan': 'leviathan' };
     if (!id && f.cls && f.cls !== 'Unit') id = 'flagship_' + String(f.cls).toLowerCase();
-    if (!id && f.type) id = String(f.type).toLowerCase();
+    if (!id && f.type) id = NAME_ID[String(f.type).toLowerCase()] || String(f.type).toLowerCase();
     if (UNIT_ART[id] == null && f.cls) id = 'flagship_' + String(f.cls).toLowerCase();
     if (UNIT_ART[id] == null) id = 'unknown';
     const [family, scale, width, glyph, role, detail] = UNIT_ART[id];
@@ -1079,7 +1106,15 @@
       .filter(f => f.hp > 0 && (f.owner === 'terran' || f.owner === 'leviathan' || f.type === 'leviathan'))
       .map(f => ({ ...minimapPoint(f.q, f.r), threat: f.owner === 'leviathan' || f.type === 'leviathan',
         playerId: f.playerId || null, flagship: !!f.flagship }));
-    return { galaxies, territory, capitals, pips,
+    /* 12.35.0 Phase 7: crossing expeditions as dotted arcs on the
+       continent reader — origin, current position, destination. */
+    const arcs = (((state && state.newWorld) || {}).crossings || [])
+      .filter(c => c.status === 'crossing')
+      .map(c => ({ from: minimapPoint(c.origin.q, c.origin.r),
+        cur: minimapPoint(c.current.q, c.current.r),
+        to: minimapPoint(c.dest.q, c.dest.r),
+        progress: c.progress, supply: c.supply, toGal: c.toGal }));
+    return { galaxies, territory, capitals, pips, arcs,
       multi: !!(state && state.universeMap && state.universeMap.multi) };
   }
   /* Signature of everything the bake shows: rebake only when this moves. */
@@ -1146,6 +1181,19 @@
       const r = p.threat ? 3.2 : p.flagship ? 2.6 : 1.8;
       g.beginPath(); g.arc(p.x * w, p.y * h, r, 0, 7); g.fill();
     }
+    for (const a of model.arcs || []) {
+      /* dotted expedition arc, bowed toward the void */
+      const mx = (a.from.x + a.to.x) / 2 * w, my = Math.min(a.from.y, a.to.y) * h - h * .08;
+      g.save(); g.strokeStyle = 'rgba(99,234,255,.85)'; g.lineWidth = 1.6;
+      g.setLineDash([3, 3]); g.beginPath();
+      g.moveTo(a.from.x * w, a.from.y * h);
+      g.quadraticCurveTo(mx, my, a.to.x * w, a.to.y * h); g.stroke();
+      g.setLineDash([]); g.fillStyle = '#eafaff';
+      g.beginPath(); g.arc(a.cur.x * w, a.cur.y * h, 2.6, 0, 7); g.fill();
+      g.strokeStyle = a.supply < 35 ? '#ff647f' : '#63eaff';
+      g.beginPath(); g.arc(a.to.x * w, a.to.y * h, 3.4, 0, 7); g.stroke();
+      g.restore();
+    }
     if (opts.labels) {
       g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const gal of model.galaxies) {
@@ -1178,6 +1226,48 @@
   }
 
 
+  /* 12.35.0 Phase 7 crossing arcs on the main map (TV + phone share
+     this): dotted bowed arc origin -> destination, ship pip at current
+     progress, supply-coloured destination ring. project(q,r) -> {x,y}
+     in the caller's map space; size = hex px for line/dot scaling. */
+  function crossingArcPoints(crossing) {
+    if (!crossing || !crossing.origin || !crossing.dest) return null;
+    return { from: crossing.origin, cur: crossing.current || crossing.origin,
+      to: crossing.dest, progress: crossing.progress || 0,
+      supply: crossing.supply == null ? 100 : crossing.supply,
+      toGal: crossing.toGal };
+  }
+  function drawCrossingArcs(g, crossings, project, size, time, reduced) {
+    let drawn = 0;
+    for (const c of crossings || []) {
+      if (c.status !== 'crossing') continue;
+      const a = crossingArcPoints(c); if (!a) continue;
+      const p0 = project(a.from.q, a.from.r), p1 = project(a.to.q, a.to.r),
+        pc = project(a.cur.q, a.cur.r);
+      if (!p0 || !p1 || !pc) continue;
+      const mx = (p0.x + p1.x) / 2, my = Math.min(p0.y, p1.y) - Math.abs(p1.x - p0.x) * .12;
+      g.save();
+      g.strokeStyle = 'rgba(99,234,255,.75)';
+      g.lineWidth = Math.max(1.6, size * .07);
+      g.setLineDash([size * .22, size * .16]);
+      if (!reduced && time != null) g.lineDashOffset = -time * size * .5;
+      g.beginPath(); g.moveTo(p0.x, p0.y);
+      g.quadraticCurveTo(mx, my, p1.x, p1.y); g.stroke();
+      g.setLineDash([]);
+      /* destination ring: supply state readable from the couch */
+      g.strokeStyle = a.supply < 35 ? '#ff647f' : a.supply < 65 ? '#ffd166' : '#63eaff';
+      g.lineWidth = Math.max(1.6, size * .06);
+      g.beginPath(); g.arc(p1.x, p1.y, size * .55, 0, 7); g.stroke();
+      /* expedition pip + wake */
+      g.fillStyle = '#eafaff';
+      g.beginPath(); g.arc(pc.x, pc.y, Math.max(2.4, size * .16), 0, 7); g.fill();
+      g.strokeStyle = 'rgba(234,250,255,.5)';
+      g.beginPath(); g.arc(pc.x, pc.y, size * .34, 0, 7); g.stroke();
+      g.restore(); drawn++;
+    }
+    return drawn;
+  }
+
   const api = {
     hash, PALETTE, FC, GLYPH, PCOL_STD, PCOL_CB, PCOL_3D,
     KCOL, PLANET_3D, TILE_FILL, TILE_3D, BUILDING, SHIPS, QUALITY,
@@ -1191,7 +1281,8 @@
     HULL, PIP, UNIT_ART, GRAMMAR, unitArt, drawUnitSilhouette,
     createUnitAtlas, unitLod, drawUnitPip, drawUnit, unitBanner, drawUnitBanner,
     MINIMAP, minimapPoint, minimapHexAt, minimapModel, minimapSig,
-    bakeMinimap, minimapViewport, drawMinimap
+    bakeMinimap, minimapViewport, drawMinimap,
+    crossingArcPoints, drawCrossingArcs
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.SFArt = api;

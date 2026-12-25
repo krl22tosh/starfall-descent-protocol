@@ -10,8 +10,8 @@ test('10.14 release retains the 10.13 browser and audio reliability fixes', () =
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.version, require('../package.json').version);
   assert.match(read('server.js'), /version: RELEASE_VERSION/);
-  assert.match(read('android/app/build.gradle'), /versionName '12\.34\.0'/);
-  assert.match(read('androidtv/app/build.gradle'), /versionName '12\.34\.0'/);
+  assert.match(read('android/app/build.gradle'), /versionName '12\.35\.0'/);
+  assert.match(read('androidtv/app/build.gradle'), /versionName '12\.35\.0'/);
 });
 
 test('10.14 Android app retains direct player launch without nested iframes', () => {
