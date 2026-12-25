@@ -22,17 +22,19 @@ test('12.8.2 a hostile that destroys a player ship in a tactical round does not 
   assert.equal(b.result, 'defeat');
 });
 
-test('12.8.2 both signed Android APKs are bundled and the server can hand them out', () => {
+test('12.8.2 Android APK routes exist; 12.27.0 they fail honestly instead of redirecting to HTML', () => {
   const fs = require('node:fs'), path = require('node:path');
   const root = path.join(__dirname, '..');
   const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
   assert.match(server, /get-android-app/);
   assert.match(server, /get-android-tv-app/);
-  // Native APKs are intentionally frozen build artifacts and are not committed to source control.
-  // Verify both download endpoints fail safely to the runnable browser clients when APKs are absent.
+  // APKs are build artifacts (GitHub Actions), not committed to source control.
+  // 12.27.0: when no APK is dropped in, the endpoints return an honest 404
+  // pointing at the Actions artifacts — redirecting to /app or /tv fed HTML
+  // to installers expecting an APK.
   assert.match(server, /if \(fs\.existsSync\(apk\)\) return res\.download\(apk/);
-  assert.match(server, /return res\.redirect\('\/app'\)/);
-  assert.match(server, /return res\.redirect\('\/tv'\)/);
+  assert.match(server, /status\(404\)/);
+  assert.doesNotMatch(server, /return res\.redirect\('\/(app|tv)'\)/);
   assert.ok(fs.existsSync(path.join(root, 'android/app/src/main/AndroidManifest.xml')));
   assert.ok(fs.existsSync(path.join(root, 'androidtv/app/src/main/AndroidManifest.xml')));
   const tvSrc = fs.readFileSync(path.join(root, 'androidtv/app/src/main/java/com/starfalldescent/tv/MainActivity.java'), 'utf8');

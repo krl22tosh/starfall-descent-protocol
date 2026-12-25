@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -32,7 +33,7 @@ import android.widget.TextView;
 import java.util.Locale;
 
 /**
- * STARFALL shared-screen theatre for Android TV / NVIDIA Shield.
+ * STARFALL shared-screen theatre for Android TV (NVIDIA Shield, HY300 Pro projector, …).
  * Shows the game server's /tv page in a hardware-accelerated WebView, plays the optional SUB/WAVE
  * radio stream natively (android.media.MediaPlayer, so the app needs no third-party libraries)
  * and speaks AI narration through the system text-to-speech engine.
@@ -67,10 +68,19 @@ public class MainActivity extends Activity {
     private TextToSpeech narrator;
     private FrameLayout scene;
     private String serverUrl = "", streamUrl;
+    private boolean mapError = false;
+    private static final String CRASH_KEY = "lastCrash";
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        installCrashReporter();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        String previousCrash = prefs().getString(CRASH_KEY, "");
+        if (!previousCrash.isEmpty()) { showCrashReport(previousCrash); return; }
+        try { startNormally(); } catch (Throwable t) { showCrashReport(describe(t)); }
+    }
+
+    private void startNormally() {
         immersive();
         narrator = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
             @Override public void onInit(int status) { if (status == TextToSpeech.SUCCESS && narrator != null) narrator.setLanguage(Locale.US); }
@@ -80,6 +90,35 @@ public class MainActivity extends Activity {
         if (!draft.isEmpty() && !validServer(draft)) { serverUrl = savedUrl; showSetup(); }
         else if (!draft.isEmpty()) { serverUrl = normalizeServer(draft); prefs().edit().putString("server", serverUrl).commit(); launchShow(); }
         else { serverUrl = savedUrl; if (serverUrl.isEmpty()) showSetup(); else launchShow(); }
+    }
+
+    private String describe(Throwable t) { java.io.StringWriter w = new java.io.StringWriter(); t.printStackTrace(new java.io.PrintWriter(w)); return "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), " + Build.MANUFACTURER + " " + Build.MODEL + "\n" + w; }
+
+    /** Saves any uncaught exception so the next launch can show it instead of failing silently (parity with the phone app). */
+    private void installCrashReporter() {
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            @Override public void uncaughtException(Thread thread, Throwable error) {
+                try { prefs().edit().putString(CRASH_KEY, describe(error)).commit(); } catch (Throwable ignored) { }
+                if (previous != null) previous.uncaughtException(thread, error); else System.exit(1);
+            }
+        });
+    }
+
+    private void showCrashReport(final String report) {
+        leaveShow();
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setBackgroundColor(BG); box.setPadding(34, 28, 34, 28);
+        TextView title = label("STARFALL hit an error", 24, CYAN); box.addView(title);
+        TextView hint = label("Send this text to get it fixed, then press CONTINUE.", 15, WHITE); hint.setPadding(0, 6, 0, 10); box.addView(hint);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        TextView body = label(report, 12, WHITE); body.setTypeface(Typeface.MONOSPACE); scroll.addView(body);
+        box.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        Button go = button("CONTINUE"); box.addView(go);
+        go.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+            prefs().edit().remove(CRASH_KEY).commit();
+            try { startNormally(); } catch (Throwable t) { showCrashReport(describe(t)); }
+        } });
+        setContentView(box); go.requestFocus();
     }
 
     private android.content.SharedPreferences prefs() { return getSharedPreferences("starfall-tv", MODE_PRIVATE); }
@@ -110,7 +149,7 @@ public class MainActivity extends Activity {
     private void showSetup() {
         leaveShow();
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(34, 28, 34, 28); box.setBackground(panel(0xf00b1a2e));
-        TextView title = label("✦  STARFALL · NVIDIA SHIELD", 25, CYAN); title.setGravity(Gravity.CENTER); title.setPadding(0, 0, 0, 12); box.addView(title);
+        TextView title = label("✦  STARFALL · ANDROID TV", 25, CYAN); title.setGravity(Gravity.CENTER); title.setPadding(0, 0, 0, 12); box.addView(title);
         TextView note = label("Connect to the computer running the game. Find its Wi-Fi address in your router or computer network settings. The address saves as you type, and STARFALL reconnects when reopened.", 16, WHITE); note.setGravity(Gravity.CENTER); note.setPadding(8, 0, 8, 12); box.addView(note);
         serverInput = new EditText(this); serverInput.setSingleLine(true); serverInput.setTextColor(WHITE); serverInput.setHintTextColor(0xff7fa3bd); serverInput.setHint("Game server, e.g. http://192.168.1.20:8090");
         serverInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
@@ -122,7 +161,7 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable e) {}
         });
         Button start = button("START GALACTIC BROADCAST"); LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.topMargin = 14; box.addView(start, bp);
-        TextView tip = label("The map is GPU accelerated on the Shield. Configure the SUB/WAVE stream in the game host's /gm settings; audio plays natively on the Shield.", 13, GOLD); tip.setGravity(Gravity.CENTER); tip.setPadding(8, 12, 8, 0); box.addView(tip);
+        TextView tip = label("The map is GPU accelerated. Configure the SUB/WAVE stream in the game host's /gm settings; audio and narration play natively, no remote press needed.", 13, GOLD); tip.setGravity(Gravity.CENTER); tip.setPadding(8, 12, 8, 0); box.addView(tip);
         LinearLayout root = new LinearLayout(this); root.setGravity(Gravity.CENTER); root.setPadding(50, 24, 50, 24); root.setBackgroundColor(BG); root.addView(box, new LinearLayout.LayoutParams(760, -2)); setContentView(root);
         start.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -150,9 +189,9 @@ public class MainActivity extends Activity {
         showing = true;
         scene = new FrameLayout(this); scene.setBackgroundColor(Color.BLACK);
         map = new WebView(this); map.setLayerType(View.LAYER_TYPE_HARDWARE, null); map.setBackgroundColor(Color.BLACK);
-        WebSettings ws = map.getSettings(); ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true); ws.setMediaPlaybackRequiresUserGesture(false); ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE); ws.setSupportZoom(false); ws.setOffscreenPreRaster(true);
+        WebSettings ws = map.getSettings(); ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true); ws.setMediaPlaybackRequiresUserGesture(false); ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE); ws.setSupportZoom(false); ws.setOffscreenPreRaster(true); ws.setAllowFileAccess(false); ws.setAllowContentAccess(false); ws.setAllowFileAccessFromFileURLs(false); ws.setAllowUniversalAccessFromFileURLs(false);
         map.addJavascriptInterface(new Object() {
-            @JavascriptInterface public void gameStateReady() { runOnUiThread(new Runnable() { @Override public void run() { if (mapMessage != null) mapMessage.setVisibility(View.GONE); } }); }
+            @JavascriptInterface public void gameStateReady() { runOnUiThread(new Runnable() { @Override public void run() { mapError = false; if (mapMessage != null) mapMessage.setVisibility(View.GONE); } }); }
             @JavascriptInterface public void configureSubwave(final String url, final boolean enabled, final double volume) {
                 runOnUiThread(new Runnable() { @Override public void run() { MainActivity.this.configureSubwave(url, enabled, volume); } });
             }
@@ -174,11 +213,15 @@ public class MainActivity extends Activity {
         scene.addView(map, new FrameLayout.LayoutParams(-1, -1));
         mapMessage = new TextView(this); mapMessage.setText("CONNECTING TO STARFALL…"); mapMessage.setTextColor(CYAN); mapMessage.setTextSize(22); mapMessage.setGravity(Gravity.CENTER); mapMessage.setPadding(28, 22, 28, 22); mapMessage.setBackground(panel(0xc90b1a2e));
         FrameLayout.LayoutParams messageLp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER); messageLp.setMargins(32, 32, 32, 72); scene.addView(mapMessage, messageLp);
+        mapMessage.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (mapError) retryMap(); } });
         map.setWebChromeClient(new WebChromeClient());
         map.setWebViewClient(new WebViewClient() {
-            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) { if (mapMessage != null) { mapMessage.setText("CONNECTING TO STARFALL…"); mapMessage.setVisibility(View.VISIBLE); } }
+            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) { mapError = false; if (mapMessage != null) { mapMessage.setText("CONNECTING TO STARFALL…"); mapMessage.setVisibility(View.VISIBLE); } }
             @Override public void onReceivedError(WebView v, android.webkit.WebResourceRequest req, android.webkit.WebResourceError err) {
-                if (req.isForMainFrame() && mapMessage != null) runOnUiThread(new Runnable() { @Override public void run() { if (mapMessage != null) { mapMessage.setText("CAN’T REACH GAME SERVER\nCheck the server address and Wi-Fi, then press SERVER / RADIO."); mapMessage.setVisibility(View.VISIBLE); } } });
+                if (req.isForMainFrame()) showMapError("CAN’T REACH GAME SERVER\nCheck the server address and Wi-Fi.\nOK: retry   ·   MENU: server / radio");
+            }
+            @Override public void onReceivedHttpError(WebView v, android.webkit.WebResourceRequest req, android.webkit.WebResourceResponse resp) {
+                if (req.isForMainFrame()) showMapError("GAME SERVER ANSWERED HTTP " + resp.getStatusCode() + "\nCheck the server address.\nOK: retry   ·   MENU: server / radio");
             }
         });
         controlBar = new LinearLayout(this); controlBar.setGravity(Gravity.CENTER_VERTICAL); controlBar.setOrientation(LinearLayout.HORIZONTAL); controlBar.setPadding(22, 8, 22, 8); controlBar.setBackground(panel(0xe90b1a2e));
@@ -194,6 +237,11 @@ public class MainActivity extends Activity {
         map.loadUrl(serverUrl);
         radioStatus.setText("SUB/WAVE · CONTROLLED FROM GM SETTINGS   (MENU key: show/hide this bar)");
     }
+
+    private void showMapError(final String text) {
+        runOnUiThread(new Runnable() { @Override public void run() { mapError = true; if (mapMessage != null) { mapMessage.setText(text); mapMessage.setVisibility(View.VISIBLE); } } });
+    }
+    private void retryMap() { if (map != null) { mapError = false; map.loadUrl(serverUrl); } }
 
     private boolean radioPlaying() { try { return radio != null && radioPrepared && radio.isPlaying(); } catch (IllegalStateException e) { return false; } }
     private void setRadioStatus(String text) { if (radioStatus != null) radioStatus.setText(text); }
@@ -258,13 +306,14 @@ public class MainActivity extends Activity {
         if (map != null) map.requestFocus();
     }
     /**
-     * Remote keys go to the game page (so OK can press "Enable audio" and the D-pad can drive the map).
+     * Remote keys go to the game page (the D-pad drives the map; audio auto-unlocks via the native bridge).
      * MENU opens the radio / server bar and gives it focus; UP or MENU again closes it.
      */
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         if (!showing) return super.dispatchKeyEvent(event);
         int code = event.getKeyCode();
         if (event.getAction() == KeyEvent.ACTION_UP && code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { toggleRadio(); return true; }
+        if (mapError && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER)) { if (event.getAction() == KeyEvent.ACTION_UP) retryMap(); return true; }
         if (code == KeyEvent.KEYCODE_MENU) { if (event.getAction() == KeyEvent.ACTION_UP) { if (barVisible()) hideBarNow(); else revealControls(true); } return true; }
         if (barVisible() && controlBar.hasFocus()) {
             if (code == KeyEvent.KEYCODE_DPAD_UP) { if (event.getAction() == KeyEvent.ACTION_DOWN) hideBarNow(); return true; }

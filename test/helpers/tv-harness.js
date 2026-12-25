@@ -88,7 +88,7 @@ function createTvHarness(state, opts = {}) {
     getComputedStyle: () => ({ fontSize: opts.rem || '10px' }),
     addEventListener(ev, fn) { (winHandlers[ev] = winHandlers[ev] || []).push(fn); }, removeEventListener() {},
     fetch: () => Promise.resolve({ ok: false, json: async () => ({}) }), Audio: function () { return chameleon(); }, Image: function () { return chameleon(); },
-    CanvasRenderingContext2D: RecCtx, speechSynthesis: opts.speechSynthesis, SFX: opts.sfx,
+    CanvasRenderingContext2D: RecCtx, speechSynthesis: opts.speechSynthesis, SFX: opts.sfx, StarfallNative: opts.native, StarfallNative: opts.native,
     SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
     navigator: { userAgent: 'harness', vibrate() {} }, location: { search: '', hostname: 'localhost' }, Path2D: function () {}, AudioContext: undefined, webkitAudioContext: undefined,
     innerWidth: win.innerWidth, innerHeight: win.innerHeight, devicePixelRatio: win.devicePixelRatio, STARFALL_SPACEFX: undefined

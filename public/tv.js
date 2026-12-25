@@ -258,7 +258,7 @@
     const el = $('subwaveAudio'); if (!el) return;
     if (!enabled) { el.pause(); if (subwaveSrc) { el.removeAttribute('src'); el.load(); subwaveSrc = ''; } return; }
     if (url !== subwaveSrc) { el.pause(); el.src = url; subwaveSrc = url; }
-    el.volume = volume; if (unlocked) el.play().catch(() => { /* the Shield's first remote key unlocks playback */ });
+    el.volume = volume; if (unlocked) el.play().catch(() => { /* first remote key unlocks playback in a plain browser */ });
   }
   function applyAudio(a) { voiceOn = a.voice !== false; ttsMode = a.ttsMode || 'browser'; if (window.SFX) { SFX.setVolume(a.volume == null ? .8 : a.volume); SFX.setFlags({ music: a.music !== false, sfx: a.sfx !== false }); } }
   let unlocked = false, soundPill = null;
@@ -297,6 +297,11 @@
   }
   function unlockAudio() {
     if (unlocked) return;
+    // 12.27.0: inside the Android TV app the native bridge exists and the
+    // WebView allows media without a gesture, so there is nothing to wait
+    // for — unlock immediately (narration goes through native TTS anyway).
+    // Plain browsers keep the pill + gesture path below.
+    const nativeApp = !!(window.StarfallNative && typeof window.StarfallNative.speakNarration === 'function');
     // Only call it unlocked once the AudioContext is actually running (or
     // there is no audio engine to wait for). If the TV browser keeps the
     // context suspended, the pill stays up and the next gesture retries —
@@ -312,7 +317,7 @@
         }
       }
     } catch (err) { console.warn('STARFALL audio unavailable; continuing silently.', err); running = true; }
-    if (running) finishUnlock();
+    if (running || nativeApp) finishUnlock();
     else ensureSoundPill();
   }
   // Narration waits for a real remote/touch/click gesture so browser autoplay
@@ -320,7 +325,7 @@
   // remains visible behind the small persistent sound pill.
   ['keydown', 'click', 'touchstart', 'pointerdown'].forEach(e => addEventListener(e, unlockAudio, { once: false, passive: true }));
   $('enableSound')?.addEventListener('click', unlockAudio);
-  ensureSoundPill();
+  if (window.StarfallNative) unlockAudio(); else ensureSoundPill();
   socket.on('surgeTick', t => { sgLive = t; renderSurge(); });
   socket.on('ping', p => { pings.push({ ...p, t: T }); const q = P(p.q, p.r); ringFx(q.x, q.y, size * 2.2, PCOL[p.color] || '#fff', 1.2, 3); snd('ping', p.q, p.r); focus(q.x, q.y, 1.3, 1.6); });
 
