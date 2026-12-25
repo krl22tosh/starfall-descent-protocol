@@ -1,4 +1,4 @@
-/* STARFALL 12.29.0 — Civ VII Phase 1: shared art module.
+/* STARFALL 12.31.0 — Civ VII Phase 3: terrain diorama art (Phase 1 module).
    One home for palette, seeded hash, colour tables and ship path tables so
    TV, phone and the 3D overlay stop drifting apart (visual plan §5/§8).
    tv.js adopts it first; play.js parity lands in Phase 5. Everything is
@@ -76,9 +76,9 @@
   /* Quality budgets (visual plan §4 hard ceilings). Index = qLevel
      0 LOW / 1 MEDIUM / 2 HIGH. One table every renderer reads. */
   const QUALITY = [
-    { name: 'LOW', glow: 0, parts: .25, cap: 140, fancy: false, statViewThrottle: 1.0, dprBudget: 1.4e6, labelCap: 18 },
-    { name: 'MEDIUM', glow: .5, parts: .6, cap: 320, fancy: true, statViewThrottle: .8, dprBudget: 4.2e6, labelCap: 34 },
-    { name: 'HIGH', glow: 1, parts: 1, cap: 700, fancy: true, statViewThrottle: .35, dprBudget: 8.3e6, labelCap: 56 }
+    { name: 'LOW', glow: 0, parts: .25, cap: 140, fancy: false, statViewThrottle: 1.0, dprBudget: 1.4e6, labelCap: 18, nebulaPuffs: 2, ridgeRocks: 5, driftPx: 0, breathe: 0, moons: 1, layeredBake: false },
+    { name: 'MEDIUM', glow: .5, parts: .6, cap: 320, fancy: true, statViewThrottle: .8, dprBudget: 4.2e6, labelCap: 34, nebulaPuffs: 3, ridgeRocks: 7, driftPx: 3, breathe: .15, moons: 2, layeredBake: true },
+    { name: 'HIGH', glow: 1, parts: 1, cap: 700, fancy: true, statViewThrottle: .35, dprBudget: 8.3e6, labelCap: 56, nebulaPuffs: 3, ridgeRocks: 9, driftPx: 4, breathe: .15, moons: 2, layeredBake: true }
   ];
 
   /* '#rgb'/'#rrggbb' + 2-hex alpha suffix; non-hex colours pass through. */
@@ -109,10 +109,132 @@
     g.closePath();
   }
 
+
+  /* ── 12.31.0 Phase 3 terrain diorama (plan §6 LOD / §8 art) ──────────
+     Pure seeded helpers: tv.js bakes with them, tests assert them, phone
+     parity (Phase 8) reuses them. No per-frame allocation in tv.js beyond
+     these small bake-time arrays; breathing/drift are layer alpha/offset. */
+
+  /* Hex chart lines: faint at universe/galaxy altitude, gone at action
+     altitude where terrain must feel continuous (eff = size*cam.z px). */
+  const hexLineAlpha = effPx => {
+    const e = Number(effPx);
+    if (!Number.isFinite(e) || e <= 8) return .26;
+    if (e >= 30) return 0;
+    if (e <= 18) return .26 - (e - 8) / 10 * .12;      // .26 -> .14
+    return .14 * (1 - (e - 18) / 12);                    // .14 -> 0
+  };
+
+  /* Galaxy hue -> backdrop/nebula tint. Galaxy tint lives in terrain and
+     backdrop only; player colours stay reserved for ownership (§8). */
+  function galaxyTint(hue) {
+    const h = ((Number(hue) || 190) % 360 + 360) % 360;
+    const c = .72, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = .5 - c / 2;
+    const seg = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(h / 60) % 6];
+    const vec = seg.map(v => clamp(v + m, 0, 1));
+    return { hue: h, vec, css: `hsl(${h},85%,62%)`,
+      rgba: a => `hsla(${h},85%,62%,${a})`,
+      rgba2: a => `hsla(${(h + 55) % 360},85%,68%,${a})` };
+  }
+
+  /* Nebula = weather: seeded puffs centred on the hex but radius > hex, so
+     clusters bleed across edges and read as terrain, not tiles. Offsets in
+     hex-size units; alpha falls off in the radial gradient tv.js bakes. */
+  function nebulaPuffs(q, r, hue, count) {
+    const n = Math.max(1, Math.min(3, count || 3)), tint = galaxyTint(hue == null ? 285 : hue);
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const a = hash(q + i * 3, r * 7 - i) * 6.283, d = .42 * hash(r - i, q + i * 5);
+      out.push({ dx: Math.cos(a) * d, dy: Math.sin(a) * d * .72,
+        rad: .88 + hash(q - i, r + i * 11) * .38,           // > inradius: bleeds
+        color: i % 2 ? tint.rgba2(.30) : tint.rgba(.34) });
+    }
+    return out;
+  }
+
+  /* Asteroid belt = rocky ridge: rocks along a seeded spine through the hex
+     (spineAngle from belt neighbours when tv.js knows them), shaded with a
+     rim-light side. Positions in hex-size units along/across the spine. */
+  function ridgeRocks(q, r, spineAngle, count) {
+    const n = Math.max(3, Math.min(9, count || 7));
+    const ang = Number.isFinite(spineAngle) ? spineAngle : hash(q, r * 3) * Math.PI;
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const u = n === 1 ? 0 : -0.88 + 1.76 * i / (n - 1);   // along spine
+      out.push({ u: u + (hash(q + i, r) - .5) * .14,
+        v: (hash(r + i, q * 5) - .5) * .34,                  // across spine
+        rad: .07 + hash(i + 3, q + r) * .085,
+        shade: 118 + Math.floor(hash(i, q) * 82), seed: hash(q * 3 + i, r + i) });
+    }
+    return { angle: ang, rocks: out };
+  }
+
+  /* Star system depth: richer systems literally look bigger; 1-2 elliptical
+     orbits (moons/planets) + a parallax factor vs the terrain bake. */
+  function systemDepth(q, r, rich, kind) {
+    const rr = clamp(Number(rich) || 2, 0, 5);
+    const planetScale = .82 + rr * .11;                       // .82 .. 1.37
+    const tilt = -.42 + hash(q, r) * .3;
+    const orbits = [{ rx: .52, ry: .22, tilt, speed: .5 + hash(q, r) * .5,
+      phase: hash(r, q) * 6.283, moonR: .045 }];
+    if (rr >= 3 || kind === 'gas') orbits.push({ rx: .74, ry: .31, tilt,
+      speed: .28 + hash(r * 3, q) * .3, phase: hash(q * 7, r) * 6.283, moonR: .034 });
+    return { planetScale, orbits, parallax: .012 };
+  }
+
+  /* Territory breathing: ~4 s period, ±15% alpha, quality-gated amplitude,
+     contested edges pulse faster. Reduced motion / LOW = steady 1. */
+  function borderBreath(t, opts) {
+    const o = opts || {}, amp = o.reduced ? 0 : clamp(Number(o.amplitude) || 0, 0, .2);
+    if (!amp) return 1;
+    const period = o.contested ? 1.6 : 4;
+    return clamp(1 - amp * (.5 - .5 * Math.sin((Number(t) || 0) * 6.283 / period)), 0, 1); // alpha in [1-amp, 1]
+  }
+
+  /* Nebula drift: baked-layer offset oscillation only (±2-4 px, ~30 s).
+     Reduced motion / LOW (driftPx 0) = no offset. */
+  function driftOffset(t, opts) {
+    const o = opts || {}, px = o.reduced ? 0 : clamp(Number(o.driftPx) || 0, 0, 4);
+    if (!px) return { x: 0, y: 0 };
+    const w = (Number(t) || 0) * 6.283 / 30;
+    return { x: Math.sin(w) * px, y: Math.cos(w * .83) * px * .62 };
+  }
+
+  /* Fog edge softening: unseen hexes beside seen space feather in instead
+     of a hard board edge. edge = seen-neighbour fraction 0..1. */
+  const fogAlpha = edge => .4 - clamp(Number(edge) || 0, 0, 1) * .16; // deep fog stays the legacy .4
+
+  /* Deep void: sparse cold stars, no hex strokes (§8). Deterministic. */
+  function voidStar(q, r) {
+    const h = hash(q * 13, r * 17);
+    if (h <= .9) return null;
+    return { dx: (hash(q, r * 3) - .5) * 1.1, dy: (hash(r, q * 3) - .5) * 1.1,
+      rad: .012 + hash(q + r, q - r) * .02, alpha: .3 + h * .45 };
+  }
+
+  /* Black hole / hazard shape language: danger reads by shape, not colour
+     alone — accretion disc + lensing ring; hazards get a storm band. */
+  function blackHoleArt(q, r) {
+    return { tilt: -.5 + hash(q, r) * .24, coreR: .32, lensR: .58,
+      rings: [.5, .66, .84].map((rad, i) => ({ rad, width: .075 - i * .018,
+        alpha: .8 - i * .2, arc: 4.2 - i * .5, phase: hash(q + i, r) * 6.283 })) };
+  }
+  const HAZARD = {
+    ion: { color: '#73eaff', symbol: 'ϟ' }, debris: { color: '#ffc66d', symbol: '!' },
+    radiation: { color: '#9df27b', symbol: '☢' }, shear: { color: '#ce9bff', symbol: '↯' }
+  };
+  const hazardArt = kind => HAZARD[kind] || { color: '#ff9b73', symbol: '!' };
+
+  /* Territory wash: ~22% fill, capital core brighter (§8 two-pass border). */
+  const territoryWash = capital => capital ? '3d' : '38'; // hex alpha suffix
+
   const api = {
     hash, PALETTE, FC, GLYPH, PCOL_STD, PCOL_CB, PCOL_3D,
     KCOL, PLANET_3D, TILE_FILL, TILE_3D, BUILDING, SHIPS, QUALITY,
-    withHexAlpha, rgb, shade, clamp, hexPath
+    withHexAlpha, rgb, shade, clamp, hexPath,
+    hexLineAlpha, galaxyTint, nebulaPuffs, ridgeRocks, systemDepth,
+    borderBreath, driftOffset, fogAlpha, voidStar, blackHoleArt,
+    hazardArt, territoryWash
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.SFArt = api;
