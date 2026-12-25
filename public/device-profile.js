@@ -24,10 +24,14 @@
     const i = info || {};
     const hay = [i.model, i.manufacturer, i.device, i.hardware, i.board,
       i.userAgent, i.glRenderer].filter(Boolean).join(' ');
+    // 12.36.0: a desktop browser with an NVIDIA GPU is not a Shield.
+    // The Shield regex used to run before the browser check, so any
+    // NVIDIA desktop got the Shield diorama profile. Native TV app
+    // first: only it can be Shield-class.
+    if (!i.native) return { tier: 'browser', label: 'BROWSER', reason: 'not the TV app' };
     if (SHIELD_RE.test(hay)) {
       return { tier: 'high', label: 'SHIELD · HIGH-END', reason: 'Shield/Tegra detected' };
     }
-    if (!i.native) return { tier: 'browser', label: 'BROWSER', reason: 'not the TV app' };
     // Unknown TV box: only trust it with the high profile on clear headroom.
     const totalMemMb = Number(i.totalMemMb) || 0;
     const memoryClassMb = Number(i.memoryClassMb) || 0;

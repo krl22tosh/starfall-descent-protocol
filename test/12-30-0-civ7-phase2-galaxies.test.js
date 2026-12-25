@@ -64,7 +64,12 @@ test('12.30.0 generation: terrain/systems/starts respect continents', () => {
   assert.ok(systems[0] > 250, `home systems ${systems[0]}`);
   assert.ok(systems[1] > 25 && systems[2] > 25, `distant seeded ${systems}`);
   assert.equal(tiles.filter(t => t.t === 'system' && t.gal < 0).length, 0, 'no systems in the void');
-  for (const f of g.fleets) assert.equal(g.tiles[SF.key(f.q, f.r)].gal, 0, `${f.owner} starts home`);
+  /* 12.35.0 Phase 7: home powers start home; New World powers start
+     dormant on their own continent. */
+  for (const f of g.fleets) {
+    if (f.newWorld) assert.equal(g.tiles[SF.key(f.q, f.r)].gal, f.gal, `${f.owner} starts on its continent`);
+    else assert.equal(g.tiles[SF.key(f.q, f.r)].gal, 0, `${f.owner} starts home`);
+  }
   assert.equal(g.tiles[SF.key(g.beaconPos.q, g.beaconPos.r)].gal, 0, 'beacon home');
   assert.ok(g.mysteries.every(m => g.tiles[SF.key(m.q, m.r)].gal === 0), 'mysteries home');
   const dormant = g.strongholds.filter(s => s.dormant);
@@ -161,10 +166,10 @@ test('12.30.0 payload + generation stay inside §4 budgets', () => {
 });
 
 test('12.30.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.31.1');
+  assert.equal(JSON.parse(read('package.json')).version, '12.36.0');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionCode 12311/, mod);
-    assert.match(gradle, /versionName '12\.31\.1'/, mod);
+    assert.match(gradle, /versionCode 12360/, mod);
+    assert.match(gradle, /versionName '12\.36\.0'/, mod);
   }
 });

@@ -2,11 +2,10 @@
 html,body{width:100%;height:100%;overflow:hidden;cursor:default;user-select:none;-webkit-user-select:none}
 body.browser-tv{--browser-tv-safe:clamp(12px,1.6vw,34px)}
 .browser-tv button,.browser-tv a{cursor:pointer}
-.browser-tv #topbar{padding-inline:var(--browser-tv-safe);height:clamp(68px,8vh,104px)}
-.browser-tv #side{right:var(--browser-tv-safe);top:calc(clamp(68px,8vh,104px) + 14px);width:clamp(280px,23vw,430px);bottom:clamp(142px,18vh,220px)}
-.browser-tv #bottom{left:var(--browser-tv-safe);right:calc(clamp(280px,23vw,430px) + var(--browser-tv-safe) + 18px);bottom:var(--browser-tv-safe)}
+.browser-tv #topbar{padding-inline:var(--browser-tv-safe);height:clamp(44px,5.6vh,64px)}
+.browser-tv #bottom{left:var(--browser-tv-safe);right:calc(clamp(190px,17vw,280px) + var(--browser-tv-safe) + 14px);bottom:var(--browser-tv-safe)}
 .browser-tv #narration p{font-size:clamp(15px,1.1vw,23px);line-height:1.42}
-.browser-tv #joinPanel{left:var(--browser-tv-safe);top:calc(clamp(68px,8vh,104px) + 16px)}
+.browser-tv #joinPanel{left:calc(var(--browser-tv-safe) + 58px);top:calc(clamp(44px,5.6vh,64px) + 12px)}
 .browser-tv #appPanel{left:var(--browser-tv-safe);top:auto;bottom:clamp(145px,18vh,220px)}
 .browser-tv #joinPanel img,.browser-tv #appPanel img{width:clamp(76px,7vw,120px);height:clamp(76px,7vw,120px)}
 .browser-tv #subtitle{width:min(76vw,1440px);bottom:clamp(150px,18vh,225px)}
@@ -17,8 +16,8 @@ body.browser-tv{--browser-tv-safe:clamp(12px,1.6vw,34px)}
 .browser-tv #lobby .lobbybox h1{font-size:clamp(34px,4.5vw,76px)}
 .browser-tv #lobby .lobbybox p{font-size:clamp(14px,1.25vw,22px)}
 .browser-tv #lobby .lobbyqrs img{width:clamp(120px,13vw,220px);height:clamp(120px,13vw,220px)}
-@media(max-aspect-ratio:4/3){.browser-tv #side{width:29vw}.browser-tv #bottom{right:calc(29vw + var(--browser-tv-safe) + 14px)}.browser-tv #resources .res:nth-child(n+5){display:none}}
-@media(max-height:650px){.browser-tv #side{bottom:132px}.browser-tv #bottom{bottom:8px}.browser-tv #narration,.browser-tv #ticker{min-height:68px}.browser-tv #subtitle{bottom:115px}}
+@media(max-aspect-ratio:4/3){.browser-tv #bottom{right:calc(29vw + var(--browser-tv-safe) + 14px)}.browser-tv #resources .res:nth-child(n+5){display:none}}
+@media(max-height:650px){.browser-tv #bottom{bottom:8px}.browser-tv #narration,.browser-tv #ticker{min-height:68px}.browser-tv #subtitle{bottom:115px}}
 @media(prefers-reduced-motion:reduce){.browser-tv *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
 
@@ -36,7 +35,7 @@ html.sf-tv-fullscreen-fallback .browser-tv-fullscreen{position:fixed!important}
 @media(max-width:760px){#topbar{padding-right:170px}}
 @media(max-width:480px){#topbar{padding-right:150px}.browser-tv-fullscreen{right:8px;top:8px;min-height:40px;padding:7px 9px;font-size:11px}}
 /* Browser-TV should behave like a communal screen, not a web page to scroll. */
-html,body.browser-tv{overflow:hidden!important;height:100%;overscroll-behavior:none}body.browser-tv #side,body.browser-tv #bottom,body.browser-tv #joinPanel,body.browser-tv #appPanel{display:none!important}body.browser-tv #stage{inset:0!important}body.browser-tv #topbar{z-index:12}body.browser-tv #tvViewDeck{top:16%;max-height:70%}
+html,body.browser-tv{overflow:hidden!important;height:100%;overscroll-behavior:none}body.browser-tv #stage{inset:0!important}body.browser-tv #topbar{z-index:12}body.browser-tv #tvViewDeck{top:16%;max-height:70%}
 
 /* 12.15: TV-first decluttering and legibility */
 @media (min-width: 900px){.map-label,.unit-label,.tile-label{paint-order:stroke fill;text-shadow:0 2px 4px #000,0 0 7px #000;letter-spacing:.025em}.mapwrap canvas{image-rendering:auto}.mapwrap{isolation:isolate}.mapwrap .map-overlay,.mapwrap .map-label-layer{pointer-events:none}.mapwrap .map-label-layer>*{max-width:18ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgba(3,10,20,.78);border:1px solid rgba(120,190,220,.22);border-radius:5px;padding:2px 5px}}

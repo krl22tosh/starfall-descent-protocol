@@ -118,8 +118,13 @@ test('12.24 Ascension takes precedence over Economic when both are ready', () =>
   g.turn = 44; g.doom.turn = 45; g.doom.spawned = false; g.doom.defeated = false;
   Turn.checkEnd(g);
   assert.equal(g.phase, 'play', 'gate holds with both victories ready');
-  // Gate lifts: the earned Ascension fires, not Economic Dominance.
+  // 12.36.0: gate no longer lifts at doom+15 (turn 60) with the
+  // Leviathan alive — that fired Economic Dominance in playtests.
   g.turn = 60; g.doom.spawned = true;
+  Turn.checkEnd(g);
+  assert.equal(g.phase, 'play', 'gate holds at turn 60 while Leviathan alive');
+  // Gate lifts when the Leviathan falls: Ascension fires, not Economic.
+  g.doom.defeated = true;
   Turn.checkEnd(g);
   assert.equal(g.phase, 'victory');
   assert.equal(g.victory.title, 'TECHNOLOGICAL ASCENSION');

@@ -43,7 +43,7 @@ test('12.14 TV quality manager: glow throttle, adaptive step-down, cooldowned re
 test('12.14 TV wires every new effect and cinematic moment, and the page carries the new controls', () => {
   const tv = read('public/tv.js'), html = read('public/index.html'), css = read('public/tv-ui.css');
   for (const k of ["k === 'era'", "k === 'eraEvent'", "k === 'cache'", "k === 'crewGoal'", "k === 'raceEnd'", "k === 'directive'", "k === 'training'"]) assert.ok(tv.includes(k), k);
-  for (const id of ['loopCard', 'loopBody', 'dispBtn', 'dispPanel', 'dispGfx', 'dispPal', 'dispTxt']) assert.ok(html.includes(`id="${id}"`), id);
+  for (const id of ['edgeRail', 'railView', 'minimapBtn', 'dispBtn', 'dispPanel', 'dispGfx', 'dispPal', 'dispTxt']) /* 12.34.0: loop card removed with legacy side column */ assert.ok(html.includes(`id="${id}"`), id);
   assert.match(css, /body\.cine::before/); assert.match(css, /html\.tv-large/); assert.match(css, /prefers-reduced-motion/);
   assert.ok(tv.includes('PCOL_CB') && read('public/art.js').includes('E69F00'), 'Okabe-Ito palette present (art module)');
 });
@@ -53,13 +53,14 @@ test('12.14 server fx types that the TV handles are really emitted by the engine
   for (const k of ["'era'", "'eraEvent'", "'cache'", "'crewGoal'", "'raceEnd'", "'directive'", "'training'"]) assert.ok(emitted.includes(`fx(g, ${k}`), `no module emits ${k}`);
 });
 
-test('12.14 TV command loop card renders era, crew goal, race, captains and victory routes', { skip: !JSDOM && 'jsdom not installed' }, () => {
-  const src = read('public/tv.js'); const fn = slice(src, '  function renderLoopCard() {', '  const esc = s =>');
-  const g = twoPlayerState(31337); const S = E.publicState(g); S.players[0].directives.streak = 3; S.players[1].pacing.catchup = 0.25;
-  const w = new JSDOM('<body><div id="loopBody"></div></body>', { runScripts: 'outside-only' }).window; w.S = S;
-  w.eval(`const PCOL=['#63eaff','#ffd166','#8ef0a0','#ff8fb1','#b28bff','#ffa95c'];const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));${fn}\nwindow.renderLoopCard=renderLoopCard;`);
-  w.renderLoopCard(); const h = w.document.getElementById('loopBody').innerHTML;
-  assert.match(h, /ERA 1 \u00b7 FRONTIER/); assert.match(h, /CREW GOAL/); assert.match(h, /RIVALRY RACE/); assert.equal((h.match(/lp-cap"/g) || []).length, 2); assert.match(h, /AID/);
+test('12.14 TV command loop info survives Phase 6 side-column removal', () => {
+  // 12.34.0: loop side card removed with legacy column; era is in the
+  // slim top bar, crew/race detail on phones + view deck.
+  const src = read('public/tv.js'), html = read('public/index.html');
+  assert.doesNotMatch(src, /renderLoopCard/);
+  assert.doesNotMatch(html, /id="loopCard"/);
+  assert.match(html, /id="eraName"/);
+  assert.match(src, /TV_VIEWS=\['GALAXY','EMPIRE'/);
 });
 
 test('12.14 phone panels render training, directives, crew, race, offers and victory routes and send the right actions', { skip: !JSDOM && 'jsdom not installed' }, async () => {

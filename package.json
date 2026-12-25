@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.31.1",
+  "version": "12.36.0",
   "private": true,
-  "description": "STARFALL 12.31.1 — crash + TV label fix: captain-ship-down no longer kills the server (publicState/aiContext fleet guards); black-hole disc restores the stage transform so shared-view labels stop overlapping.",
+  "description": "STARFALL 12.36.0 \u2014 Civ VII Phases 4-7 relanded onto main (city sprawl, unit silhouettes, HUD/minimap, The New World) + Christmas playtest fix batch: building silhouettes on real district hexes, TV stale-state guard, NVIDIA-desktop profile fix, first-colony price alignment, ENGAGE non-war clear, victory gated on Leviathan defeated.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

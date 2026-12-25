@@ -46,12 +46,22 @@ test('12.23 Ascension cannot win before the Leviathan (turn-42 replay bug)', () 
   assert.equal(g.victory.title, 'TECHNOLOGICAL ASCENSION');
 });
 
-test('12.23 victories unlock 15 cycles after awakening if crew cannot kill it', () => {
+test('12.36.0 victories stay gated while Leviathan lives (no doom+15 release)', () => {
+  // 12.23 released the gate 15 cycles after awakening; in standard mode
+  // that is turn 60 exactly, and Economic Dominance fired there with the
+  // Leviathan alive in three Christmas-playtest campaigns. Karl's call
+  // 2026-12-25: gate on the Leviathan actually being defeated.
   const { g, p } = foundedGame(122311);
   ascensionReady(g, p);
   g.turn = 60; g.doom.turn = 45; g.doom.spawned = true; g.doom.defeated = false;
   Turn.checkEnd(g);
-  assert.equal(g.phase, 'victory', 'game still concludes after doom+15');
+  assert.equal(g.phase, 'play', 'no victory at doom+15 while Leviathan alive');
+  g.turn = 90;
+  Turn.checkEnd(g);
+  assert.equal(g.phase, 'play', 'still gated at turn 90 while Leviathan alive');
+  g.doom.defeated = true;
+  Turn.checkEnd(g);
+  assert.equal(g.phase, 'victory', 'defeating the Leviathan unlocks victory');
   assert.equal(g.victory.title, 'TECHNOLOGICAL ASCENSION');
 });
 
