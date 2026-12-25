@@ -63,6 +63,8 @@ jobs:
             androidtv/gradle/wrapper/gradle-wrapper.properties
 
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install Android SDK platform 37 (compileSdk)
         run: sdkmanager "platforms;android-37"
