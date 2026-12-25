@@ -1,7 +1,11 @@
 /* STARFALL 10.6.0 — shared lightweight WebGL scene renderer for browser, Android WebView and Android TV. */
 (() => {
   'use strict';
-  let savedMode='3d'; try { savedMode=localStorage.getItem('starfallGraphicsMode')||'3d'; } catch (_) {}
+  // 12.28.0 (Karl: TV app lagging/blurry/blocky): the 3D overlay dims the
+  // crisp 2D map to 42% and rebuilds its whole mesh every 32ms — default to
+  // 2D inside the Android TV app unless the user explicitly toggled 3D on.
+  let savedMode=null; try { savedMode=localStorage.getItem('starfallGraphicsMode'); } catch (_) {}
+  if (!savedMode) savedMode = window.StarfallNative ? '2d' : '3d';
   const api = { available: false, enabled: savedMode !== '2d', mode: savedMode === '2d' ? '2D' : '3D', render: () => false };
   window.STARFALL_3D = api;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -14,7 +18,7 @@
   const planetColors = { rocky:'#bd895d', ocean:'#318dc3', ice:'#b8e9f5', gas:'#c68a4e', ruins:'#9c78bd', forge:'#c65d32', beacon:'#ce687e' };
   const vertex = `attribute vec3 aPos; attribute vec3 aColor; attribute vec3 aNormal; uniform float uTilt; varying vec3 vColor; varying float vLight; void main(){ float y=aPos.y*cos(uTilt)+aPos.z*sin(uTilt); float z=aPos.y*sin(uTilt)-aPos.z*cos(uTilt); gl_Position=vec4(aPos.x,y,z,1.0); vColor=aColor; vec3 n=normalize(vec3(aNormal.x,aNormal.y*cos(uTilt)+aNormal.z*sin(uTilt),aNormal.y*sin(uTilt)-aNormal.z*cos(uTilt))); vLight=.48+.52*max(0.0,dot(n,normalize(vec3(-.35,.55,.76)))); }`;
   const fragment = `precision mediump float; varying vec3 vColor; varying float vLight; void main(){ gl_FragColor=vec4(vColor*(.72+.42*vLight),1.0); }`;
-  let gl, program, buffers, loc, canvas, source, parent, labels, labelCtx, lastW=0,lastH=0,pixelW=0,pixelH=0, tilt=.52, button, attempted=false, lastFrame=0;
+  let gl, program, buffers, loc, canvas, source, parent, labels, labelCtx, lastW=0,lastH=0,pixelW=0,pixelH=0, tilt=.52, button, attempted=false, lastFrame=0, quality=2;
   function compile(type, src) { const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
   function init(canvasId, sourceId, parentId) {
     if(attempted)return api.available; attempted=true;
@@ -60,7 +64,7 @@
   function screen(x,y,w,h){return [x/w*2-1,1-y/h*2];}
   function render(state,project,opts={}){
     if(!api.available||!api.enabled||!state||!gl||!lastW||!lastH)return false;
-    const now=performance.now(); if(now-lastFrame<32)return true; lastFrame=now;
+    const now=performance.now(); const interval=[Infinity,100,32][quality]??32; if(now-lastFrame<interval)return true; lastFrame=now; // 12.28.0: LOW quality stops mesh rebuilds, MEDIUM slows them
     const w=lastW,h=lastH,mesh=makeMesh(),t=Number(opts.time)||0,seen=new Set(state.vis||[]),tiles=state.tiles||{};
     const addHex=(q,r,tile)=>{const p=project(q,r);if(!p||p.x < -90||p.y < -90||p.x>w+90||p.y>h+90)return;const xy=screen(p.x,p.y,w,h),radius=clamp((Number(opts.tileSize)||24)*.94/w*2, .012,.18),ry=radius*.86;const key=q+','+r,visible=seen.size===0||seen.has(key)||seen.has(`${q}:${r}`);let col=tileColors[tile?.t]||'#18344d';if(!visible)col='#08121e';if(tile?.o)col=shade(col,.88);hexPrism(mesh,xy[0],xy[1],radius,ry,col,.018);
       if(tile?.t==='system'&&tile.s){const pc=planetColors[tile.s.k]||planetColors.rocky;const pr=radius*.34;sphere(mesh,xy[0],xy[1]-ry*.18,.085,pr,pc,12,8);ring(mesh,xy[0],xy[1]-ry*.18,.09,pr*1.55,'#a6e7ff');sphere(mesh,xy[0]-pr*.28,xy[1]-ry*.18-pr*.35,.105,pr*.17,'#e8f5ff',7,4);}
@@ -79,5 +83,6 @@
     upload('p',mesh.p,3);upload('c',mesh.c,3);upload('n',mesh.n,3);gl.drawArrays(gl.TRIANGLES,0,mesh.p.length/3);
     if(labelCtx&&labels){const dpr=canvas.width/Math.max(1,w);labelCtx.setTransform(dpr,0,0,dpr,0,0);labelCtx.clearRect(0,0,w,h);labelCtx.textAlign='center';labelCtx.textBaseline='middle';labelCtx.lineJoin='round';const fs=clamp((Number(opts.tileSize)||24)*.28,8,15);labelCtx.font=`700 ${fs}px system-ui,sans-serif`;labelCtx.shadowColor='#020711';labelCtx.shadowBlur=4;Object.entries(tiles).forEach(([k,tile])=>{if(!tile||!tile.s||!tile.s.n)return;const parts=k.split(',').map(Number),q=Number.isFinite(tile.q)?tile.q:parts[0],r=Number.isFinite(tile.r)?tile.r:parts[1];if(seen.size&&!seen.has(`${q},${r}`))return;const p=project(q,r);if(!p||p.x<0||p.x>w||p.y<0||p.y>h)return;labelCtx.fillStyle='#d9efff';labelCtx.fillText(String(tile.s.n).slice(0,24),p.x,p.y+(Number(opts.tileSize)||24)*1.13);});(state.colonies||[]).forEach(c=>{const p=project(c.q,c.r);if(!p||p.x<0||p.x>w||p.y<0||p.y>h)return;labelCtx.fillStyle='#f4fbff';labelCtx.fillText(String(c.name||'COLONY').slice(0,22),p.x,p.y+(Number(opts.tileSize)||24)*1.32);});labelCtx.shadowBlur=0;}return true;
   }
-  api.init=init;api.render=render;api.setEnabled=v=>{api.enabled=!!v;api.mode=api.enabled?'3D':'2D';try{localStorage.setItem('starfallGraphicsMode',api.enabled?'3d':'2d');}catch(_){}if(canvas)canvas.style.display=api.enabled?'block':'none';if(labels)labels.style.display=api.enabled?'block':'none';if(source)source.style.opacity=api.enabled?'.42':'1';if(button){button.textContent=api.enabled?'3D VIEW':'2D VIEW';button.setAttribute('aria-pressed',String(api.enabled));}};
+  api.setQuality=v=>{quality=Math.max(0,Math.min(2,Number(v)||0));const show=api.enabled&&quality>0;if(canvas)canvas.style.display=show?'block':'none';if(labels)labels.style.display=show?'block':'none';if(source)source.style.opacity=show?'.42':'1';};
+  api.init=init;api.render=render;api.setEnabled=v=>{api.enabled=!!v;api.mode=api.enabled?'3D':'2D';try{localStorage.setItem('starfallGraphicsMode',api.enabled?'3d':'2d');}catch(_){}const show=api.enabled&&quality>0;if(canvas)canvas.style.display=show?'block':'none';if(labels)labels.style.display=show?'block':'none';if(source)source.style.opacity=show?'.42':'1';if(button){button.textContent=api.enabled?'3D VIEW':'2D VIEW';button.setAttribute('aria-pressed',String(api.enabled));}};
 })();

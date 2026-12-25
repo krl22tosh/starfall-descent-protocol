@@ -1,7 +1,7 @@
 /* STARFALL 3.0 hybrid space backdrop: WebGL shader with a Canvas 2D fallback. */
 (() => {
   let canvas = document.getElementById('spacefx'); if (!canvas) return;
-  const api = { ready: false, mode: 'canvas', draw: () => {} }; window.STARFALL_SPACEFX = api;
+  const api = { ready: false, mode: 'canvas', enabled: true, draw: () => {} }; window.STARFALL_SPACEFX = api;
   let gl = null, program = null, buffer = null, ctx = null, w = 0, h = 0, dpr = 1, stars = [];
   const vertex = 'attribute vec2 p; void main(){ gl_Position=vec4(p,0.0,1.0); }';
   const fragment = `precision mediump float; uniform vec2 res; uniform float time;
@@ -25,7 +25,8 @@
   } catch (_) { gl=null; const fallback=document.createElement('canvas'); fallback.id='spacefx'; fallback.setAttribute('aria-hidden','true'); fallback.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:0;pointer-events:none'; canvas.replaceWith(fallback); canvas=fallback; ctx=canvas.getContext('2d'); api.mode='canvas'; }
   resize(); addEventListener('resize',resize,{passive:true});
   api.ready=true;
-  api.draw=(t)=>{ if(!api.ready)return; if(gl){ gl.useProgram(program); gl.uniform2f(gl.getUniformLocation(program,'res'),canvas.width,canvas.height); gl.uniform1f(gl.getUniformLocation(program,'time'),t); gl.drawArrays(gl.TRIANGLE_STRIP,0,4); }
+  api.setEnabled=v=>{api.enabled=!!v;canvas.style.display=api.enabled?'':'none';}; // 12.28.0: LOW quality stops the backdrop shader
+  api.draw=(t)=>{ if(!api.ready||!api.enabled)return; if(gl){ gl.useProgram(program); gl.uniform2f(gl.getUniformLocation(program,'res'),canvas.width,canvas.height); gl.uniform1f(gl.getUniformLocation(program,'time'),t); gl.drawArrays(gl.TRIANGLE_STRIP,0,4); }
     else if(ctx){ ctx.clearRect(0,0,w,h); const g=ctx.createRadialGradient(w*.52,h*.48,0,w*.52,h*.48,Math.max(w,h)*.78); g.addColorStop(0,'#0a1d36');g.addColorStop(.52,'#050c1b');g.addColorStop(1,'#02050d');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
       [[.18,.28,.43,'100,50,190'],[.7,.62,.48,'30,105,190'],[.52,.15,.32,'190,55,145'],[.85,.2,.3,'25,175,165']].forEach(([x,y,r,c],i)=>{const px=w*(x+.012*Math.sin(t*.08+i)),py=h*(y+.015*Math.cos(t*.06+i));const a=ctx.createRadialGradient(px,py,0,px,py,w*r);a.addColorStop(0,`rgba(${c},.17)`);a.addColorStop(1,`rgba(${c},0)`);ctx.fillStyle=a;ctx.fillRect(0,0,w,h);});
       stars.forEach(s=>{ctx.globalAlpha=s.a*(.65+.35*Math.sin(t*s.s+s.x));ctx.fillStyle='#d9efff';ctx.fillRect((s.x+t*s.s*2)%w,s.y,s.r,s.r);});ctx.globalAlpha=1;
