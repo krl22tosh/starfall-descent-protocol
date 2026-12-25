@@ -164,9 +164,17 @@
     }
     ctx.shadowBlur = 0;
     for (const c of S.colonies || []) {
-      if (!c.capital) continue;
+      /* 12.32.0: tier>=4 cities are glowing nodes, Planetopia a jewel,
+         identifiable even at universe altitude (plan §8). */
+      const tier = c.tier || 1;
+      if (!c.capital && tier < 4) continue;
       const p = P(c.q, c.r), col = c.ownerPid ? pcol(c.ownerPid) : (FC[c.ownerFaction] || '#ffd166');
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.2, size * .32), 0, 7); ctx.fill();
+      const rad = Math.max(2.2, size * (tier >= 6 ? .62 : tier >= 4 ? .44 : .32));
+      if (tier >= 4) { const gr = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad * 3.2);
+        gr.addColorStop(0, tier >= 6 ? 'rgba(255,209,102,.85)' : withHexAlpha(col, 'aa'));
+        gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr;
+        ctx.beginPath(); ctx.arc(p.x, p.y, rad * 3.2, 0, 7); ctx.fill(); }
+      ctx.fillStyle = tier >= 6 ? '#ffd166' : col; ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, 7); ctx.fill();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / cam.z; ctx.stroke();
     }
     for (const f of S.fleets || []) {
@@ -256,7 +264,12 @@
         }
         if (Q().fancy) for (let i = 0; i < 2; i++) { const yy = p.y - size * .3 + i * size * .55, sway = (hash(tl.q + i, tl.r) - .5) * size * .8; ng.beginPath(); ng.moveTo(p.x - size * 1.05, yy + sway); ng.bezierCurveTo(p.x - size * .35, yy - size * .26, p.x + size * .3, yy + size * .24, p.x + size * 1.05, yy - sway); ng.strokeStyle = ART.galaxyTint(hue).rgba2(.2); ng.lineWidth = Math.max(1, size * .035); ng.shadowColor = ART.galaxyTint(hue).css; ng.shadowBlur = size * .18; ng.stroke(); ng.shadowBlur = 0; }
       }
-      if(t.cityBuilding){const id=t.cityBuilding.buildingId,col=ART.BUILDING[id]||'#8fc8d9';g.save();hexPath(g,p.x,p.y,size*.94);g.fillStyle=col+'35';g.fill();g.strokeStyle=col;g.lineWidth=Math.max(2,size*.055);g.stroke();g.clip();g.fillStyle='#071522';g.fillRect(p.x-size*.55,p.y+size*.38,size*1.1,size*.55);const h=size*(.28+(hash(tl.q,tl.r)*.12)),w=size*.43;g.fillStyle=col;g.shadowColor=col;g.shadowBlur=size*.18;g.fillRect(p.x-w/2,p.y-h*.15,w,h);g.fillRect(p.x-w*.72,p.y+h*.18,w*.34,h*.55);g.fillRect(p.x+w*.38,p.y+h*.12,w*.34,h*.62);g.shadowBlur=0;g.fillStyle='#eafaff';for(let yy=p.y-h*.05;yy<p.y+h*.65;yy+=Math.max(4,size*.17))for(let xx=p.x-w*.3;xx<p.x+w*.3;xx+=Math.max(4,size*.18))g.fillRect(xx,yy,Math.max(2,size*.055),Math.max(2,size*.07));g.restore();}
+      if (t.cityBuilding) { /* 12.32.0 Phase 4: district silhouette per building type, baked static (plan §8) */
+        const id = t.cityBuilding.buildingId, col = ART.BUILDING[id] || '#8fc8d9';
+        g.save(); hexPath(g, p.x, p.y, size * .94); g.fillStyle = col + '30'; g.fill();
+        g.strokeStyle = col; g.lineWidth = Math.max(1.6, size * .05); g.stroke(); g.restore();
+        ART.drawDistrict(g, p.x, p.y, size, id, { level: t.cityBuilding.level || 1, seedQ: tl.q, seedR: tl.r, glow: Q().fancy });
+      }
       if(t.structure){g.save();g.fillStyle=t.structure.id==='extractor'?'#ffd166':'#8df5b7';g.strokeStyle='#071522';g.lineWidth=1;g.font=`900 ${Math.max(9,size*.4)}px sans-serif`;g.textAlign='center';g.fillText(t.structure.id==='extractor'?'⛏':'⬡',p.x+size*.36,p.y-size*.34);g.restore();}
       if (t.o) {
         /* Territory wash ~22% with a feathered inner step; capital brighter. */
@@ -350,6 +363,40 @@
         g.fill();
       }
     }
+    /* 12.32.0 Phase 4 city sprawl bake: seeded filler districts + static
+       light field spreading to neighbouring hexes as tier rises, from real
+       buildingSites (district silhouettes baked per-tile above). Static =
+       baked here; only twinkle/traffic are live in drawColony, quality-
+       gated. Fog-gated per cell so sprawl never leaks through fog. */
+    for (const c of S.colonies || []) {
+      const cp = P(c.q, c.r); if (offscreen(cp)) continue;
+      const owner = S.players.find(pl => pl.id === c.ownerPid);
+      const ccol = owner ? PCOL[owner.color] : (FC[c.ownerFaction] || '#63eaff');
+      const sp = ART.sprawlCells(c);
+      for (const cell of sp.filler) {
+        if (!vis.has(SFx.key(cell.q, cell.r))) continue;
+        const fp = P(cell.q, cell.r); if (offscreen(fp)) continue;
+        ART.drawDistrict(g, fp.x, fp.y, size * .82, cell.id,
+          { alpha: cell.alpha, seedQ: cell.q, seedR: cell.r });
+      }
+      if (vis.has(SFx.key(c.q, c.r))) {
+        const baked = Math.round(sp.art.lightCount * (Q().fancy ? .7 : .45));
+        for (const lt of ART.cityLights(c, baked)) {
+          g.globalAlpha = lt.alpha * .8;
+          g.fillStyle = lt.warm ? '#ffd9a0' : '#cfeaff';
+          g.fillRect(cp.x + lt.dx * size, cp.y + lt.dy * size,
+            Math.max(1, lt.rad * size * 2), Math.max(1, lt.rad * size * 2));
+        }
+        g.globalAlpha = 1;
+        /* connecting light lanes centre -> real district sites */
+        g.strokeStyle = ccol + '55'; g.lineWidth = Math.max(1, size * .035);
+        for (const site of sp.sites) {
+          const spp = P(site.q, site.r);
+          g.beginPath(); g.moveTo(cp.x, cp.y + size * .3);
+          g.quadraticCurveTo((cp.x + spp.x) / 2, (cp.y + spp.y) / 2 + size * .22, spp.x, spp.y + size * .3); g.stroke();
+        }
+      }
+    }
     /* Territory soft glowing border, baked into its own layer: wide soft
        pass (baked shadowBlur) + bright core, rounded joins; contested
        edges get a clash tint. Breathing is draw-time alpha only. */
@@ -433,24 +480,48 @@
     else if (f.type === 'leviathan') { ctx.font = `900 ${size * .42}px "Segoe UI",sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#ff9aa9'; ctx.fillText('VOID LEVIATHAN', x, y + size * 2.3); }
   }
   function drawColony(c, alpha = 1) {
-    const p = P(c.q, c.r), x = p.x, y = p.y, s = size, owner = S.players.find(pl=>pl.id===c.ownerPid), col = owner ? PCOL[owner.color] : (FC[c.ownerFaction]||'#63eaff');
+    /* 12.32.0 Phase 4 cities sprawl: tier 1-6 core (station ring -> dome
+       cluster -> skyline + orbital rings -> beacon spire -> Planetopia
+       jewel) from shared art.js; district silhouettes + sprawl filler +
+       static light field are baked in buildStatic. Live here only:
+       twinkling lights + traffic specks, quality-gated (LOW: few lights,
+       no traffic; reduced motion: parked/steady). City banner = name +
+       tier pips + production via the label manager (collision-safe,
+       couch-readable at galaxy zoom); HP bar only when damaged or at
+       action zoom, queue bar only while building (less clutter, §8). */
+    const p = P(c.q, c.r), x = p.x, y = p.y, s = size, owner = S.players.find(pl => pl.id === c.ownerPid), col = owner ? PCOL[owner.color] : (FC[c.ownerFaction] || '#63eaff');
+    const eff = s * cam.z, tier = c.tier || 1;
     ctx.save(); ctx.globalAlpha = alpha;
-    glowDot(x, y, s * 1.7, col, .35 + .1 * Math.sin(T * 2 + c.q));
-    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(x, y, s * .72, 0, 7); ctx.stroke();
-    ctx.beginPath(); ctx.arc(x, y, s * .72 + 5, T, T + 1.6); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, s * .72 + 5, T + 3.14, T + 4.7); ctx.stroke(); ctx.shadowBlur = 0;
-    (c.relics || []).forEach((id, i) => { const rc = id === 'bastion_heart' ? '#ffd166' : '#6cf0bc'; ctx.strokeStyle = rc; ctx.lineWidth = 2.3; ctx.shadowColor = rc; ctx.shadowBlur = 12; ctx.globalAlpha = .8 + .2 * Math.sin(T * 3 + i); ctx.beginPath(); ctx.arc(x, y, s * (1.08 + i * .13), T * (i % 2 ? -.4 : .4), T * (i % 2 ? -.4 : .4) + 4.7); ctx.stroke(); ctx.globalAlpha = alpha; ctx.shadowBlur = 0; });
-    const gr = ctx.createLinearGradient(x, y - s * .5, x, y + s * .3); gr.addColorStop(0, '#e9fbff'); gr.addColorStop(1, '#3b8fb5'); ctx.fillStyle = gr;
-    ctx.beginPath(); ctx.arc(x, y + s * .1, s * .4, Math.PI, 0); ctx.lineTo(x + s * .4, y + s * .3); ctx.lineTo(x - s * .4, y + s * .3); ctx.fill();
-    ctx.fillStyle = '#04101c'; ctx.fillRect(x - s * .08, y - s * .08, s * .16, s * .38);
-    if (c.capital) { const owner = S.players.find(pl => pl.id === c.ownerPid), cc = owner ? PCOL[owner.color] : (FC[c.ownerFaction] || '#ffd166'); ctx.strokeStyle = cc; ctx.lineWidth = 2.2; ctx.shadowColor = cc; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(x, y, s * .78, 0, 7); ctx.stroke(); ctx.shadowBlur = 0; ctx.fillStyle = cc; ctx.font = `${s * .55}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('★', x, y - s * .8); }
-    // A compact skyline makes settlements read as places rather than markers.
-    const skyline = Math.max(3, Math.min(14, 3 + (c.buildings || []).length + Math.floor((c.pop || 0) / 2) + (c.tier||1)));
-    for (let i = 0; i < skyline; i++) { const bw = s * (.09 + hash(i, c.q + c.r) * .06), bh = s * (.18 + hash(i + 7, c.r) * .32), bx = x - s * .58 + i * s * 1.16 / skyline; const b = c.buildings && c.buildings[i % c.buildings.length], bc = { lab: '#b28bff', foundry: '#ff9a3d', farm: '#6cf0bc', shipyard: '#63eaff', defense: '#ff647f' }[b] || '#8ad8ef'; ctx.fillStyle = '#061522'; ctx.fillRect(bx - bw / 2 + 1, y + s * .48 - bh + 1, bw, bh); ctx.fillStyle = bc; ctx.shadowColor = bc; ctx.shadowBlur = 5; ctx.fillRect(bx - bw / 2, y + s * .48 - bh, bw, bh); ctx.shadowBlur = 0; ctx.fillStyle = '#d9f7ff'; for (let wy = y + s * .48 - bh + 3; wy < y + s * .42; wy += Math.max(3, s * .1)) ctx.fillRect(bx - 1, wy, Math.max(1, bw * .18), Math.max(1, s * .035)); }
-    for (let i = 0; i < c.pop; i++) { ctx.fillStyle = '#6cf0bc'; ctx.fillRect(x - c.pop * 3 + i * 6, y + s * .57, 4, 4); }
-    if (c.wonders && c.wonders.length) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 14; ctx.beginPath(); ctx.arc(x, y, s * .98, T * .7, T * .7 + 2.2); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, s * .98, T * .7 + 3.14, T * .7 + 5.3); ctx.stroke(); ctx.shadowBlur = 0; ctx.fillStyle = '#ffd166'; ctx.font = `${s * .6}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('♛', x + s * .72, y - s * .5); if (Math.random() < .05) burst(x + (Math.random() - .5) * s * 1.2, y - s * .2, '#ffd166', 1, 20, .9, 1.6); }
-    const bw = s * 1.5, pct = Math.max(0, c.hp / c.maxHp); ctx.fillStyle = '#000a'; ctx.fillRect(x - bw / 2 - 1, y - s * 1.05, bw + 2, 5); ctx.fillStyle = pct < .35 ? '#ff647f' : '#6cf0bc'; ctx.fillRect(x - bw / 2, y - s * 1.05 + 1, bw * pct, 3);
-    if(size*cam.z>=14&&c.queue&&c.queue.length){const q=c.queue[0],pct=Math.max(0,Math.min(1,(q.progress||0)/Math.max(1,q.required||1))),pw=s*2.15,py=y-s*1.55;ctx.fillStyle='#020914dd';ctx.fillRect(x-pw/2-3,py-3,pw+6,12);label(`${String(q.name||'CONSTRUCTION').toUpperCase()} · ${Math.round(pct*100)}%`, x, py, { px: 10, off: -5, pri: 3, minEff: 16, color: '#f2fbff', weight: 800 });ctx.fillStyle='#15283a';ctx.fillRect(x-pw/2,py,pw,6);ctx.fillStyle='#ffc66d';ctx.fillRect(x-pw/2,py,pw*pct,6);ctx.strokeStyle='#ffe4a6';ctx.lineWidth=1;ctx.strokeRect(x-pw/2,py,pw,6);}
-    label(c.name.toUpperCase(), x, y, { px: 11, off: Math.max(16, s * cam.z * 1.12 + 4), pri: 6, minEff: 9, color: '#e9fbff', weight: 800 });
+    glowDot(x, y, s * (1.2 + tier * .22), col, .3 + (REDUCED ? 0 : .08 * Math.sin(T * 2 + c.q)));
+    ART.drawCityCore(ctx, x, y, s, c, { color: col, capital: !!c.capital, time: T, reduced: REDUCED, fancy: Q().fancy, alpha, effPx: eff });
+    /* owner ring keeps ownership colour language at every tier */
+    ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.4, s * .05);
+    if (Q().fancy) { ctx.shadowColor = col; ctx.shadowBlur = 8; }
+    ctx.beginPath(); ctx.arc(x, y, s * .78, 0, 7); ctx.stroke(); ctx.shadowBlur = 0;
+    /* live twinkle subset of the light field (baked field is in static) */
+    const liveLights = ART.cityLights(c, Q().cityLights);
+    for (const lt of liveLights) {
+      const tw = REDUCED || !Q().fancy ? .8 : .55 + .45 * Math.sin(T * 2.4 + lt.phase);
+      ctx.globalAlpha = alpha * lt.alpha * tw;
+      ctx.fillStyle = lt.warm ? '#ffe2b0' : '#dff4ff';
+      ctx.fillRect(x + lt.dx * s, y + lt.dy * s, Math.max(1, lt.rad * s * 2), Math.max(1, lt.rad * s * 2));
+    }
+    ctx.globalAlpha = alpha;
+    /* traffic specks on orbital lanes, MEDIUM/HIGH only */
+    if (Q().cityTraffic > 0 && eff >= 8) {
+      for (const sp of ART.trafficSpecks(c, Q().cityTraffic, T, REDUCED)) {
+        ctx.fillStyle = sp.warm ? '#ffd9a0' : '#cfeaff';
+        ctx.beginPath(); ctx.arc(x + sp.dx * s, y + sp.dy * s, Math.max(1, sp.rad * s), 0, 7); ctx.fill();
+      }
+    }
+    (c.relics || []).forEach((id, i) => { const rc = id === 'bastion_heart' ? '#ffd166' : '#6cf0bc'; ctx.strokeStyle = rc; ctx.lineWidth = 2.3; ctx.shadowColor = rc; ctx.shadowBlur = Q().fancy ? 12 : 0; ctx.globalAlpha = alpha * (REDUCED ? .9 : .8 + .2 * Math.sin(T * 3 + i)); ctx.beginPath(); ctx.arc(x, y, s * (1.08 + i * .13), REDUCED ? i : T * (i % 2 ? -.4 : .4), (REDUCED ? i : T * (i % 2 ? -.4 : .4)) + 4.7); ctx.stroke(); ctx.globalAlpha = alpha; ctx.shadowBlur = 0; });
+    if (c.wonders && c.wonders.length) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = Q().fancy ? 14 : 0; const wa = REDUCED ? .7 : T * .7; ctx.beginPath(); ctx.arc(x, y, s * .98, wa, wa + 2.2); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, s * .98, wa + 3.14, wa + 5.3); ctx.stroke(); ctx.shadowBlur = 0; ctx.fillStyle = '#ffd166'; ctx.font = `${s * .6}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('♛', x + s * .72, y - s * .5); if (!REDUCED && Q().fancy && Math.random() < .05) burst(x + (Math.random() - .5) * s * 1.2, y - s * .2, '#ffd166', 1, 20, .9, 1.6); }
+    const pct = Math.max(0, c.hp / Math.max(1, c.maxHp));
+    if (pct < 1 || eff >= 18) { const bw = s * 1.5; ctx.fillStyle = '#000a'; ctx.fillRect(x - bw / 2 - 1, y - s * 1.05, bw + 2, 5); ctx.fillStyle = pct < .35 ? '#ff647f' : '#6cf0bc'; ctx.fillRect(x - bw / 2, y - s * 1.05 + 1, bw * pct, 3); }
+    if (eff >= 14 && c.queue && c.queue.length) { const q = c.queue[0], qp = Math.max(0, Math.min(1, (q.progress || 0) / Math.max(1, q.required || 1))), pw = s * 2.15, py = y - s * 1.55; ctx.fillStyle = '#020914dd'; ctx.fillRect(x - pw / 2 - 3, py - 3, pw + 6, 12); label(`${String(q.name || 'CONSTRUCTION').toUpperCase()} · ${Math.round(qp * 100)}%`, x, py, { px: 10, off: -5, pri: 3, minEff: 16, color: '#f2fbff', weight: 800 }); ctx.fillStyle = '#15283a'; ctx.fillRect(x - pw / 2, py, pw, 6); ctx.fillStyle = '#ffc66d'; ctx.fillRect(x - pw / 2, py, pw * qp, 6); ctx.strokeStyle = '#ffe4a6'; ctx.lineWidth = 1; ctx.strokeRect(x - pw / 2, py, pw, 6); }
+    /* city banner: name + tier pips + production (§8) */
+    const banner = ART.cityBanner(c);
+    label(banner.text, x, y, { px: 11, off: Math.max(16, s * cam.z * 1.12 + 4), pri: c.capital ? 7 : 6, minEff: 9, color: '#e9fbff', weight: 800 });
     if (owner && c.capital) label(owner.name.toUpperCase(), x, y, { px: 12, off: -Math.max(20, s * cam.z + 10), pri: 8, minEff: 0, color: col, weight: 900 });
     ctx.restore();
   }
@@ -1000,7 +1071,28 @@
     Object.values(ghosts).forEach(gh => { if (gh.kind === 'colony') drawColony(gh.e, .85); else if (gh.kind === 'stronghold') drawStronghold(gh.e, .85); });
     S.strongholds.forEach(s => { if (!ghosts[s.id]) drawStronghold(s); });
     S.colonies.forEach(c => { if (!ghosts[c.id]) drawColony(c); });
-    Object.entries(S.tiles||{}).forEach(([k,t])=>{if(!t.cityBuilding)return;const {q,r}=SFx.parse(k),p=P(q,r),id=t.cityBuilding.buildingId,turret=['defense','battery','heavyTurret','flakBattery','antiCapital'].includes(id),col=turret?'#ff9b73':id==='lab'||id==='dataCenter'||id==='researchOutpost'?'#c6a7ff':id==='farm'||id==='biosphere'?'#91e6a2':'#6cf0bc';ctx.save();ctx.translate(p.x,p.y);ctx.fillStyle='#09221c';ctx.strokeStyle=col;ctx.lineWidth=1.8;ctx.shadowColor=col;ctx.shadowBlur=9;ctx.beginPath();ctx.moveTo(-size*.28,-size*.18);ctx.lineTo(size*.22,-size*.28);ctx.lineTo(size*.32,size*.18);ctx.lineTo(-size*.2,size*.28);ctx.closePath();ctx.fill();ctx.stroke();ctx.shadowBlur=0;if(turret){ctx.fillStyle='#273f54';ctx.fillRect(-size*.19,-size*.14,size*.38,size*.28);ctx.fillStyle='#e5f7ff';ctx.fillRect(-size*.04,-size*.24,size*.08,size*.2);const hostile=(S.fleets||[]).find(f=>f.owner!=='terran'&&f.hp>0&&Math.max(Math.abs(f.q-q),Math.abs(f.r-r),Math.abs(f.q+f.r-q-r))<=(id==='defense'?1:id==='flakBattery'?3:id==='antiCapital'?4:2));const angle=hostile?Math.atan2(P(hostile.q,hostile.r).y-p.y,P(hostile.q,hostile.r).x-p.x):Math.sin(T*1.5+q+r)*.35;ctx.rotate(angle);ctx.strokeStyle=col;ctx.lineWidth=Math.max(2,size*.065);ctx.beginPath();ctx.moveTo(0,-size*.08);ctx.lineTo(size*.32,-size*.08);ctx.stroke();ctx.rotate(-angle);if(hostile){ctx.strokeStyle='#ff637e';ctx.lineWidth=2.4;ctx.shadowColor='#ff637e';ctx.shadowBlur=12;ctx.beginPath();ctx.moveTo(size*.08,0);const hp=P(hostile.q,hostile.r);ctx.lineTo(hp.x-p.x,hp.y-p.y);ctx.stroke();ctx.shadowBlur=0;}}else{ctx.fillStyle=col;ctx.font=`900 ${Math.max(9,size*.38)}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(({lab:'✧',foundry:'⚙',farm:'♧',shipyard:'⌑',barracks:'⚔',sensorArray:'◉',housing:'▥',market:'₡',refinery:'⛏',dataCenter:'⌘',academy:'♜',biosphere:'♧',tradeHub:'⇄',orbitalWorks:'⚒',embassy:'⚖',intelligence:'◈',shieldDome:'⬡',shieldGenerator:'⬡',bunker:'▦',commandFortress:'♜'})[id]||'◆',0,0);}ctx.restore();});
+    /* 12.32.0: district silhouettes are baked; live overlay is only a small
+       glyph badge at action zoom + turret tracking/targeting line. */
+    if (size * cam.z >= 14) Object.entries(S.tiles || {}).forEach(([k, t]) => {
+      if (!t.cityBuilding) return;
+      const { q, r } = SFx.parse(k), p = P(q, r), id = t.cityBuilding.buildingId;
+      const d = ART.districtArt(id), turret = d.kind === 'turret';
+      ctx.save(); ctx.translate(p.x, p.y);
+      ctx.fillStyle = '#020914cc'; ctx.strokeStyle = d.color; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(size * .52, -size * .52, Math.max(7, size * .24), 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = d.color; ctx.font = `900 ${Math.max(8, size * .3)}px sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(d.glyph, size * .52, -size * .52);
+      if (turret) {
+        const hostile = (S.fleets || []).find(f => f.owner !== 'terran' && f.hp > 0 && SFx.dist({ q, r }, f) <= (id === 'defense' ? 1 : id === 'flakBattery' ? 3 : id === 'antiCapital' ? 4 : 2));
+        const angle = hostile ? Math.atan2(P(hostile.q, hostile.r).y - p.y, P(hostile.q, hostile.r).x - p.x) : (REDUCED ? 0 : Math.sin(T * 1.5 + q + r) * .35);
+        ctx.rotate(angle); ctx.strokeStyle = d.color; ctx.lineWidth = Math.max(2, size * .065);
+        ctx.beginPath(); ctx.moveTo(0, -size * .3); ctx.lineTo(size * .4, -size * .3); ctx.stroke(); ctx.rotate(-angle);
+        if (hostile) { ctx.strokeStyle = '#ff637e'; ctx.lineWidth = 2.4; ctx.shadowColor = '#ff637e'; ctx.shadowBlur = Q().fancy ? 12 : 0;
+          ctx.beginPath(); ctx.moveTo(size * .08, 0); const hp = P(hostile.q, hostile.r); ctx.lineTo(hp.x - p.x, hp.y - p.y); ctx.stroke(); ctx.shadowBlur = 0; }
+      }
+      ctx.restore();
+    });
     (S.beacons||[]).forEach(b=>{const p=P(b.q,b.r),owner=S.players.find(x=>x.id===b.ownerPid),col=owner?PCOL[owner.color]:'#63eaff';ctx.save();ctx.strokeStyle=col;ctx.shadowColor=col;ctx.shadowBlur=14;ctx.lineWidth=2.4;ctx.beginPath();ctx.arc(p.x,p.y,size*.52,0,7);ctx.stroke();ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(p.x,p.y-size*.48);ctx.lineTo(p.x+size*.22,p.y);ctx.lineTo(p.x,p.y+size*.2);ctx.lineTo(p.x-size*.22,p.y);ctx.closePath();ctx.fill();ctx.restore();});
     const cursorTime = Date.now();
     for (const pid in cursors) { const c = cursors[pid]; if (cursorTime - c.t > 7000) { delete cursors[pid]; continue; } const p = P(c.q, c.r), col = PCOL[c.color]; ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.shadowColor = col; ctx.shadowBlur = 10; ctx.globalAlpha = .6 + .4 * Math.sin(T * 6); hexPath(ctx, p.x, p.y, size * (.95 + .06 * Math.sin(T * 6))); ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.font = `800 ${Math.max(9, size * .3)}px "Segoe UI",sans-serif`; ctx.textAlign = 'center'; ctx.fillText('◂ ' + c.name.toUpperCase(), p.x + size * 1.6, p.y - size * .9); }

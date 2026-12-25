@@ -364,10 +364,53 @@
     else {g.fillStyle='#78eaff';g.fillRect(-r*.75,-r*.1,r*.23,r*.2);}
     g.fillStyle='#ffdb91';g.beginPath();g.moveTo(-r*.74,r*.12);g.lineTo(-r*1.12,0);g.lineTo(-r*.74,-r*.12);g.fill();g.restore();
   }
-  function drawSettlement(g,x,y,s,color,capital,buildings=[],tier=1) {
-    g.save();g.translate(x,y);g.shadowColor=color;g.shadowBlur=s*.22;if(tier===1){g.strokeStyle='#8feaff';g.lineWidth=Math.max(1,s*.035);g.beginPath();g.ellipse(0,0,s*.62,s*.28,-.18,0,Math.PI*2);g.stroke();g.fillStyle='#9deaff';g.fillRect(-s*.12,-s*.1,s*.24,s*.2);}else if(tier>=6){g.strokeStyle='#ffd166';g.lineWidth=Math.max(1,s*.045);g.beginPath();g.ellipse(0,0,s*.78,s*.34,-.2,0,Math.PI*2);g.stroke();}g.fillStyle='#091724';g.strokeStyle=color;g.lineWidth=1.2;g.beginPath();g.ellipse(0,s*.12,s*.58,s*.25,0,0,7);g.fill();g.stroke();g.shadowBlur=0;
-    const n=Math.max(4,Math.min(8,4+buildings.length));for(let i=0;i<n;i++){const bw=s*(.12+tileHash(i,buildings.length)*.07),bh=s*(.28+tileHash(i+4,buildings.length)*.38),bx=-s*.45+i*s*.9/(n-1),bc=({lab:'#bd9cff',foundry:'#ff9a59',shipyard:'#66e8ff',defense:'#ff7189',barracks:'#ffd166'})[buildings[i]]||'#93ccde';g.fillStyle='#06111d';g.fillRect(bx-bw/2+1,s*.1-bh+1,bw,bh);g.fillStyle=bc;g.fillRect(bx-bw/2,-s*.03-bh,bw,bh);g.fillStyle='#e5faff';for(let wy=0;wy<3;wy++)g.fillRect(bx-bw*.32,-s*.05-bh*.78+wy*s*.10,Math.max(1,bw*.18),Math.max(1,s*.045));g.fillStyle=bc;g.fillRect(bx-bw*.58,-s*.03-bh*.15,bw*1.16,s*.05);}
-    g.fillStyle=capital?'#ffd166':color;g.beginPath();g.arc(0,-s*.37,s*.13,0,7);g.fill();g.restore();
+  function drawSettlement(g, x, y, s, color, capital, buildings = [], tier = 1, colony = null) {
+    /* 12.32.0 Phase 4 phone parity: same shared drawCityCore as TV
+       drawColony (tier 1 station ring -> Planetopia jewel), so the phone
+       map and city planner preview match the shared TV art exactly. */
+    const c = colony || { q: 0, r: 0, tier, buildings, pop: 3, territoryRadius: 2 };
+    ART.drawCityCore(g, x, y, s, c, { color, capital: !!capital, time: T,
+      reduced: !mapFxEnabled, fancy: mapFxEnabled });
+    g.save(); g.strokeStyle = color; g.lineWidth = Math.max(1.2, s * .045);
+    g.beginPath(); g.arc(x, y, s * .78, 0, 7); g.stroke(); g.restore();
+  }
+  /* Planner preview: sprawl footprint (real sites + seeded filler + core
+     + banner) drawn with the exact TV/phone art, relative hex layout. */
+  function drawCityPlannerPreview(canvas, col) {
+    if (!canvas || !col) return;
+    const g = canvas.getContext('2d'); if (!g) return;
+    const W = canvas.width || 640, H = canvas.height || 280;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = '#04101e'; g.fillRect(0, 0, W, H);
+    const owner = (S.players.find(x => x.id === col.ownerPid) || {}).color;
+    const color = col.ownerPid ? PCOL[owner || 0] : (FC[col.ownerFaction] || '#63eaff');
+    const s = 34, cx = W / 2, cy = H / 2 + 6;
+    const rel = (q, r) => ({ x: cx + S3 * s * ((q - col.q) + (r - col.r) / 2),
+      y: cy + 1.5 * s * (r - col.r) });
+    const sp = ART.sprawlCells(col);
+    for (const cell of sp.cells) {
+      const pp = rel(cell.q, cell.r);
+      hexPath(g, pp.x, pp.y, s * .94);
+      g.fillStyle = cell.real ? 'rgba(99,234,255,.10)' : 'rgba(99,234,255,.05)'; g.fill();
+      g.strokeStyle = 'rgba(140,210,255,.35)'; g.lineWidth = 1; g.stroke();
+      ART.drawDistrict(g, pp.x, pp.y, s * (cell.real ? 1 : .82), cell.id,
+        { level: cell.level || 1, alpha: cell.real ? 1 : cell.alpha, seedQ: cell.q, seedR: cell.r });
+    }
+    hexPath(g, cx, cy, s * .94); g.strokeStyle = color; g.lineWidth = 2; g.stroke();
+    drawSettlement(g, cx, cy, s * 1.05, color, !!col.capital, col.buildings || [], col.tier || 1, col);
+    for (const lt of ART.cityLights(col, 26)) {
+      g.globalAlpha = lt.alpha; g.fillStyle = lt.warm ? '#ffe2b0' : '#dff4ff';
+      g.fillRect(cx + lt.dx * s, cy + lt.dy * s, 2, 2);
+    }
+    g.globalAlpha = 1;
+    const banner = ART.cityBanner(col);
+    g.font = '900 15px sans-serif'; g.textAlign = 'center';
+    const tw = g.measureText(banner.text).width + 22;
+    g.fillStyle = 'rgba(2,9,20,.88)'; g.fillRect(cx - tw / 2, 10, tw, 26);
+    g.strokeStyle = color; g.lineWidth = 1; g.strokeRect(cx - tw / 2, 10, tw, 26);
+    g.fillStyle = '#e9fbff'; g.fillText(banner.text, cx, 28);
+    g.font = '700 11px sans-serif'; g.fillStyle = '#91b6ca';
+    g.fillText(`${ART.TIER_NAMES[col.tier || 1].toUpperCase()} · ${sp.sites.length} DISTRICTS · SPRAWL ${sp.filler.length} HEXES`, cx, H - 12);
   }
   let T = 0;
   function draw(now) {
@@ -424,9 +467,42 @@
         g.fillStyle=`rgba(88,245,160,${near?.26+.12*pulse:.14})`;g.strokeStyle=near?'#b9ffd9':'#58f5a0';g.lineWidth=Math.max(1.6,s*(near?.1:.06));hexPath(g,pt.x,pt.y,s*(near?.94:.86));g.fill();g.stroke();
         g.fillStyle='#03150d';g.beginPath();g.arc(pt.x+s*.5,pt.y-s*.5,s*.3,0,7);g.fill();g.fillStyle='#b9ffd9';g.font=`900 ${Math.max(9,s*.34)}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(String(i+1),pt.x+s*.5,pt.y-s*.49);
         g.restore();});}
-    Object.entries(S.tiles).forEach(([tk,t])=>{if(!t.cityBuilding)return;const pos=SFx.parse(tk),p=P(pos.q,pos.r),id=t.cityBuilding.buildingId,b=S.builds[id]||{},turret=['defense','battery','heavyTurret','flakBattery','antiCapital'].includes(id),research=['lab','dataCenter','researchOutpost','academy','intelligence'].includes(id),green=['farm','biosphere','housing'].includes(id),col=turret?'#ff9b73':research?'#c6a7ff':green?'#91e6a2':'#6cf0bc';g.save();g.translate(p.x,p.y);const u=s*.42;g.shadowColor=col;g.shadowBlur=mapFxEnabled?7:1;g.fillStyle='#071521';g.strokeStyle=col;g.lineWidth=Math.max(1.5,s*.035);g.beginPath();g.moveTo(-u,-u*.34);g.lineTo(0,-u*.58);g.lineTo(u,-u*.34);g.lineTo(u,u*.22);g.lineTo(0,u*.48);g.lineTo(-u,u*.22);g.closePath();g.fill();g.stroke();g.shadowBlur=0;g.fillStyle='#102c3d';g.beginPath();g.moveTo(-u*.78,-u*.30);g.lineTo(0,-u*.50);g.lineTo(u*.78,-u*.30);g.lineTo(0,-u*.08);g.closePath();g.fill();g.strokeStyle=col;g.globalAlpha=.85;g.stroke();g.globalAlpha=1;
-      if(turret){g.fillStyle='#29485a';g.fillRect(-u*.34,-u*.18,u*.68,u*.38);g.fillStyle=col;g.fillRect(-u*.07,-u*.52,u*.14,u*.38);g.strokeStyle='#e9fbff';g.lineWidth=Math.max(2,s*.045);g.beginPath();g.moveTo(0,-u*.48);g.lineTo(u*.58,-u*.72);g.stroke();}else{const floors=research?3:green?1:2;for(let f=0;f<floors;f++){const yy=u*.12-f*u*.22;g.fillStyle=research?'#9f83d4':green?'#75bd91':'#63b9ce';g.fillRect(-u*.30,yy-u*.22,u*.60,u*.20);g.fillStyle='#e4faff';for(let w=0;w<3;w++)g.fillRect(-u*.22+w*u*.20,yy-u*.17,u*.07,u*.07);}g.fillStyle=col;g.beginPath();g.arc(0,-u*.43,u*.09,0,Math.PI*2);g.fill();}g.fillStyle='#eafff7';g.font=`900 ${Math.max(7,s*.16)}px sans-serif`;g.textAlign='center';g.textBaseline='alphabetic';if(s>=42)g.fillText('L'+(t.cityBuilding.level||1),0,u*.72);g.restore();});
-    S.colonies.forEach(c=>{const p=P(c.q,c.r),owner=(S.players.find(x=>x.id===c.ownerPid)||{}).color,col=c.ownerPid?PCOL[owner||0]:(FC[c.ownerFaction]||'#63eaff');g.save();g.fillStyle='#020711';g.strokeStyle=col;g.lineWidth=2;g.shadowColor=col;g.shadowBlur=s*.3;g.beginPath();g.arc(p.x,p.y,s*.66,0,7);g.fill();g.stroke();g.restore();drawSettlement(g,p.x,p.y,s*1.12,col,!!c.capital,c.buildings||[],c.tier||1);if(s>=14&&(s>=42||c.capital)){const ownerName=(S.players.find(x=>x.id===c.ownerPid)||{}).name||'';g.fillStyle='#020711';g.fillRect(p.x-s*1.15,p.y+s*.72,s*2.3,s*.36);g.fillStyle=col;g.font=`900 ${Math.max(9,s*(s<42?.25:.3))}px sans-serif`;g.textAlign='center';g.shadowColor='#000';g.shadowBlur=5;g.fillText(s<42?ownerName:c.name,p.x,p.y+s*1.05);g.shadowBlur=0}});
+    /* 12.32.0: district silhouettes per building type, same art as TV bake */
+    Object.entries(S.tiles).forEach(([tk, t]) => { if (!t.cityBuilding) return; const pos = SFx.parse(tk), p = P(pos.q, pos.r), id = t.cityBuilding.buildingId;
+      if (p.x < -s * 2 || p.y < -s * 2 || p.x > CW + s * 2 || p.y > CH + s * 2) return;
+      const d = ART.districtArt(id);
+      g.save(); hexPath(g, p.x, p.y, s * .94); g.fillStyle = d.color + '30'; g.fill();
+      g.strokeStyle = d.color; g.lineWidth = Math.max(1.4, s * .045); g.stroke(); g.restore();
+      ART.drawDistrict(g, p.x, p.y, s, id, { level: t.cityBuilding.level || 1, seedQ: pos.q, seedR: pos.r, glow: mapFxEnabled });
+      if (s >= 42) { g.fillStyle = '#eafff7'; g.font = `900 ${Math.max(8, s * .2)}px sans-serif`; g.textAlign = 'center'; g.fillText(d.glyph + ' L' + (t.cityBuilding.level || 1), p.x, p.y + s * .78); }
+    });
+
+    /* 12.32.0 cities sprawl (phone parity): seeded filler districts +
+       light field on neighbouring hexes, tier core, banner name+pips+prod */
+    S.colonies.forEach(c => { const p = P(c.q, c.r), owner = (S.players.find(x => x.id === c.ownerPid) || {}).color, col = c.ownerPid ? PCOL[owner || 0] : (FC[c.ownerFaction] || '#63eaff');
+      if (p.x < -s * 5 || p.y < -s * 5 || p.x > CW + s * 5 || p.y > CH + s * 5) return;
+      const sp = ART.sprawlCells(c);
+      for (const cell of sp.filler) { const fp = P(cell.q, cell.r);
+        if (fp.x < -s * 2 || fp.y < -s * 2 || fp.x > CW + s * 2 || fp.y > CH + s * 2) continue;
+        ART.drawDistrict(g, fp.x, fp.y, s * .82, cell.id, { alpha: cell.alpha, seedQ: cell.q, seedR: cell.r }); }
+      for (const lt of ART.cityLights(c, mapFxEnabled ? 18 : 8)) {
+        g.globalAlpha = lt.alpha * (mapFxEnabled ? .65 + .35 * Math.sin(T * 2.4 + lt.phase) : .8);
+        g.fillStyle = lt.warm ? '#ffe2b0' : '#dff4ff';
+        g.fillRect(p.x + lt.dx * s, p.y + lt.dy * s, Math.max(1, lt.rad * s * 2), Math.max(1, lt.rad * s * 2)); }
+      g.globalAlpha = 1;
+      if (mapFxEnabled) for (const tp of ART.trafficSpecks(c, 3, T, false)) {
+        g.fillStyle = tp.warm ? '#ffd9a0' : '#cfeaff';
+        g.beginPath(); g.arc(p.x + tp.dx * s, p.y + tp.dy * s, Math.max(1, tp.rad * s), 0, 7); g.fill(); }
+      drawSettlement(g, p.x, p.y, s * 1.12, col, !!c.capital, c.buildings || [], c.tier || 1, c);
+      if (s >= 14 && (s >= 42 || c.capital || (c.tier || 1) >= 4)) {
+        const banner = ART.cityBanner(c);
+        g.font = `900 ${Math.max(9, s * (s < 42 ? .25 : .3))}px sans-serif`; g.textAlign = 'center';
+        const tw = Math.max(s * 2.3, g.measureText(banner.text).width + 14);
+        g.fillStyle = 'rgba(2,7,17,.9)'; g.fillRect(p.x - tw / 2, p.y + s * .72, tw, s * .38);
+        g.strokeStyle = col; g.lineWidth = 1; g.strokeRect(p.x - tw / 2, p.y + s * .72, tw, s * .38);
+        g.fillStyle = '#e9fbff'; g.shadowColor = '#000'; g.shadowBlur = 5;
+        g.fillText(banner.text, p.x, p.y + s * 1.02); g.shadowBlur = 0; }
+    });
     (S.beacons||[]).forEach(b=>{const p=P(b.q,b.r),owner=S.players.find(x=>x.id===b.ownerPid),col=owner?PCOL[owner.color]:'#63eaff';g.save();g.strokeStyle=col;g.shadowColor=col;g.shadowBlur=8;g.lineWidth=2;g.beginPath();g.arc(p.x,p.y,s*.48,0,7);g.stroke();g.fillStyle=col;g.beginPath();g.moveTo(p.x,p.y-s*.45);g.lineTo(p.x+s*.22,p.y);g.lineTo(p.x,p.y+s*.2);g.lineTo(p.x-s*.22,p.y);g.closePath();g.fill();g.restore()});
     // threat rings
     // Owned colonies receive a restrained orbital halo so industrial and trade hubs read at a glance.
@@ -441,7 +517,13 @@
       const pct = f.hp == null || !Number.isFinite(Number(f.hp)) || !(f.maxHp > 0) ? 1 : Math.max(0, Number(f.hp) / Number(f.maxHp)); g.fillStyle = '#000a'; g.fillRect(p.x - s * .5, p.y - s * .8, s, 4); g.fillStyle = f.hp == null ? '#a9b9c8' : pct < .35 ? '#ff647f' : f.owner === 'terran' ? '#6cf0bc' : col; g.fillRect(p.x - s * .5, p.y - s * .8, s * pct, 4);
       if (f.owner === 'terran' && s >= 42) { g.fillStyle = '#020711'; g.fillRect(p.x-s*.95,p.y+s*.69,s*1.9,s*.34); g.fillStyle = col; g.font = `900 ${Math.max(9, s * .29)}px sans-serif`; g.textAlign = 'center'; g.fillText(f.name, p.x, p.y + s * 1.0); }
     });
-    if(placementMode){const city=S.colonies.find(c=>c.id===placementMode.cityId);if(city){const radius=city.territoryRadius||1;Object.entries(S.tiles).forEach(([tk,t])=>{const pos=SFx.parse(tk);if(validBuildingHex(city,mode,pos,t)){const pp=P(pos.q,pos.r);g.save();g.strokeStyle='#6cf0bc';g.fillStyle='#6cf0bc18';g.lineWidth=2;g.shadowColor='#6cf0bc';g.shadowBlur=8;hexPath(g,pp.x,pp.y,s*.91);g.fill();g.stroke();g.restore();}});}}
+    if (placementMode) { const city = S.colonies.find(c => c.id === placementMode.cityId);
+      if (city) Object.entries(S.tiles).forEach(([tk, t]) => { const pos = SFx.parse(tk);
+        if (validBuildingHex(city, placementMode, pos, t)) { const pp = P(pos.q, pos.r);
+          /* planner placement preview: ghost of the exact district
+             silhouette that will stand there, matching TV art */
+          ART.drawDistrict(g, pp.x, pp.y, s, placementMode.buildingId,
+            { ghost: true, alpha: .82, seedQ: pos.q, seedR: pos.r, glow: mapFxEnabled }); } }); }
     drawCombatFx(g, s);
     /* Universe chip: which continent you're on + unresolved signals east. */
     if (S.universeMap && S.universeMap.multi) {
@@ -708,7 +790,8 @@
     const tierHtml=tier<6?`<div class="city-tier-card"><div><small>SETTLEMENT EVOLUTION · TIER ${tier}/6</small><b>${esc(names[tier])} → ${esc(names[next])}</b><span>Requires population ${minPop[next]} · current ${col.pop}. Expands population capacity, territorial reach and production.</span><span>UPGRADE COST · ${costTxt(nextCost,false)}</span></div><button id="upgradeCityTier" ${col.pop>=minPop[next]&&canPay(nextCost,false)&&!me.ready?'':'disabled'}>UPGRADE CITY</button></div>`:`<div class="city-tier-card max"><b>✦ PLANETOPIA · MAXIMUM DEVELOPMENT</b><span>This city has reached the highest development tier.</span></div>`;
     const buildingRows=(col.buildings||[]).map(id=>{const b=S.builds[id]||{name:id,desc:'Existing city building'},lv=Math.max(1,col.buildingLevels?.[id]||1),cost={credits:Math.ceil((b.credits||0)*.65*lv),alloys:Math.ceil((b.alloys||0)*.65*lv),crystals:Math.ceil((b.crystals||0)*.65*lv)},site=col.buildingSites?.find(x=>x.id===id);return `<div class="item city-building-row"><div><b>🏗 ${esc(b.name)} · STAGE ${lv===1?'BASE':`UPGRADE ${lv-1}`} · ${lv}/5</b><span>${esc(b.desc||'')} · ${site?`HEX ${site.q},${site.r}`:'LEGACY CITY DISTRICT'} · NEXT LEVEL ${lv>=5?'MAXED':costTxt(cost,false)}</span></div><button data-upgrade-building="${esc(id)}" ${lv<5&&canPay(cost,false)&&!me.ready?'':'disabled'}>${lv>=5?'MAXED':'UPGRADE'}</button></div>`;}).join('')||'<p class="meta">No buildings yet. Choose a building below, then tap a highlighted open hex within this city’s territory.</p>';
     const slots=Math.min(16,(col.capital?7:6)+Math.floor((col.pop||1)/3)+(tier-1)*2),frontierOnly=['researchOutpost','powerStation','agricultureDome','extractor','sensorOutpost','commsRelay'],catalog=Object.entries(S.builds||{}).filter(([id,b])=>!b.wonder&&!frontierOnly.includes(id)&&!col.buildings.includes(id)).map(([id,b])=>{const unlocked=!b.unique||(me.unlocks||[]).includes(id),affordable=canPay(b,false);return `<div class="item"><div><b>${esc(b.name)}</b><span>${esc(b.desc)} · ${costTxt(b,false)}${b.unique&&!unlocked?' · BLUEPRINT NOT RECOVERED':''}</span></div><button data-place-building="${esc(id)}" ${unlocked&&affordable&&col.buildings.length<slots&&!me.ready?'':'disabled'}>PLACE</button></div>`;}).join(''),wonders=Object.entries(S.wonderDefs||{}).map(([id,w])=>{const tech=me.techTree?.[w.tech],unlocked=!!tech?.owned,available=!(S.wonders||[]).includes(id)&&col.pop>=3&&unlocked&&canPay(w,false);return `<div class="item wonder"><div><b>♛ ${esc(w.name)}</b><span>${esc(w.desc)} · ${!unlocked?'REQUIRES '+esc(tech?.name||w.tech):col.pop<3?'REQUIRES POPULATION 3':(S.wonders||[]).includes(id)?'ALREADY BUILT':'GLOBAL WONDER' } · ${costTxt(w,false)}</span></div><button data-place-building="${esc(id)}" ${available&&!me.ready?'':'disabled'}>PLACE WONDER</button></div>`;}).join('');
-    const radius=col.territoryRadius||1;openSheet(`CITY PLANNER · ${col.name.toUpperCase()}`,`<div class="city-summary"><b>${esc(col.name)} · ${esc(names[tier])} · POP ${col.pop}/${col.populationCap}</b><span>Each building occupies one dedicated district hex. Select a building to preview its footprint and valid sites; choose a green highlighted hex to construct it; some structures require fertile worlds, perimeter positions, orbital-capable sites or a resource deposit. Each building has four upgrade stages after construction (Stage I–IV); upgrades strengthen its local output, attributes, units or defenses.</span><div class="city-production-ledger"><b>THIS SETTLEMENT · LAST CYCLE OUTPUT</b><span>${Object.entries(col.production||{}).filter(([k,v])=>k!=='deposits'&&Number(v)).map(([k,v])=>`${k.toUpperCase()} ${v>0?'+':''}${v}`).join(' · ')||'Production ledger will populate after the next cycle.'}</span><small>Nearby deposits: ${Object.entries(col.production?.deposits||{}).map(([k,v])=>`${k} ×${v}`).join(' · ')||'No connected deposits recorded yet.'}</small></div></div>${tierHtml}<div class="sec">EXISTING BUILDINGS · ${col.buildings.length}/${slots} DISTRICTS</div>${buildingRows}<div class="sec">CONSTRUCT NEW BUILDING</div>${catalog}<div class="sec">GALACTIC WONDERS · UNIQUE</div>${wonders}<div class="meta city-placement-note">Select PLACE, then tap a green highlighted hex on the galaxy map. Buildings are owned and managed by this city.</div>`);
+    const radius=col.territoryRadius||1;openSheet(`CITY PLANNER · ${col.name.toUpperCase()}`,`<canvas id="cityPlannerPreview" width="640" height="280" style="width:100%;height:auto;border:1px solid rgba(111,218,255,.35);border-radius:10px;background:#04101e" aria-label="City sprawl preview matching the shared TV"></canvas><div class="city-summary"><b>${esc(col.name)} · ${esc(names[tier])} · POP ${col.pop}/${col.populationCap}</b><span>Each building occupies one dedicated district hex. Select a building to preview its footprint and valid sites; choose a green highlighted hex to construct it; some structures require fertile worlds, perimeter positions, orbital-capable sites or a resource deposit. Each building has four upgrade stages after construction (Stage I–IV); upgrades strengthen its local output, attributes, units or defenses.</span><div class="city-production-ledger"><b>THIS SETTLEMENT · LAST CYCLE OUTPUT</b><span>${Object.entries(col.production||{}).filter(([k,v])=>k!=='deposits'&&Number(v)).map(([k,v])=>`${k.toUpperCase()} ${v>0?'+':''}${v}`).join(' · ')||'Production ledger will populate after the next cycle.'}</span><small>Nearby deposits: ${Object.entries(col.production?.deposits||{}).map(([k,v])=>`${k} ×${v}`).join(' · ')||'No connected deposits recorded yet.'}</small></div></div>${tierHtml}<div class="sec">EXISTING BUILDINGS · ${col.buildings.length}/${slots} DISTRICTS</div>${buildingRows}<div class="sec">CONSTRUCT NEW BUILDING</div>${catalog}<div class="sec">GALACTIC WONDERS · UNIQUE</div>${wonders}<div class="meta city-placement-note">Select PLACE, then tap a green highlighted hex on the galaxy map. Buildings are owned and managed by this city.</div>`);
+    drawCityPlannerPreview($('cityPlannerPreview'), col); /* 12.32.0 planner art parity preview */
     $('sheetBody').querySelector('#upgradeCityTier')?.addEventListener('click',async()=>{const r=await send('cityUpgrade',{colony:col.id});if(r&&r.ok){$('sheet').classList.add('hidden');toast(`${col.name} upgraded to ${r.name}!`);}});
     $('sheetBody').querySelectorAll('[data-upgrade-building]').forEach(b=>b.addEventListener('click',async()=>{const r=await send('cityUpgradeBuilding',{colony:col.id,building:b.dataset.upgradeBuilding});if(r&&r.ok){toast(`${(S.builds[b.dataset.upgradeBuilding]||{name:b.dataset.upgradeBuilding}).name} upgraded to level ${r.level}.`);openCityPlanner(col.id);}}));
     $('sheetBody').querySelectorAll('[data-place-building]').forEach(b=>b.addEventListener('click',()=>{placementMode={cityId:col.id,buildingId:b.dataset.placeBuilding};$('sheet').classList.add('hidden');menu=null;renderRadial();$('cancelPlacement')?.classList.remove('hidden');activateMainTab('map');requestAnimationFrame(()=>{centerOn(col.q,col.r);sel={q:col.q,r:col.r};renderInspector();resize();});toast(`Placement mode: tap a green hex within ${col.name}’s territory.`);}));
