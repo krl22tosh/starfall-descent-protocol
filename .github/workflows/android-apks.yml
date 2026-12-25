@@ -1,0 +1,95 @@
+name: Android APKs
+
+# Compiles both STARFALL Android apps on GitHub (free for this public repo)
+# and uploads the APKs as downloadable artifacts. Debug-signed by default;
+# if Karl adds his keystore as Actions secrets (see PR / android README),
+# the same workflow signs with that key so installs update in place.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "androidtv/**"
+      - ".github/workflows/android-apks.yml"
+      - "package.json"
+  pull_request:
+    paths:
+      - "android/**"
+      - "androidtv/**"
+      - ".github/workflows/android-apks.yml"
+      - "package.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - module: android
+            label: Android phone APK
+            artifact: STARFALL-Android
+          - module: androidtv
+            label: Android TV APK
+            artifact: STARFALL-AndroidTV
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version from package.json
+        id: version
+        run: echo "version=$(python3 -c "import json;print(json.load(open('package.json'))['version'])")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle
+            androidtv/**/*.gradle
+            android/gradle/wrapper/gradle-wrapper.properties
+            androidtv/gradle/wrapper/gradle-wrapper.properties
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform 37 (compileSdk)
+        run: sdkmanager "platforms;android-37"
+
+      # Optional stable signing: only runs when Karl has added the secrets.
+      # Nothing secret is ever committed to this public repo.
+      - name: Decode signing keystore from secrets (optional)
+        env:
+          STARFALL_KEYSTORE_BASE64: ${{ secrets.STARFALL_KEYSTORE_BASE64 }}
+        if: env.STARFALL_KEYSTORE_BASE64 != ''
+        run: |
+          echo "$STARFALL_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/starfall.keystore"
+          echo "STARFALL_KEYSTORE_PATH=$RUNNER_TEMP/starfall.keystore" >> "$GITHUB_ENV"
+
+      - name: Build debug APK
+        working-directory: ${{ matrix.module }}
+        env:
+          STARFALL_KEYSTORE_PASSWORD: ${{ secrets.STARFALL_KEYSTORE_PASSWORD }}
+          STARFALL_KEY_ALIAS: ${{ secrets.STARFALL_KEY_ALIAS }}
+          STARFALL_KEY_PASSWORD: ${{ secrets.STARFALL_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Stage artifact with versioned name + checksum
+        run: |
+          mkdir -p dist-ci
+          cp "${{ matrix.module }}/app/build/outputs/apk/debug/app-debug.apk" \
+             "dist-ci/${{ matrix.artifact }}-${{ steps.version.outputs.version }}-debug.apk"
+          cd dist-ci && sha256sum *.apk | tee SHA256SUMS.txt && ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}-${{ steps.version.outputs.version }}-debug
+          path: dist-ci/
+          retention-days: 90
+          if-no-files-found: error
