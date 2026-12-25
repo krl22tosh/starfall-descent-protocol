@@ -7,12 +7,27 @@ android {
         applicationId 'com.starfalldescent.tv'
         minSdk 23
         targetSdk 35
-        versionCode 12091
-        versionName '12.14.0'
+        versionCode 12270
+        versionName '12.27.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-}
 
+    // Optional stable signing (12.27.0): when CI provides Karl's keystore via
+    // secrets, debug builds are signed with it so they update existing
+    // installs in place. Without it, the ephemeral debug key is used and
+    // installing over a differently-signed build needs an uninstall first.
+    // No keystore or password is ever committed to this public repo.
+    signingConfigs {
+        debug {
+            if (System.getenv('STARFALL_KEYSTORE_PATH')) {
+                storeFile file(System.getenv('STARFALL_KEYSTORE_PATH'))
+                storePassword System.getenv('STARFALL_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('STARFALL_KEY_ALIAS')
+                keyPassword System.getenv('STARFALL_KEY_PASSWORD')
+            }
+        }
+    }
+}

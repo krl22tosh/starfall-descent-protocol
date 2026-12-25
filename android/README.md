@@ -1,16 +1,19 @@
 # STARFALL Android app
 
-This Android Studio project wraps STARFALL's `/app` page in a native Android WebView. The page provides Player and GM tabs, and loads the game from the local server so its shared map, graphics, Socket.IO actions, and audio remain live.
+This Android Studio project wraps STARFALL's `/app` page in a native Android WebView. The page provides Player and GM tabs, and loads the game from the local server so its shared map, graphics, Socket.IO actions, and audio remain live. Version tracks the server (12.27.0).
 
-## Build the APK
+## Get the APK from GitHub (easiest)
 
-1. Open this `android` folder in Android Studio with Android SDK 37 installed.
-2. Wait for Gradle sync, then select **Build → Build APK(s)**.
-3. Android Studio writes the installable debug APK under `app/build/outputs/apk/debug/app-debug.apk`.
-4. Copy the APK to `public/starfall-android.apk` in the game server project. The separate Android QR on the TV (`/api/app-qr`) then downloads the APK. The original browser-play QR remains `/api/join-qr` and still opens `/play`.
+GitHub compiles both apps on every relevant change: repo **Actions → "Android APKs" → latest run → Artifacts → `STARFALL-Android-<version>-debug`**. Unzip and install/sideload the APK.
 
-On first launch, enter the game server's Wi-Fi address, for example `http://192.168.1.20:8090/app`. `localhost` on an Android phone means that phone itself; use the computer's LAN address. The Android app permits local HTTP so it can connect to a home game server without HTTPS.
+Signing note: CI debug APKs are signed with GitHub's ephemeral debug key unless the maintainer adds signing secrets (below). If a differently-signed build is already installed, Android refuses the update — uninstall first, then install (you'll re-enter the server address).
 
-## Prebuilt APK
+Optional stable signing for the maintainer: add Actions secrets `STARFALL_KEYSTORE_BASE64` (base64 of the keystore file), `STARFALL_KEYSTORE_PASSWORD`, `STARFALL_KEY_ALIAS`, `STARFALL_KEY_PASSWORD`. The workflow then signs with that key and installs update in place. Never commit a keystore or password to this public repo.
 
-`dist/STARFALL-Android-12.8.2.apk` is a signed build of this project. A copy is bundled at `public/starfall-android.apk`, so the Android QR code on the TV (`/api/app-qr` → `/get-android-app`) downloads it with no extra steps.
+## Build the APK yourself
+
+1. Open this `android` folder in Android Studio with JDK 17 and Android SDK 37 installed (or run `./gradlew assembleDebug`).
+2. The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+3. Optional: copy it to `public/starfall-android.apk` in the game server project; the Android QR on the TV (`/api/app-qr` → `/get-android-app`) then downloads it. Without a dropped-in APK that route returns an honest 404 pointing at GitHub Actions. The browser-play QR remains `/api/join-qr` → `/play`.
+
+On first launch, enter the game server's Wi-Fi address, for example `http://192.168.1.182:8090`. `localhost` on an Android phone means that phone itself; use the server's LAN address. The app permits local HTTP so it can connect to a home game server without HTTPS, keeps the screen on during play, and returns to the setup screen with an explanation if the server can't be reached.

@@ -101,16 +101,23 @@ app.get('/api/app-qr', async (req, res) => {
   catch (e) { res.status(500).send('App QR generation failed'); }
 });
 app.get('/app', (_, res) => res.sendFile(path.join(__dirname, 'public', 'app.html')));
-app.get('/get-android-app', (req, res) => {
-  const apk = path.join(__dirname, 'public', 'starfall-android.apk');
-  if (fs.existsSync(apk)) return res.download(apk, 'STARFALL-Android.apk');
-  return res.redirect('/app');
-});
-app.get('/get-android-tv-app', (req, res) => {
-  const apk = path.join(__dirname, 'public', 'starfall-android-tv.apk');
-  if (fs.existsSync(apk)) return res.download(apk, 'STARFALL-AndroidTV.apk');
-  return res.redirect('/tv');
-});
+// APK downloads (12.27.0): serve a locally dropped-in APK when one exists
+// (public/ or dist/), otherwise say so honestly. These routes used to
+// redirect to /app and /tv, which fed HTML to installers expecting an APK.
+function serveApk(candidates, downloadName, label) {
+  return (req, res) => {
+    for (const rel of candidates) {
+      const apk = path.join(__dirname, rel);
+      if (fs.existsSync(apk)) return res.download(apk, downloadName);
+    }
+    res.status(404).type('text/plain').send(
+      `STARFALL ${label} APK is not bundled with this server (version ${RELEASE_VERSION}).\n` +
+      'Download it from GitHub: repo krl22tosh/starfall-descent-protocol -> Actions -> "Android APKs" -> latest run -> Artifacts.\n' +
+      `Or build it and drop the file at ${candidates[0]} on the server, then reload this page.\n`);
+  };
+}
+app.get('/get-android-app', serveApk(['public/starfall-android.apk', 'dist/starfall-android.apk'], 'STARFALL-Android.apk', 'Android'));
+app.get('/get-android-tv-app', serveApk(['public/starfall-android-tv.apk', 'dist/starfall-android-tv.apk'], 'STARFALL-AndroidTV.apk', 'Android TV'));
 const ttsCache = new Map();
 app.get('/api/tts', async (req, res) => {
   const n = g.narr.find(x => x.id === +req.query.id); if (!n && req.query.id !== 'test') return res.status(404).end();
