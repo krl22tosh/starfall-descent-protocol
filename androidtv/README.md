@@ -1,6 +1,6 @@
 # STARFALL for Android TV (Shield, projector, …)
 
-This Android TV project opens the existing shared STARFALL TV scene at `/` and plays SUB/WAVE through Android's built-in `MediaPlayer`, with narration through the system text-to-speech engine via the `StarfallNative` bridge. The map, camera work, UI animations, and soundscape remain the game's TV renderer; the Activity enables hardware acceleration and a hardware WebView layer. This is GPU-accelerated WebView rendering, not a separate OpenGL rewrite of the map. Version tracks the server (12.28.0).
+This Android TV project opens the existing shared STARFALL TV scene at `/` and plays SUB/WAVE through Android's built-in `MediaPlayer`, with narration through the system text-to-speech engine via the `StarfallNative` bridge. The map, camera work, UI animations, and soundscape remain the game's TV renderer; the Activity enables hardware acceleration and a hardware WebView layer. This is GPU-accelerated WebView rendering, not a separate OpenGL rewrite of the map. Version tracks the server (12.28.1).
 
 Music and narration start **without a remote press** inside the app: the WebView allows media without a gesture and the page auto-unlocks when the native bridge is present (the "Press OK for sound" pill is only for plain browsers).
 

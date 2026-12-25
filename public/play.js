@@ -30,6 +30,64 @@
   const fxToggle = $('fxToggle');
   function paintFxToggle(){ if(!fxToggle)return; fxToggle.classList.toggle('fx-off',!mapFxEnabled); fxToggle.setAttribute('aria-pressed',String(mapFxEnabled)); const label=fxToggle.querySelector('span'); if(label)label.textContent=mapFxEnabled?'FX ON':'FX OFF'; fxToggle.title=mapFxEnabled?'Animated map effects are enabled':'Animated map effects are disabled'; }
   fxToggle?.addEventListener('click',()=>{mapFxEnabled=!mapFxEnabled;localStorage.setItem('sfMapFx',mapFxEnabled?'1':'0');paintFxToggle();}); paintFxToggle();
+  // 12.28.1 (Karl): engaging showed on the shared TV but nothing happened in
+  // the phone personal view. Server attack/destroy fx now render here too:
+  // beam, hit flash, damage float with remaining HP, kill explosion.
+  const combatFx = [];
+  function pushCombatFx(f) {
+    combatFx.push({ ...f, at: performance.now() });
+    if (combatFx.length > 24) combatFx.splice(0, combatFx.length - 24);
+  }
+  function drawCombatFx(g, s) {
+    const now = performance.now();
+    for (let i = combatFx.length - 1; i >= 0; i--) {
+      const f = combatFx[i], age = (now - f.at) / 1000, dur = f.type === 'destroy' ? 1.4 : 1.15;
+      if (age > dur) { combatFx.splice(i, 1); continue; }
+      const u = age / dur, fade = 1 - u;
+      if (f.type === 'attack' && f.from && f.to) {
+        const A = P(f.from.q, f.from.r), B = P(f.to.q, f.to.r);
+        const col = typeof f.color === 'number' ? (PCOL[f.color] || '#63eaff') : (f.color || (f.owner === 'terran' ? '#63eaff' : '#ff647f'));
+        const prog = mapFxEnabled ? Math.min(1, age / .22) : 1, tail = mapFxEnabled ? Math.max(0, Math.min(1, (age - .12) / .22)) : 0;
+        g.save(); g.globalAlpha = Math.max(0, fade); g.lineCap = 'round';
+        g.strokeStyle = col; g.shadowColor = col; g.shadowBlur = mapFxEnabled ? 14 : 0; g.lineWidth = Math.max(2.5, s * .09);
+        g.beginPath(); g.moveTo(A.x + (B.x - A.x) * tail, A.y + (B.y - A.y) * tail); g.lineTo(A.x + (B.x - A.x) * prog, A.y + (B.y - A.y) * prog); g.stroke();
+        g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1, s * .035);
+        g.beginPath(); g.moveTo(A.x + (B.x - A.x) * tail, A.y + (B.y - A.y) * tail); g.lineTo(A.x + (B.x - A.x) * prog, A.y + (B.y - A.y) * prog); g.stroke();
+        if (f.hit) { // hit flash + expanding ring on the target hex
+          g.globalAlpha = Math.max(0, fade); g.fillStyle = '#fff3c4';
+          g.beginPath(); g.arc(B.x, B.y, s * (.22 + (mapFxEnabled ? u * .5 : .2)), 0, 7); g.fill();
+          g.strokeStyle = '#ffb36b'; g.lineWidth = 2.5;
+          g.beginPath(); g.arc(B.x, B.y, s * (.3 + (mapFxEnabled ? u * .75 : .3)), 0, 7); g.stroke();
+        }
+        // damage / miss float, readable at phone size, with remaining HP
+        const tgt = (S.fleets || []).find(x => x.id === f.target) || (S.strongholds || []).find(x => x.id === f.target) || (S.colonies || []).find(x => x.id === f.target);
+        const hpTxt = tgt && tgt.maxHp ? ` · ${Math.max(0, Math.ceil(tgt.hp))}/${tgt.maxHp} HP` : '';
+        const txt = f.hit ? `${f.crit ? 'CRIT ' : ''}−${f.dmg}${hpTxt}` : 'MISS';
+        g.globalAlpha = Math.max(0, Math.min(1, fade * 1.6)); g.shadowBlur = 6; g.shadowColor = '#000';
+        g.font = `900 ${Math.max(14, s * .42)}px sans-serif`; g.textAlign = 'center';
+        g.fillStyle = f.hit ? (f.crit ? '#ffd166' : '#ff9b73') : '#9fb7c9';
+        g.fillText(txt, B.x, B.y - s * (.85 + (mapFxEnabled ? u * .55 : 0)));
+        g.restore();
+      } else if (f.type === 'destroy' && f.q != null) {
+        const B = P(f.q, f.r);
+        g.save(); g.globalAlpha = Math.max(0, fade);
+        g.fillStyle = '#ffb36b'; g.shadowColor = '#ff8a3c'; g.shadowBlur = mapFxEnabled ? 22 : 0;
+        g.beginPath(); g.arc(B.x, B.y, s * (.3 + (mapFxEnabled ? u * .9 : .35)), 0, 7); g.fill();
+        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(B.x, B.y, s * .22, 0, 7); g.fill();
+        if (mapFxEnabled) for (let n = 0; n < 14; n++) { const a = n * 2.4 + f.q, d = s * (.4 + u * 1.5) * (.6 + ((n * 37) % 10) / 14); g.fillStyle = n % 2 ? '#ffd166' : '#ff8a3c'; g.fillRect(B.x + Math.cos(a) * d - 2, B.y + Math.sin(a) * d - 2, 4, 4); }
+        g.shadowBlur = 6; g.shadowColor = '#000'; g.font = `900 ${Math.max(14, s * .42)}px sans-serif`; g.textAlign = 'center'; g.fillStyle = '#ffd166';
+        g.fillText('💥 DESTROYED', B.x, B.y - s * (1 + (mapFxEnabled ? u * .4 : 0)));
+        g.restore();
+      } else if ((f.type === 'heal' || f.type === 'hazard') && f.q != null) {
+        const B = P(f.q, f.r);
+        g.save(); g.globalAlpha = Math.max(0, Math.min(1, fade * 1.6)); g.shadowBlur = 6; g.shadowColor = '#000';
+        g.font = `900 ${Math.max(14, s * .42)}px sans-serif`; g.textAlign = 'center';
+        g.fillStyle = f.type === 'heal' ? '#6cf0bc' : '#ff9b73';
+        g.fillText((f.type === 'heal' ? '+' : '−') + (f.amount ?? f.damage ?? ''), B.x, B.y - s * (.85 + (mapFxEnabled ? u * .55 : 0)));
+        g.restore();
+      }
+    }
+  }
   // 12.25: a new captain's first cycles (or until first contact) keep the
   // ignorable systems visibly ignorable instead of shouting for attention.
   const isEarlyGame = () => !!S && S.turn < 10 && !(S.factions || []).some(f => f.met);
@@ -376,6 +434,7 @@
       if (f.owner === 'terran' && s >= 42) { g.fillStyle = '#020711'; g.fillRect(p.x-s*.95,p.y+s*.69,s*1.9,s*.34); g.fillStyle = col; g.font = `900 ${Math.max(9, s * .29)}px sans-serif`; g.textAlign = 'center'; g.fillText(f.name, p.x, p.y + s * 1.0); }
     });
     if(placementMode){const city=S.colonies.find(c=>c.id===placementMode.cityId);if(city){const radius=city.territoryRadius||1;Object.entries(S.tiles).forEach(([tk,t])=>{const pos=SFx.parse(tk);if(validBuildingHex(city,mode,pos,t)){const pp=P(pos.q,pos.r);g.save();g.strokeStyle='#6cf0bc';g.fillStyle='#6cf0bc18';g.lineWidth=2;g.shadowColor='#6cf0bc';g.shadowBlur=8;hexPath(g,pp.x,pp.y,s*.91);g.fill();g.stroke();g.restore();}});}}
+    drawCombatFx(g, s);
     if (sel) { const p = P(sel.q, sel.r); g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.shadowColor = '#ffd166'; g.shadowBlur = 10; hexPath(g, p.x, p.y, s * .98); g.stroke(); g.shadowBlur = 0; }
     if (window.STARFALL_3D) { if (!window.STARFALL_3D.available) window.STARFALL_3D.init('map3d','map','mapwrap'); if (window.STARFALL_3D.available) window.STARFALL_3D.render(S,(q,r)=>P(q,r),{time:T,tileSize:s}); }
   }
@@ -945,8 +1004,16 @@
     incoming.forEach(f => {
       if (FXSND[f.type]) sfx(FXSND[f.type]);
       else if (f.type === 'levelup' && me && f.name === me.name) sfx('levelup');
-      else if (f.type === 'destroy' && f.big) sfx('bigboom');
-      else if (f.type === 'hazard' && fleet && f.q === fleet.q && f.r === fleet.r) { toast(`${f.name}: ${f.damage} damage. Shields absorbed it first.`, true); navigator.vibrate && navigator.vibrate([35, 35, 60]); sfx('storm'); }
+      else if (f.type === 'attack') {
+        pushCombatFx(f); sfx(f.kind === 'cannon' ? 'cannon' : f.kind === 'psi' ? 'psi' : 'laser');
+        const tgt = (S.fleets || []).find(x => x.id === f.target);
+        if (tgt && me && tgt.playerId === me.id && f.hit) { navigator.vibrate && navigator.vibrate([40, 30, 60]); toast(`⚔ ${tgt.name} hit for ${f.dmg} — ${Math.max(0, Math.ceil(tgt.hp))}/${tgt.maxHp} HP`, true); }
+        else if (f.owner === 'terran' && f.hit) toast(`⚔ Hit for ${f.dmg}${f.crit ? ' — CRITICAL' : ''}`);
+        else if (f.owner === 'terran' && !f.hit) toast('⚔ Attack missed', true);
+      }
+      else if (f.type === 'destroy') { pushCombatFx(f); sfx(f.big ? 'bigboom' : 'boom'); if (f.what === 'fleet' || f.big) toast('💥 Target destroyed'); }
+      else if (f.type === 'heal') pushCombatFx(f);
+      else if (f.type === 'hazard') { pushCombatFx(f); if (fleet && f.q === fleet.q && f.r === fleet.r) { toast(`${f.name}: ${f.damage} damage. Shields absorbed it first.`, true); navigator.vibrate && navigator.vibrate([35, 35, 60]); sfx('storm'); } }
       if(f.type==='combatReport')showCombatReport(f);
       if(f.type==='cameraEvent'&&Number.isFinite(f.q)&&Number.isFinite(f.r)){
         if(lastTab!=='map'&&f.priority>=3)activateMainTab('map');

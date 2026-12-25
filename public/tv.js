@@ -31,7 +31,14 @@
     mapBox = { x: mx, y: my, w: mw, h: mh };
     size = Math.min(mw / (S3 * (SFx.W + .5)), mh / (1.5 * SFx.H + .5));
     ox = mx + (mw - S3 * size * (SFx.W + .5)) / 2 + S3 * size / 2; oy = my + (mh - size * (1.5 * SFx.H + .5)) / 2 + size;
-    if (!window.STARFALL_SPACEFX || !window.STARFALL_SPACEFX.ready) buildBackground(); stat = null; statOld = null; statView = null; statViewCam = null; statDirty = true;
+    // 12.28.1: background layers must ALWAYS exist. buildBackground() used to
+    // run only when spacefx was not ready, but spacefx sets ready=true
+    // synchronously, so bg/star/vignette stayed null forever. That threw at
+    // the vignette draw (after the map, silently killing banners/3D) — and
+    // once 12.28.0 LOW quality disabled spacefx, the null drawImage moved
+    // BEFORE the map: HUD alive, galaxy invisible (Karl's cycle-21 photo).
+    if (!bgLayer || !starLayer || !vignette || bgLayer.width !== stage.width || bgLayer.height !== stage.height) buildBackground();
+    stat = null; statOld = null; statView = null; statViewCam = null; statDirty = true;
   }
   const P = (q, r) => ({ x: ox + S3 * size * (q + r / 2), y: oy + 1.5 * size * r });
   function hexPath(g, x, y, s) { g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 30); g[i ? 'lineTo' : 'moveTo'](x + s * Math.cos(a), y + s * Math.sin(a)); } g.closePath(); }
@@ -616,8 +623,19 @@
   }
 
   /* ───────── main render ───────── */
-  let last = performance.now();
+  let last = performance.now(), frameErrLogged = false;
+  // 12.28.1 map-blank watchdog: a throw mid-frame must never leave the shared
+  // screen with HUD but no galaxy. Log once, rebuild the layers, restore
+  // stage opacity, and keep rendering next frame.
   function frame(now) {
+    try { frameInner(now); } catch (err) {
+      if (!frameErrLogged) { frameErrLogged = true; console.error('STARFALL TV frame failed; rebuilding map layers', err); }
+      try { buildBackground(); } catch (_) {}
+      stat = null; statOld = null; statView = null; statViewCam = null; statDirty = true;
+      if (stage.style.opacity && stage.style.opacity !== '1' && !(window.STARFALL_3D && window.STARFALL_3D.enabled)) stage.style.opacity = '1';
+    }
+  }
+  function frameInner(now) {
     const dt = Math.min(.06, (now - last) / 1000); last = now; T += dt; requestAnimationFrame(frame);
     if (!S) {
       // Draw a standby scene while waiting for the first game-state event.
@@ -655,7 +673,8 @@
     const shx = shake ? (Math.random() - .5) * shake : 0, shy = shake ? (Math.random() - .5) * shake : 0;
     ctx.save(); ctx.translate(shx, shy);
     if (window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.ready && window.STARFALL_SPACEFX.enabled !== false) window.STARFALL_SPACEFX.draw(T);
-    else { ctx.drawImage(bgLayer, 0, 0, W, H); const off = (T * 4) % W; ctx.globalAlpha = .9; ctx.drawImage(starLayer, -off, 0, W * 2, H); ctx.drawImage(starLayer, W * 2 - off, 0, W * 2, H); ctx.globalAlpha = 1; }
+    else if (bgLayer && starLayer) { ctx.drawImage(bgLayer, 0, 0, W, H); const off = (T * 4) % W; ctx.globalAlpha = .9; ctx.drawImage(starLayer, -off, 0, W * 2, H); ctx.drawImage(starLayer, W * 2 - off, 0, W * 2, H); ctx.globalAlpha = 1; }
+    else { ctx.fillStyle = '#050c1b'; ctx.fillRect(0, 0, W, H); }
     for (let i = 0, nStars = Q().fancy ? 40 : 12; i < nStars; i++) { const x = hash(i, 1) * W, y = hash(i, 2) * H, a = .3 + .7 * Math.abs(Math.sin(T * (.6 + hash(i, 3)) + i)); ctx.fillStyle = `rgba(220,240,255,${a})`; ctx.fillRect(x, y, 1.6, 1.6); }
     if (Q().fancy) drawComets(dt);
     ctx.save(); ctx.translate(mc0.x, mc0.y); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y); lmBegin(); lwF = Math.min(cam.z, 2.2) / cam.z;
@@ -682,7 +701,7 @@
     ctx.restore();
     ctx.restore();
     drawBattleOverlay();
-    ctx.drawImage(vignette, 0, 0, W, H);
+    if (vignette) ctx.drawImage(vignette, 0, 0, W, H);
     if (flash > 0) { ctx.fillStyle = `rgba(255,90,110,${Math.min(.5, flash * .5)})`; ctx.fillRect(0, 0, W, H); }
     if (S.doom.spawned && !S.doom.defeated) { const g = ctx.createRadialGradient(W / 2, H / 2, H * .45, W / 2, H / 2, H); g.addColorStop(0, 'rgba(255,40,70,0)'); g.addColorStop(1, `rgba(255,40,70,${.12 + .06 * Math.sin(T * 3)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
     pumpBanner();

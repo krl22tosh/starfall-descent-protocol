@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.28.0",
+  "version": "12.28.1",
   "private": true,
-  "description": "STARFALL 12.28.0 — Couch polish: broadcast/DirectCast picture fixed (galaxy+HUD+narration, standby slate), surge mini-games are actual canvas games (needle/lanes/tuning), TV app defaults 2D + MEDIUM with quality gating the expensive layers.",
+  "description": "STARFALL 12.28.1 — TV galaxy invisible fix (null background layers at LOW quality) + phone personal-view combat feedback (beams, damage floats, HP, kill explosion).",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
