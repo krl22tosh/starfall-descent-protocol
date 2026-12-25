@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.27.0",
+  "version": "12.27.1",
   "private": true,
-  "description": "STARFALL 12.27.0 \u2014 Android phone + Android TV apps refreshed to server parity, GitHub Actions compiles both APKs, honest APK download routes, native TV auto-unlock for music/narration.",
+  "description": "STARFALL 12.27.1 \u2014 Advisor building cards name the building, exact cost, where to build, and any shortfall; Android apps at server parity, GitHub Actions compiles both APKs.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

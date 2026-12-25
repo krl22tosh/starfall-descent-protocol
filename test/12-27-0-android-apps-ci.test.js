@@ -17,7 +17,7 @@ const tick = () => new Promise(r => setImmediate(r));
 
 test('12.27.0 both apps track the server version', () => {
   const server = JSON.parse(read('package.json')).version;
-  assert.equal(server, '12.27.0');
+  assert.equal(server, '12.27.1'); // bumped 12.27.1 advisor fix; apps must track
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
     assert.match(gradle, new RegExp(`versionName '${server.replace(/\./g, '\\.')}'`), `${mod} versionName matches server`);

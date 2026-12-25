@@ -1,5 +1,27 @@
 'use strict';
 // Deterministic, rules-aware captain advisor. It never changes game state.
+//
+// 12.27.1 (Karl's screenshot): building cards must name the building, its
+// exact cost, where to build it, and any shortfall — "Expand scientific
+// capacity" left him guessing while 11 alloys short of a Research Lab.
+// Costs mirror engine.js BUILD (advisor cannot require engine: engine
+// requires advisor). A regression test ties these numbers to BUILD so
+// they cannot drift silently.
+const BUILDING_ADVICE = {
+  lab:      { name: 'Research Lab',       benefit: '+4 research per turn, accelerating technology and unlocking stronger units, sensors and exploration tools', cost: { alloys: 50, crystals: 10, credits: 40 } },
+  shipyard: { name: 'Shipyard',           benefit: 'lets your civilization commission dedicated spacecraft instead of relying only on its starting flotilla, and repairs fleets in orbit', cost: { alloys: 60, crystals: 20, credits: 80 } },
+  barracks: { name: 'Planetary Barracks', benefit: 'unlocks ground-force recruitment to capture rival strongholds and help protect your colonies', cost: { alloys: 45, credits: 35 } },
+};
+function buildingBody(p, id) {
+  const b = BUILDING_ADVICE[id];
+  const res = p.civ?.resources || {};
+  const parts = Object.entries(b.cost).map(([k, v]) => `${v} ${k}`);
+  const costText = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+  const short = Object.entries(b.cost).filter(([k, v]) => (res[k] || 0) < v)
+    .map(([k, v]) => `${v - Math.floor(res[k] || 0)} more ${k}`);
+  const afford = short.length ? `You need ${short.join(', ')}.` : 'You can afford it now.';
+  return `${b.name}: ${b.benefit}. It costs ${costText}. ${afford} Build it via OPEN COLONIES \u2192 OPEN CITY PLANNER, then place the ${b.name} district in your city's territory.`;
+}
 function recommend(g, p) {
   if (!g || !p) return [];
   const out = [];
@@ -28,9 +50,9 @@ function recommend(g, p) {
     }
   } else {
     if (!p.researching) add('research', 74, 'Choose a research direction', 'Select a technology that supports your next strategic goal. Propulsion expands reach; sensors improve awareness; weapons and defense protect your investments.', 'research');
-    if (!own.some(c => c.buildings.includes('shipyard'))) add('shipyard', 78, 'Build a shipyard', 'A shipyard lets your civilization commission dedicated spacecraft instead of relying only on its starting flotilla.', 'cities');
-    if (!own.some(c => c.buildings.includes('lab') || c.buildings.includes('dataCenter') || c.buildings.includes('academy'))) add('science', 72, 'Expand scientific capacity', 'Research infrastructure accelerates technology and unlocks stronger units, sensors and exploration tools.', 'cities');
-    if (!own.some(c => c.buildings.includes('barracks'))) add('barracks', 66, 'Establish planetary barracks', 'Barracks unlock ground-force recruitment and help protect your colonies.', 'cities');
+    if (!own.some(c => c.buildings.includes('shipyard'))) add('shipyard', 78, 'Build a Shipyard', buildingBody(p, 'shipyard'), 'cities');
+    if (!own.some(c => c.buildings.includes('lab') || c.buildings.includes('dataCenter') || c.buildings.includes('academy'))) add('science', 72, 'Build a Research Lab', buildingBody(p, 'lab'), 'cities');
+    if (!own.some(c => c.buildings.includes('barracks'))) add('barracks', 66, 'Build Planetary Barracks', buildingBody(p, 'barracks'), 'cities');
     if ((p.civ?.resources?.food || 0) < Math.max(40, own.reduce((n,c)=>n+(c.pop||1)*6,0)) || (!own.some(c=>c.buildings.includes('farm')||c.buildings.includes('biosphere')) && (p.civ?.resources?.food || 0) < 90)) add('food', 82, 'Food reserves are low', 'Prioritize agriculture or a food-producing colony specialization before population growth stalls.', 'cities');
     if (!has('sensors') && has('carto')) add('sensors', 58, 'Improve deep-space awareness', 'Deep Space Sensor Networks reveal distant contacts and improve anomaly detection.', 'research');
   }
@@ -98,4 +120,4 @@ function readiness(g, p) {
   const noResearch = !!(own.length && !p.researching);
   return { total: idleUnits.length + idleCities.length + (noResearch ? 1 : 0), idleUnits, idleCities, noResearch };
 }
-module.exports = { recommend, readiness };
+module.exports = { recommend, readiness, BUILDING_ADVICE };
