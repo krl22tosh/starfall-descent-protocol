@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.28.1",
+  "version": "12.28.2",
   "private": true,
-  "description": "STARFALL 12.28.1 — TV galaxy invisible fix (null background layers at LOW quality) + phone personal-view combat feedback (beams, damage floats, HP, kill explosion).",
+  "description": "STARFALL 12.28.2 \u2014 Shield-class high-end graphics profile (HIGH quality, 3D overlay, native-DPR GPU layers) while projector-class TV boxes stay lean (MEDIUM/2D); profile + fps readout in display panel.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

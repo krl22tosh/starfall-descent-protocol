@@ -1,6 +1,6 @@
-# STARFALL 12.28.1 — TV Map Fix + Phone Combat Feedback
+# STARFALL 12.28.2 — Shield High-End Graphics Profile
 
-A server-authoritative, multiplayer 3D galactic strategy game for browser, Android phones and Android TV / NVIDIA Shield, with a read-only spectator renderer that publishes live HLS video for Jellyfin DirectCastTV. See `CHANGELOG-12.28.1.md` (and `CHANGELOG-12.28.0.md`) for this release, `INSTALL-12.8.0.md` / `UPGRADE-12.9.1.md` for installation, and the **Android APKs** GitHub Actions workflow artifacts for prebuilt Android and Android TV APKs (see `android/README.md` / `androidtv/README.md`).
+A server-authoritative, multiplayer 3D galactic strategy game for browser, Android phones and Android TV / NVIDIA Shield, with a read-only spectator renderer that publishes live HLS video for Jellyfin DirectCastTV. See `CHANGELOG-12.28.2.md` (and `CHANGELOG-12.28.1.md`) for this release, `INSTALL-12.8.0.md` / `UPGRADE-12.9.1.md` for installation, and the **Android APKs** GitHub Actions workflow artifacts for prebuilt Android and Android TV APKs (see `android/README.md` / `androidtv/README.md`).
 
 The sections below describe the feature history this release builds on.
 

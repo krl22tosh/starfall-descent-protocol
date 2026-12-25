@@ -76,12 +76,13 @@ test('12.28.0 surge server contract unchanged, mechanic exposed publicly', () =>
 
 test('12.28.0 TV perf: 2D default in TV app, MEDIUM start, quality gates layers', () => {
   const d3 = read('public/starfall3d.js');
-  assert.match(d3, /savedMode = window\.StarfallNative \? '2d' : '3d'/,
-    '3D overlay defaults off in Android TV app');
+  // 12.28.2: profile-aware default — lean TV app 2D, Shield-class 3D.
+  assert.match(d3, /resolveMode\(savedMode, PROFILE && PROFILE\.tier\)/,
+    '3D overlay default follows device profile');
   assert.match(d3, /api\.setQuality/, 'quality can stop/slow mesh rebuilds');
   assert.match(d3, /\[Infinity,100,32\]\[quality\]/, 'LOW stops rebuild, MEDIUM 100ms');
   const tv = read('public/tv.js');
-  assert.match(tv, /REDUCED \|\| \(typeof NATIVE_TV !== 'undefined' && NATIVE_TV\) \? 1 : 2/, 'TV app starts MEDIUM');
+  assert.match(tv, /resolveQuality\(pref\.gfx, typeof PROFILE/, 'auto quality starts at device profile');
   assert.match(tv, /STARFALL_SPACEFX\.setEnabled\(qLevel > 0\)/, 'LOW stops backdrop shader');
   assert.match(tv, /STARFALL_3D\.setQuality\(qLevel\)/, 'quality gates 3D overlay');
   assert.match(tv, /\[1\.0, \.8, \.35\]\[qLevel\]/, 'crisp-layer throttle per quality');
@@ -91,10 +92,10 @@ test('12.28.0 TV perf: 2D default in TV app, MEDIUM start, quality gates layers'
 });
 
 test('12.28.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.28.1');
+  assert.equal(JSON.parse(read('package.json')).version, '12.28.2');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionName '12\.28\.1'/, mod);
-    assert.match(gradle, /versionCode 12281/, mod);
+    assert.match(gradle, /versionName '12\.28\.2'/, mod);
+    assert.match(gradle, /versionCode 12282/, mod);
   }
 });

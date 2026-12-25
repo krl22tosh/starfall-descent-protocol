@@ -107,7 +107,7 @@ test('12.26.1 DPR budgets: HIGH is native DPR 2 at 1080p CSS, floor 1.0 at every
   const medium = run({ width: 1920, height: 1080, dpr: 2, storage: { sfTvGfx: 'medium' } });
   assert.ok(medium > 1920 && medium < 3840, `MEDIUM between native and 1x (${medium})`);
   assert.equal(run({ width: 1920, height: 1080, dpr: 2, storage: { sfTvGfx: 'low' } }), 1920, 'LOW floors at 1.0, never 0.85');
-  assert.match(read('public/spacefx.js'), /Math\.min\(devicePixelRatio\|\|1,1\)/, 'backdrop no longer capped at 0.9x');
+  assert.match(read('public/spacefx.js'), /Math\.min\(devicePixelRatio\|\|1,dprCap\)/, 'backdrop cap is profile-driven (12.28.2), never 0.9x');
 });
 
 test('12.26.1 explored tiles are not fogged (vis assignment no longer swallowed by a comment)', () => {

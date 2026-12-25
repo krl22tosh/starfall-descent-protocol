@@ -119,11 +119,11 @@ test('12.28.1 phone personal view renders engage/combat fx', () => {
   assert.match(engine, /fx\(g, 'attack', \{ from:.*to:.*dmg:.*hit:/, 'engine attack fx carries from/to/dmg/hit');
 });
 
-test('12.28.1 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.28.1');
+test('12.28.2 versions track across server and apps', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '12.28.2');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionName '12\.28\.1'/, mod);
-    assert.match(gradle, /versionCode 12281/, mod);
+    assert.match(gradle, /versionName '12\.28\.2'/, mod);
+    assert.match(gradle, /versionCode 12282/, mod);
   }
 });
