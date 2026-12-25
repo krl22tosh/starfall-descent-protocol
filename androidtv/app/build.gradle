@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 
 android {
     namespace 'com.starfalldescent.tv'
-    compileSdk 37
+    compileSdk 35
     defaultConfig {
         applicationId 'com.starfalldescent.tv'
         minSdk 23
