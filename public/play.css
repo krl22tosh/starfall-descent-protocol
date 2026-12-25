@@ -714,3 +714,14 @@ button,select,input{border-radius:11px}
 
 /* 12.28.0 surge mini-game canvas */
 .sg-game{width:100%;height:min(46vh,320px);display:block;border:1px solid var(--line);border-radius:12px;touch-action:none;background:#040a18}
+
+/* ═══ 12.34.0 Civ VII Phase 6 — phone minimap cluster ═══
+   Bottom-right of the map, thumb-reachable above END TURN (#bar).
+   Tap = jump, long-press = universe view, pinch-out = universe. */
+#phoneCluster{position:absolute;right:8px;bottom:8px;z-index:9;width:min(168px,42vw)}
+#phoneMinimapBtn{position:relative;display:block;width:100%;padding:0;border:1px solid #2b5b78;border-radius:12px;background:#02050d;overflow:hidden;cursor:pointer;box-shadow:0 8px 24px #0009;touch-action:manipulation;-webkit-touch-callout:none;user-select:none}
+#phoneMinimapBtn:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+#phoneMinimap{display:block;width:100%;height:auto;aspect-ratio:5/3;pointer-events:none}
+#phoneMinimapLbl{position:absolute;left:7px;top:5px;font-size:9px;font-weight:800;letter-spacing:.14em;color:#9fd8ef;text-shadow:0 1px 4px #000;pointer-events:none;white-space:nowrap}
+.mapwrap.full #phoneCluster{bottom:calc(84px + env(safe-area-inset-bottom));right:calc(10px + env(safe-area-inset-right))}
+@media(max-width:650px){#phoneCluster{width:min(148px,44vw);right:7px;bottom:44px}}

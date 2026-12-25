@@ -275,6 +275,59 @@
   }
   const P = (q, r) => ({ x: view.ox + S3 * view.size * (q + r / 2), y: view.oy + 1.5 * view.size * r });
   function centerOn(q, r) { const p = SFx.toPixel(q, r, view.size); view.ox = CW / 2 - p.x; view.oy = CH / 2 - p.y; view.centered = true; }
+  /* ── 12.34.0 Phase 6 phone minimap + universe view ──
+     Bottom-right above END TURN: baked continent silhouettes (shared
+     art.js), territory wash, viewport rect. Tap = camera jump,
+     long-press = universe view; pinch/wheel out past galaxy zoom also
+     reaches universe altitude, where the map draws the baked
+     silhouettes full-bleed instead of 8,640 hexes (plan §6 LOD). */
+  let mmBake = null, mmSig = '', mmViewKey = '';
+  const universeFitSize = () => Math.max(1.6, Math.min(CW / (S3 * (SFx.W + 1)), CH / (1.5 * SFx.H + 1)));
+  const inUniverseView = () => view.size < 8;
+  function phoneMinimapBake() {
+    if (!S) return null;
+    const sig = ART.minimapSig(S);
+    if (!mmBake || sig !== mmSig) {
+      mmSig = sig;
+      mmBake = ART.bakeMinimap(S, (w, h) => {
+        if (!mmBake || !mmBake.canvas) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+        return mmBake.canvas;
+      }, territoryColor);
+    }
+    return mmBake;
+  }
+  function drawPhoneMinimap(force) {
+    const cv2 = $('phoneMinimap'); if (!cv2 || !S || !cv2.getContext) return;
+    const bake = phoneMinimapBake(); if (!bake) return;
+    const c = SFx.fromPixel(CW / 2 - view.ox, CH / 2 - view.oy, view.size);
+    const ctr = ART.minimapPoint(c.q, c.r);
+    const vp = ART.minimapViewport(ctr.x, ctr.y,
+      (CW / 2) / (S3 * view.size * SFx.W), (CH / 2) / (1.5 * view.size * SFx.H));
+    const key = [vp.x, vp.y, vp.w, vp.h].map(v => v.toFixed(3)).join(',') + '|' + mmSig;
+    if (!force && key === mmViewKey) return; /* state/camera only */
+    mmViewKey = key;
+    ART.drawMinimap(cv2.getContext('2d'), cv2.width || 480, cv2.height || 288, bake, {
+      viewport: vp,
+      capitalColor: cap => cap.ownerPid ? PCOL[(S.players.find(x => x.id === cap.ownerPid) || { color: 0 }).color] : (FC[cap.ownerFaction] || '#ffd166'),
+      pipColor: pip => pip.playerId ? PCOL[(S.players.find(x => x.id === pip.playerId) || { color: 0 }).color] : '#63eaff'
+    });
+    const lbl = $('phoneMinimapLbl');
+    if (lbl) { const t = inUniverseView() ? 'UNIVERSE VIEW · TAP TO JUMP' : 'UNIVERSE · TAP TO JUMP · HOLD = UNIVERSE';
+      if (lbl.textContent !== t) lbl.textContent = t; }
+  }
+  function universeView() {
+    view.size = universeFitSize();
+    centerOn(SFx.W / 2 - SFx.H / 4, SFx.H / 2);
+    if (menu) { menu = null; renderRadial(); }
+    drawPhoneMinimap(true);
+  }
+  function minimapJumpPhone(nx, ny) {
+    const hex = ART.minimapHexAt(nx, ny);
+    if (inUniverseView()) view.size = 30; /* jump lands at galaxy zoom */
+    centerOn(hex.q, hex.r);
+    sel = hex; renderInspector();
+    drawPhoneMinimap(true);
+  }
   function hexPath(g, x, y, s) { g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 30); g[i ? 'lineTo' : 'moveTo'](x + s * Math.cos(a), y + s * Math.sin(a)); } g.closePath(); }
   const tileHash = (a, b) => { let n = (a * 374761393 + b * 668265263) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
   const terrainColor = { void: ['#244969', '#071523'], nebula: ['#a46bea', '#20153d'], asteroid: ['#9baab6', '#263343'], hole: ['#372b72', '#03030a'], system: ['#3974a2', '#10233c'], beacon: ['#ff8497', '#40121d'] };
@@ -372,6 +425,22 @@
     // Deep-space starfield: deterministic points keep the map stable between frames and devices.
     for(let i=0;i<150;i++){const a=tileHash(i,17),b=tileHash(i,83),z=.35+tileHash(i,191)*1.05;g.globalAlpha=mapFxEnabled?(.24+.28*Math.sin(T*1.15+i)):.42;g.fillStyle=i%13===0?'#9deaff':'#dcecff';g.fillRect(a*CW,b*CH,z,z);}
     g.globalAlpha=1;
+    if (inUniverseView()) {
+      /* Universe altitude: baked silhouettes + labels + pips only. */
+      const bake = phoneMinimapBake();
+      if (bake) {
+        const tl = { x: view.ox, y: view.oy }, br = { x: view.ox + S3 * s * SFx.W, y: view.oy + 1.5 * s * SFx.H };
+        g.save(); g.translate(tl.x, tl.y);
+        ART.drawMinimap(g, br.x - tl.x, br.y - tl.y, bake, { labels: true,
+          capitalColor: cap => cap.ownerPid ? PCOL[(S.players.find(x => x.id === cap.ownerPid) || { color: 0 }).color] : (FC[cap.ownerFaction] || '#ffd166'),
+          pipColor: pip => pip.playerId ? PCOL[(S.players.find(x => x.id === pip.playerId) || { color: 0 }).color] : '#63eaff' });
+        g.restore();
+      }
+      const m3 = $('map3d'); if (m3) m3.style.display = 'none'; /* no stale 3D over silhouettes */
+      drawPhoneMinimap();
+      return;
+    }
+    { const m3 = $('map3d'); if (m3 && m3.style.display === 'none' && window.STARFALL_3D && window.STARFALL_3D.effective) m3.style.display = 'block'; }
     const vis = new Set(S.vis);
     for (const tl of SFx.allTiles()) {
       const p = P(tl.q, tl.r); if (p.x < -s * 2 || p.y < -s * 2 || p.x > CW + s * 2 || p.y > CH + s * 2) continue;
@@ -492,6 +561,7 @@
       g.beginPath(); g.roundRect(8, CH - 34, w, 24, 7); g.fill(); g.stroke();
       g.fillStyle = '#cfeaff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(label, 17, CH - 21); g.restore();
     }
+    drawPhoneMinimap();
     if (sel) { const p = P(sel.q, sel.r); g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.shadowColor = '#ffd166'; g.shadowBlur = 10; hexPath(g, p.x, p.y, s * .98); g.stroke(); g.shadowBlur = 0; }
     if (window.STARFALL_3D) { if (!window.STARFALL_3D.available) window.STARFALL_3D.init('map3d','map','mapwrap'); if (window.STARFALL_3D.available) window.STARFALL_3D.render(S,(q,r)=>P(q,r),{time:T,tileSize:s}); }
   }
@@ -501,7 +571,7 @@
   cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); const pt=localPoint(e); pts.set(e.pointerId, pt); if (pts.size === 1) drag = { sx: pt.x, sy: pt.y, ox: view.ox, oy: view.oy, moved: false }; else if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), size: view.size }; drag = null; } });
   cv.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId)) return; const pt=localPoint(e); pts.set(e.pointerId, pt);
-    if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ns = Math.max(16, Math.min(78, pinch.size * d / pinch.d)), cxp = (a.x + b.x) / 2, cyp = (a.y + b.y) / 2, k = ns / view.size; view.ox = cxp - (cxp - view.ox) * k; view.oy = cyp - (cyp - view.oy) * k; view.size = ns; }
+    if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ns = Math.max(universeFitSize(), Math.min(78, pinch.size * d / pinch.d)), cxp = (a.x + b.x) / 2, cyp = (a.y + b.y) / 2, k = ns / view.size; view.ox = cxp - (cxp - view.ox) * k; view.oy = cyp - (cyp - view.oy) * k; view.size = ns; }
     else if (drag) { const dx = pt.x - drag.sx, dy = pt.y - drag.sy; if (Math.hypot(dx, dy) > 7) drag.moved = true; if (drag.moved) { view.ox = drag.ox + dx; view.oy = drag.oy + dy; if (menu) { menu = null; renderRadial(); } } }
   });
   const up = e => { const wasDrag = drag, pt=localPoint(e); pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (wasDrag && !wasDrag.moved && pts.size === 0) tap(pt.x, pt.y); if (pts.size === 0) drag = null; };
@@ -509,7 +579,7 @@
   // Trackpad/mouse-wheel zoom is anchored to the cursor; touch devices continue to use pinch.
   cv.addEventListener('wheel', e => {
     e.preventDefault(); const pt=localPoint(e), factor=Math.exp(-Math.max(-240,Math.min(240,e.deltaY))*.0015);
-    const ns=Math.max(16,Math.min(78,view.size*factor)), k=ns/view.size;
+    const ns=Math.max(universeFitSize(),Math.min(78,view.size*factor)), k=ns/view.size;
     view.ox=pt.x-(pt.x-view.ox)*k; view.oy=pt.y-(pt.y-view.oy)*k; view.size=ns;
   }, {passive:false});
   function tap(x, y) {
@@ -538,9 +608,24 @@
     const tappedCity = colonyAt(h.q, h.r); if (tappedCity && tappedCity.ownerPid === me?.id) openCityProduction(tappedCity.id);
   }
   addEventListener('keydown',e=>{if(e.key==='Escape'&&placementMode){placementMode=null;$('cancelPlacement')?.classList.add('hidden');resize();toast('Building placement cancelled.');}});
-  const zoom = k => { if (menu) { menu = null; renderRadial(); } const ns = Math.max(16, Math.min(78, view.size * k)), c = { x: CW / 2, y: CH / 2 }, kk = ns / view.size; view.ox = c.x - (c.x - view.ox) * kk; view.oy = c.y - (c.y - view.oy) * kk; view.size = ns; };
+  const zoom = k => { if (menu) { menu = null; renderRadial(); } const ns = Math.max(universeFitSize(), Math.min(78, view.size * k)), c = { x: CW / 2, y: CH / 2 }, kk = ns / view.size; view.ox = c.x - (c.x - view.ox) * kk; view.oy = c.y - (c.y - view.oy) * kk; view.size = ns; };
   $('zin').onclick = () => zoom(1.25); $('zout').onclick = () => zoom(.8); $('center').onclick = () => { if (fleet) { centerOn(fleet.q, fleet.r); sel = { q: fleet.q, r: fleet.r }; menu = { q: fleet.q, r: fleet.r }; renderInspector(); renderRadial(); } };
   $('cancelPlacement')?.addEventListener('click',()=>{placementMode=null;$('cancelPlacement').classList.add('hidden');resize();toast('Building placement cancelled.');});
+  { const mmBtn = $('phoneMinimapBtn'); let holdT = 0, held = false;
+    if (mmBtn && mmBtn.addEventListener) {
+      mmBtn.addEventListener('pointerdown', e => { held = false; clearTimeout(holdT);
+        holdT = setTimeout(() => { held = true; universeView(); toast('Universe view — tap the minimap or pinch in to return to your galaxy.'); }, 520); });
+      const endHold = () => clearTimeout(holdT);
+      mmBtn.addEventListener('pointerup', endHold);
+      mmBtn.addEventListener('pointercancel', endHold);
+      mmBtn.addEventListener('pointerleave', endHold);
+      mmBtn.addEventListener('contextmenu', e => e.preventDefault());
+      mmBtn.addEventListener('click', e => {
+        if (held) { held = false; return; } /* long-press already fired */
+        const r = mmBtn.getBoundingClientRect();
+        if (r.width && e.clientX != null) minimapJumpPhone((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+      });
+    } }
   $('tileGuide').onclick = () => openSheet('GALAXY MAP · HEX & ICON GUIDE', `<div class="tile-guide"><h3>SPACE & TERRAIN</h3><div><b>✦ Star System</b><span>Contains a star and a planetary system. Survey, colonize, investigate or exploit it when available.</span></div><div><b>◌ Open Space</b><span>Normal travel space. Usually the lowest movement cost.</span></div><div><b>☁ Nebula</b><span>Clouds of gas and dust. May increase movement cost and interfere with sensors.</span></div><div><b>▧ Asteroid Field</b><span>Rocky debris. Usually costs extra movement and may conceal resources or hazards.</span></div><div><b>◉ Singularity / Black Hole</b><span>Impassable on ordinary routes. Advanced discoveries or special technology may alter access.</span></div><div><b>⌁ Beacon / Derelict</b><span>A signal or abandoned structure. Investigate to reveal its story, reward or danger.</span></div><h3>MAP OVERLAYS & MARKERS</h3><div><b>Blue outline / number</b><span>Reachable movement hex and movement cost for the selected unit.</span></div><div><b>Gold outline</b><span>Your currently selected hex.</span></div><div><b>Red outline</b><span>Hostile contact or attackable threat.</span></div><div><b>Colored border</b><span>Territory ownership. The color identifies the controlling civilization.</span></div><div><b>Green square / building marker</b><span>A placed city district or wonder. Select the hex to inspect its building and level.</span></div><div><b>Green placement outlines</b><span>Open hexes where the selected city can place a new district. Only that city’s territorial radius is valid.</span></div><div><b>⚠ Hazard</b><span>Environmental danger such as ion storms, debris, radiation or gravity shear.</span></div><div><b>✧ Special tile</b><span>Rare hidden perk, anomaly, precursor site or other one-time discovery. Entering it can trigger its effect.</span></div><h3>UNIT & COMMAND ICONS</h3><div><b>➤ Move</b><span>Move to a reachable hex using the unit’s remaining movement points.</span></div><div><b>🧭 Plot Long Course</b><span>Path to a distant hex: travel automatically and pause only for an enemy or special discovery.</span></div><div><b>⚔ Attack</b><span>Attack a hostile target within weapon range; consumes an action point.</span></div><div><b>⌖ Scan / Survey</b><span>Reveal nearby space or conduct a specialist frontier survey.</span></div><div><b>✚ Repair</b><span>Restore hull or shields when the unit and current rules permit.</span></div><div><b>▦ Fortify</b><span>Standing order: spend two turns building a fortified camp, then hold position for extra defense when attacked.</span><div><b>🧭 Auto Explore</b><span>Standing order: explore automatically until a special discovery or hostile contact is found, then pause for your command.</span></div><div><b>↔ Patrol</b><span>Standing order: patrol between the unit’s current hex and a destination you tap on the map.</span></div><div><b>⚠ Alert</b><span>Standing order: hold this hex; only request your attention when an enemy enters detection range.</span></div><div><b>ⓘ Info</b><span>Open the selected hex’s detailed inspector.</span></div><div><b>📍 Ping</b><span>Mark a location for the shared TV map and other players.</span></div><p class="guide-note">One unit occupies one hex: units cannot stack, and embarked cargo travels inside its carrier without occupying a separate map hex. One building or installation occupies one hex; no duplicate structures can be placed on the same hex. Tap any hex anywhere on the galaxy map to inspect it, even when it is outside current movement range. Drag to pan, pinch or use the zoom buttons to change scale. Larger hexes reveal more labels and details.</p></div>`);
   new ResizeObserver(resize).observe(cv); addEventListener('resize', resize);
 

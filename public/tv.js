@@ -632,7 +632,7 @@
       el.id = 'soundPill'; el.type = 'button';
       el.textContent = '🔊 Press OK / tap for sound';
       if (el.setAttribute) el.setAttribute('aria-label', 'Enable music and narration');
-      el.style.cssText = 'position:fixed;right:1.2rem;bottom:1.2rem;z-index:30;pointer-events:auto;cursor:pointer;padding:.65rem 1.1rem;border:1px solid rgba(111,218,255,.65);border-radius:999px;background:rgba(3,13,27,.88);color:#e9f8ff;font:800 .95rem/1 system-ui,sans-serif;letter-spacing:.04em;box-shadow:0 5px 24px #000a';
+      el.style.cssText = 'position:fixed;left:4.6rem;bottom:1.2rem;z-index:30;pointer-events:auto;cursor:pointer;padding:.65rem 1.1rem;border:1px solid rgba(111,218,255,.65);border-radius:999px;background:rgba(3,13,27,.88);color:#e9f8ff;font:800 .95rem/1 system-ui,sans-serif;letter-spacing:.04em;box-shadow:0 5px 24px #000a';
       if (el.addEventListener) el.addEventListener('click', unlockAudio);
       document.body.appendChild(el);
       soundPill = el;
@@ -853,6 +853,76 @@
   }
   function cycleView() { viewMode = viewMode === 'auto' ? 'universe' : viewMode === 'universe' ? 'full' : 'auto'; store.set('sfTvView', viewMode); cam.hold = 0; applyPrefs(); }
 
+  /* ───────── 12.34.0 Phase 6: minimap, altitude, edge rails ─────────
+     Bottom-right cluster (minimap + ready state) on TV and broadcast;
+     baked silhouette masks reused, redraw on state/camera change only
+     (plan §4/Phase 6 perf). D-pad: focus the minimap, arrows aim the
+     cursor, OK/Enter jumps the camera; tap/click jumps directly.
+     Broadcast: same picture, no interactive chrome (CSS + guards). */
+  let mmBake = null, mmSig = '', mmViewKey = '', mmCursor = null, mmFocused = false;
+  const mmCanvas = () => $('minimap');
+  function mmViewport() {
+    const x0 = ox - S3 * size * .5, y0 = oy - size * .75;
+    const mw = S3 * size * SFx.W, mh = 1.5 * size * SFx.H;
+    return ART.minimapViewport((cam.x - x0) / mw, (cam.y - y0) / mh,
+      (W / 2 / cam.z) / mw, (H / 2 / cam.z) / mh);
+  }
+  function drawMinimapTv(force) {
+    const cv = mmCanvas(); if (!cv || !S || !cv.getContext) return;
+    const sig = ART.minimapSig(S);
+    if (!mmBake || sig !== mmSig) {
+      mmSig = sig;
+      mmBake = ART.bakeMinimap(S, (w, h) => {
+        if (!mmBake || !mmBake.canvas) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+        return mmBake.canvas; /* reuse the one bake canvas, never allocate per emit */
+      }, territoryColor);
+    }
+    const vp = mmViewport();
+    const key = [vp.x, vp.y, vp.w, vp.h].map(v => v.toFixed(3)).join(',')
+      + '|' + (mmCursor ? mmCursor.x.toFixed(3) + ',' + mmCursor.y.toFixed(3) : '')
+      + '|' + sig;
+    if (!force && key === mmViewKey) return; /* camera/state unchanged: no redraw */
+    mmViewKey = key;
+    const g = cv.getContext('2d');
+    ART.drawMinimap(g, cv.width || 480, cv.height || 288, mmBake, {
+      viewport: vp, cursor: mmFocused ? mmCursor : null,
+      capitalColor: c => c.ownerPid ? pcol(c.ownerPid) : (FC[c.ownerFaction] || '#ffd166'),
+      pipColor: pip => pip.playerId ? pcol(pip.playerId) : '#63eaff'
+    });
+  }
+  function minimapJump(nx, ny) {
+    if (!S) return;
+    const hex = ART.minimapHexAt(nx, ny), pt = P(hex.q, hex.r);
+    if (viewMode === 'universe') { viewMode = 'auto'; store.set('sfTvView', viewMode); }
+    focus(pt.x, pt.y, Math.max(homeCache.z, 1.35), 6, true);
+    mmCursor = { x: nx, y: ny };
+    drawMinimapTv(true);
+  }
+  let altKey = '';
+  function updateAltitude() {
+    if (!S) return;
+    const eff = size * cam.z;
+    const alt = viewMode === 'universe' || eff < 8 ? 'UNIVERSE VIEW'
+      : eff > 18 ? 'ACTION VIEW' : 'GALAXY VIEW';
+    let gal = galaxyById(0);
+    if (alt !== 'UNIVERSE VIEW') {
+      let best = 1e18;
+      for (const g2 of galaxiesOf()) {
+        if (!g2.discovered || !g2.centre) continue;
+        const pt = P(g2.centre.q, g2.centre.r), d = Math.hypot(pt.x - cam.x, pt.y - cam.y);
+        if (d < best) { best = d; gal = g2; }
+      }
+    }
+    const name = alt === 'UNIVERSE VIEW' ? 'THE UNIVERSE'
+      : String((gal && gal.name) || 'HOME GALAXY').toUpperCase();
+    const key = alt + '|' + name;
+    if (key === altKey) return; /* diffed: DOM write only on change */
+    altKey = key;
+    const a = $('altitudeLbl'), n = $('galaxyName');
+    if (a) a.textContent = alt;
+    if (n) n.textContent = name;
+  }
+
   /* ───────── effects ───────── */
   const burst = (x, y, col, n = 14, sp = 90, life = .7, sz = 2.2) => { n = Math.min(Math.max(0, Q().cap - parts.length), Math.max(1, Math.round(n * Q().parts))); if (!n) return; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = sp * (.3 + Math.random()); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: life * (.6 + Math.random() * .6), max: life, col, sz }); } };
   const ringFx = (x, y, r1, col, life = .9, w = 3) => rings.push({ x, y, r1, life, max: life, col, w });
@@ -1060,7 +1130,7 @@
       ctx.restore(); ctx.restore();
       drawBattleOverlay();
       if (vignette) ctx.drawImage(vignette, 0, 0, W, H);
-      pumpBanner();
+      pumpBanner(); drawMinimapTv(); updateAltitude();
       return;
     }
     /* 12.31.0 layered bakes blitted into the stage: terrain, nebula bake
@@ -1121,19 +1191,22 @@
     if (vignette) ctx.drawImage(vignette, 0, 0, W, H);
     if (flash > 0) { ctx.fillStyle = `rgba(255,90,110,${Math.min(.5, flash * .5)})`; ctx.fillRect(0, 0, W, H); }
     if (S.doom.spawned && !S.doom.defeated) { const g = ctx.createRadialGradient(W / 2, H / 2, H * .45, W / 2, H / 2, H); g.addColorStop(0, 'rgba(255,40,70,0)'); g.addColorStop(1, `rgba(255,40,70,${.12 + .06 * Math.sin(T * 3)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
-    pumpBanner();
+    pumpBanner(); drawMinimapTv(); updateAltitude();
     if (window.STARFALL_3D) { if (!window.STARFALL_3D.available) window.STARFALL_3D.init('stage3d','stage',document.body); if (window.STARFALL_3D.available) window.STARFALL_3D.render(S,(q,r)=>{const p=P(q,r);return {x:mc0.x+(p.x-cam.x)*cam.z,y:mc0.y+(p.y-cam.y)*cam.z};},{time:T,tileSize:size*cam.z}); }
   }
 
   /* ───────── state ingestion ───────── */
   let cosmosTvData=null,cosmosTvAt=0,cosmosTvBusy=false;
+  /* 12.34.0: side column gone — cosmos data feeds only deck view 8,
+     fetched lazily when that view is actually shown. */
   function updateCosmosTV(){
-    if(BROADCAST||cosmosTvBusy||Date.now()-cosmosTvAt<5000)return; // side column retired/hidden: don't fetch for itcosmosTvBusy=true;cosmosTvAt=Date.now();
-    fetch('/api/universe',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(u=>{if(!u)return;cosmosTvData=u;const el=$('cosmosTv');if(!el)return;const stars=u.stars||[],levs=u.leviathans||[],um=u.umbral||{},forces=u.forces||{},crew=u.crew||{};const top=stars.slice(0,4).map(s=>`<div class="ctv-star"><i class="ctv-sun ${String(s.stage).replace(/[^a-z_]/g,'')}"></i><span><b>${String(s.name||'Unnamed Star').replace(/[&<>]/g,'')}</b><small>${String(s.stage||'stellar').replaceAll('_',' ')} · ${Math.round(s.stability||0)}% stable</small></span></div>`).join('');const life=levs.slice(0,3).map(l=>`<div class="ctv-life"><b>◉ ${String(l.name).replace(/[&<>]/g,'')}</b><small>${l.discovered?'CONTACT':'DEEP FIELD'} · ${String(l.temperament||'unknown')}</small></div>`).join('');el.innerHTML=`<div class="ctv-topline"><span>${stars.length} STARS</span><span>${levs.length} LIFE SIGNS</span><span>${(u.chronicle||[]).length} EVENTS</span></div><div class="ctv-stars">${top||'<small>Stellar survey pending</small>'}</div><div class="ctv-forces"><div><span>DEVOURING</span><b>${forces.devouring||0}%</b><i><em style="width:${forces.devouring||0}%"></em></i></div><div><span>RADIANCE</span><b>${forces.radiance||0}%</b><i><em style="width:${forces.radiance||0}%"></em></i></div></div><div class="ctv-umbral"><b>THE UM­BRAL</b><span>${um.unlocked?'GATEWAY ACTIVE':'DIMENSIONAL SIGNAL'} · ${Math.round(um.stability??100)}% STABILITY</span></div><div class="ctv-life-list">${life||'<small>No confirmed Leviathan contacts</small>'}</div>`;}).catch(()=>{}).finally(()=>cosmosTvBusy=false);
+    if(BROADCAST||cosmosTvBusy||Date.now()-cosmosTvAt<5000)return;
+    cosmosTvBusy=true;cosmosTvAt=Date.now();
+    fetch('/api/universe',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(u=>{if(u){cosmosTvData=u;if(typeof tvView!=='undefined'&&tvView===8)renderViewDeck();}}).catch(()=>{}).finally(()=>cosmosTvBusy=false);
   }
   function onState(ns) {
     const old = S; S = ns; if (!old || old.turn !== ns.turn) lastActionT = T; // new cycle = action to frame
-    vis = new Set(S.vis); updateCosmosTV(); try { renderLoopCard(); } catch (err) { console.error('Loop card failed', err); }
+    vis = new Set(S.vis);
     if (window.StarfallNative && window.StarfallNative.gameStateReady) window.StarfallNative.gameStateReady();
     if (!old || !stat || W !== innerWidth) layout();
     const fresh = first ? [] : S.fx.filter(f => f.id > lastFx); lastFx = S.fxSeq;
@@ -1165,14 +1238,17 @@
     fresh.filter(f => f.type === 'comms').forEach(f => { const F = S.factions.find(x => x.id === f.faction); speak({ text: f.text, src: 'faction', faction: f.faction, waitFx: true, who: (F ? F.name : 'THE SIGNAL').toUpperCase(), color: FC[f.faction] || '#fff' }); });
     fresh.forEach(f => fxQueue.push(f)); first = false;
     try { const home = galaxyById(0); if (home && window.STARFALL_SPACEFX && window.STARFALL_SPACEFX.setGalaxyTint) window.STARFALL_SPACEFX.setGalaxyTint(home.hue); } catch (_) {}
-    statDirty = true; hud();
+    statDirty = true; scheduleHud();
   }
 
   const TV_VIEWS=['GALAXY','EMPIRE','CITIES','CONSTRUCTION','RESEARCH','FLEETS','EXPLORATION','DIPLOMACY','LIVING COSMOS','CHRONICLE'];let tvView=0;
   const safe=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   // 12.28.0: broadcast picture is galaxy+HUD+narration, no deck.
-  function renderViewDeck(){const root=$('tvViewDeck');if(!root)return;if(BROADCAST||!S){root.innerHTML='';return;} const me=S.players[0],cities=(S.colonies||[]),player=me||{},tech=player.researching&&player.techTree?.[player.researching],techPct=tech?Math.min(100,Math.round((player.research||0)/Math.max(1,tech.cost)*100)):0;let title=TV_VIEWS[tvView],body='';const row=(label,value,detail='')=>`<article class="tv-vrow"><b>${safe(label)}</b><strong>${safe(value)}</strong><small>${safe(detail)}</small></article>`,bar=(label,pct,detail)=>`<div class="tv-vbar"><div><b>${safe(label)}</b><strong>${Math.round(pct)}%</strong></div><i><em style="width:${Math.max(0,Math.min(100,pct))}%"></em></i><small>${safe(detail||'')}</small></div>`;
-    if(tvView===0){body=`<div class="tv-vgrid">${row('CYCLE',S.turn)}${row('YOUR CITIES',cities.length)}${row('YOUR FLEETS',(S.fleets||[]).filter(f=>f.owner==='terran'&&(!me||f.playerId===me.id)&&f.hp>0).length)}${row('KNOWN SYSTEMS',Object.values(S.tiles||{}).filter(t=>t.t==='system'&&t.s).length)}${row('GALAXY STATUS',S.doom?.spawned?'LEVIATHAN AWAKE':'FRONTIER OPEN')}</div><p class="tv-vhint">The galaxy map remains the shared command backdrop. Use ← / → to change views.</p>`;}
+  function renderViewDeck(){const root=$('tvViewDeck');if(!root)return;if(BROADCAST||!S){setHTML('tvViewDeck','');return;} if(tvView===8)updateCosmosTV(); const me=S.players[0],cities=(S.colonies||[]),player=me||{},tech=player.researching&&player.techTree?.[player.researching],techPct=tech?Math.min(100,Math.round((player.research||0)/Math.max(1,tech.cost)*100)):0;let title=TV_VIEWS[tvView],body='';const row=(label,value,detail='')=>`<article class="tv-vrow"><b>${safe(label)}</b><strong>${safe(value)}</strong><small>${safe(detail)}</small></article>`,bar=(label,pct,detail)=>`<div class="tv-vbar"><div><b>${safe(label)}</b><strong>${Math.round(pct)}%</strong></div><i><em style="width:${Math.max(0,Math.min(100,pct))}%"></em></i><small>${safe(detail||'')}</small></div>`;
+    if(tvView===0){const beast=(S.fleets||[]).find(f=>f.owner==='leviathan'&&f.hp>0),hostile=(S.fleets||[]).filter(f=>f.owner!=='terran'&&f.hp>0).length,gal=S.galactic||{};
+      /* 12.34.0: former side-column intelligence (strategic pulse +
+         operations ticker + Leviathan position) lives here now. */
+      body=`<div class="tv-vgrid">${row('CYCLE',S.turn)}${row('YOUR CITIES',cities.length)}${row('YOUR FLEETS',(S.fleets||[]).filter(f=>f.owner==='terran'&&(!me||f.playerId===me.id)&&f.hp>0).length)}${row('KNOWN SYSTEMS',Object.values(S.tiles||{}).filter(t=>t.t==='system'&&t.s).length)}${row('GALAXY STATUS',S.doom?.spawned?'LEVIATHAN AWAKE':'FRONTIER OPEN')}${row('GALACTIC SITUATION',hostile?`${hostile} CONTACTS TRACKED`:'SECTOR QUIET',`NON-PLAYER FLEETS ${hostile} · BEACONS ${(S.beacons||[]).length}`)}${row('LIVE GALACTIC OPERATIONS',`DIRECTOR PRESSURE ${gal.director?.pressure||0}/5`,`CONTRACTS ${(gal.activeContracts||[]).length} · EXPEDITIONS ${(gal.expeditions||[]).length} · CONVOYS ${(gal.convoys||[]).length}`)}${beast?row('VOID LEVIATHAN · ROAMING',`LIVE POSITION ${beast.q}, ${beast.r}`,'THE SIGNAL MADE FLESH'):''}</div><p class="tv-vhint">The galaxy map remains the shared command backdrop. Use ← / → to change views.</p>`;}
     if(tvView===1){const r=player.civ?.resources||{};body=`<div class="tv-vgrid">${['credits','alloys','crystals','food','influence'].map(k=>row(k.toUpperCase(),Math.floor(r[k]||0),`INCOME ${Math.floor(player.civ?.income?.[k]||0)} / CYCLE`)).join('')}${row('POPULATION',player.civ?.population||0)}${row('TERRITORY',player.civ?.territory||0,'CONTROLLED HEXES')}</div>`;}
     if(tvView===2){body=`<div class="tv-vgrid">${cities.map(c=>row(c.name,`POP ${c.pop} · TIER ${c.tier}`,`${c.specialty||'balanced'} · ${c.buildings?.length||0} completed buildings`)).join('')||row('NO CITIES','Awaiting settlement')}</div>`;}
     if(tvView===3){body=`<div class="tv-vgrid">${cities.map(c=>{const q=c.queue?.[0];return q?bar(`${c.name} · ${q.name}`,(q.progress||0)/Math.max(1,q.required||1)*100,`TURN ${S.turn} · ${q.kind==='unit'?'UNIT':'BUILDING'} · ${q.progress||0}/${q.required||1} INDUSTRY`):row(c.name,'IDLE','No active production');}).join('')||row('PRODUCTION','No active cities')}</div>`;}
@@ -1182,8 +1258,8 @@
     if(tvView===7){body=`<div class="tv-vgrid">${(S.players||[]).map(p=>row(p.name,p.id===me?.id?'YOUR CIVILIZATION':`SCORE ${p.score||0}`,`CITIES ${p.civ?.cities||0} · ${p.ready?'TURN SUBMITTED':'COMMANDING'}`)).join('')}${(S.factions||[]).map(f=>row(f.name||f.id,`STANCE ${f.stance??'UNKNOWN'}`,f.say||'No current transmission')).join('')}</div>`;}
     if(tvView===8){const u=cosmosTvData||{};body=`<div class="tv-vgrid">${row('STARS',(u.stars||[]).length)}${row('LEVIATHANS',(u.leviathans||[]).length)}${row('DEVOURING',`${u.forces?.devouring||0}%`)}${row('RADIANCE',`${u.forces?.radiance||0}%`)}${row('UMBRAL',u.umbral?.unlocked?'GATEWAY ACTIVE':'UNLOCKED BY DISCOVERY')}</div>`;}
     if(tvView===9){body=`<div class="tv-vgrid">${(S.chronicle?.entries||[]).slice(0,8).map(e=>row(`CYCLE ${e.turn}`,e.text,e.kind||'GALACTIC CHRONICLE')).join('')|| (S.log||[]).slice(0,8).map(e=>row(`CYCLE ${e.turn}`,e.text,e.kind||'EVENT')).join('')||row('CHRONICLE','Awaiting discoveries')}</div>`;}
-    root.innerHTML=`<div class="tv-vdeck-head"><span>${String(tvView+1).padStart(2,'0')} / 10</span><b>${title}</b><small>◀ PREVIOUS · NEXT ▶</small></div><div class="tv-vdeck-content">${body}</div><div class="tv-vdeck-foot">REMOTE ← → CHANGE VIEW <span>${TV_VIEWS.map((v,i)=>i===tvView?'●':'○').join(' ')}</span></div>`;}
-  addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)||e.target?.matches?.('input,textarea,select,[contenteditable=true]'))return;e.preventDefault();if(e.key==='ArrowLeft'||e.key==='ArrowUp')tvView=(tvView+9)%10;else tvView=(tvView+1)%10;renderViewDeck();});
+    setHTML('tvViewDeck',`<div class="tv-vdeck-head"><span>${String(tvView+1).padStart(2,'0')} / 10</span><b>${title}</b><small>◀ PREVIOUS · NEXT ▶</small></div><div class="tv-vdeck-content">${body}</div><div class="tv-vdeck-foot">REMOTE ← → CHANGE VIEW <span>${TV_VIEWS.map((v,i)=>i===tvView?'●':'○').join(' ')}</span></div>`);}
+  addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)||e.target?.matches?.('input,textarea,select,[contenteditable=true]'))return;if(mmFocused||(document.activeElement&&['minimapBtn','railView','railDeck','railJoin','railLegend','dispBtn'].includes(document.activeElement.id)))return;e.preventDefault();if(e.key==='ArrowLeft'||e.key==='ArrowUp')tvView=(tvView+9)%10;else tvView=(tvView+1)%10;renderViewDeck();});
 
   socket.on('state', onState);
 
@@ -1215,6 +1291,35 @@
 
   { const db = document.getElementById('dispBtn'), dp = document.getElementById('dispPanel');
     if (db && dp) { db.addEventListener('click', () => dp.classList.toggle('open')); document.getElementById('dispGfx').addEventListener('click', cycleGfx); document.getElementById('dispPal').addEventListener('click', cyclePal); document.getElementById('dispTxt').addEventListener('click', cycleText); const dv = document.getElementById('dispView'); if (dv) dv.addEventListener('click', cycleView); }
+    /* 12.34.0 edge rails: icon buttons, labels on focus/hover, D-pad
+       focusable. Broadcast hides the rail entirely (broadcast.css). */
+    const rv = document.getElementById('railView'); if (rv) rv.addEventListener('click', cycleView);
+    const rd = document.getElementById('railDeck'); if (rd) rd.addEventListener('click', () => { tvView = (tvView + 1) % 10; renderViewDeck(); });
+    const rj = document.getElementById('railJoin'); if (rj) rj.addEventListener('click', () => { document.body.classList.toggle('join-open'); });
+    const rl = document.getElementById('railLegend'); if (rl) rl.addEventListener('click', () => { const lg = document.getElementById('unitLegend'); if (lg) lg.classList.toggle('rail-hidden'); });
+    const mmBtn = document.getElementById('minimapBtn');
+    if (mmBtn && mmBtn.addEventListener) {
+      mmBtn.addEventListener('focus', () => { mmFocused = true; if (!mmCursor) { const v = mmViewport(); mmCursor = { x: v.x + v.w / 2, y: v.y + v.h / 2 }; } drawMinimapTv(true); });
+      mmBtn.addEventListener('blur', () => { mmFocused = false; drawMinimapTv(true); });
+      mmBtn.addEventListener('click', e => {
+        if (BROADCAST) return;
+        const r = mmBtn.getBoundingClientRect ? mmBtn.getBoundingClientRect() : null;
+        if (r && r.width && e && e.clientX != null) minimapJump((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+        else if (mmCursor) minimapJump(mmCursor.x, mmCursor.y);
+      });
+      mmBtn.addEventListener('keydown', e => {
+        if (BROADCAST || !e) return;
+        const step = e.shiftKey ? .12 : .045;
+        if (!mmCursor) { const v = mmViewport(); mmCursor = { x: v.x + v.w / 2, y: v.y + v.h / 2 }; }
+        if (e.key === 'ArrowLeft') mmCursor.x = Math.max(0, mmCursor.x - step);
+        else if (e.key === 'ArrowRight') mmCursor.x = Math.min(1, mmCursor.x + step);
+        else if (e.key === 'ArrowUp') mmCursor.y = Math.max(0, mmCursor.y - step);
+        else if (e.key === 'ArrowDown') mmCursor.y = Math.min(1, mmCursor.y + step);
+        else if (e.key === 'Enter' || e.key === ' ' || e.key === 'OK') { e.preventDefault && e.preventDefault(); minimapJump(mmCursor.x, mmCursor.y); return; }
+        else return;
+        e.preventDefault && e.preventDefault(); drawMinimapTv(true);
+      });
+    }
     addEventListener('keydown', e => { if (e.target && e.target.matches && e.target.matches('input,textarea,select')) return; const k = String(e.key).toLowerCase(); if (k === 'g') cycleGfx(); else if (k === 'p') cyclePal(); else if (k === 't') cycleText(); else if (k === 'm') cycleView(); });
     applyPrefs(); }
   socket.on('cursor', c => { cursors[c.pid] = { ...c, t: Date.now() }; });
@@ -1242,80 +1347,77 @@
     else $('sgCount').textContent = '';
     if (phase !== sgPhase) { if (phase === 'live' && window.SFX) SFX.play('banner'); sgPhase = phase; }
     const challenge=sgLive?.challenge||sg.challenge;
-    $('sgBeats').innerHTML = challenge ? `<div class="tv-challenge-prompt">${esc(challenge.prompt)}</div><div class="tv-challenge-next">${sg.variant==='strategy'?'CAPTAINS VOTE ON THEIR PHONES':'PLAY ON YOUR PHONE · '+esc((challenge.howto||'').toUpperCase())}</div><div class="tv-challenge-steps">${Array.from({length:challenge.length},(_,i)=>`<i class="${i<(challenge.step||0)?'done':i===(challenge.step||0)?'next':''}"></i>`).join('')}</div><small>TEAM ${prog}/${sg.need} · ERRORS ${challenge.errors||0}</small>` : sg.variant === 'sync' ? sg.beats.map((b, i) => { const nxt = sg.beats.findIndex(x => x > now - 200); return `<i class="${now >= b - 100 && now < b + 250 ? 'on' : i === nxt && phase !== 'done' ? 'next' : ''}"></i>`; }).join('') : '';
+    setHTML('sgBeats', challenge ? `<div class="tv-challenge-prompt">${esc(challenge.prompt)}</div><div class="tv-challenge-next">${sg.variant==='strategy'?'CAPTAINS VOTE ON THEIR PHONES':'PLAY ON YOUR PHONE · '+esc((challenge.howto||'').toUpperCase())}</div><div class="tv-challenge-steps">${Array.from({length:challenge.length},(_,i)=>`<i class="${i<(challenge.step||0)?'done':i===(challenge.step||0)?'next':''}"></i>`).join('')}</div><small>TEAM ${prog}/${sg.need} · ERRORS ${challenge.errors||0}</small>` : sg.variant === 'sync' ? sg.beats.map((b, i) => { const nxt = sg.beats.findIndex(x => x > now - 200); return `<i class="${now >= b - 100 && now < b + 250 ? 'on' : i === nxt && phase !== 'done' ? 'next' : ''}"></i>`; }).join('') : '');
     const mx = Math.max(1, ...Object.values(per));
-    $('sgPlayers').innerHTML = S.players.map(p => `<div class="sgp"><b><span style="color:${PCOL[p.color]}">${esc(p.name)}</span><span>${per[p.id] || 0}</span></b><div class="bar"><i style="width:${(per[p.id] || 0) / mx * 100}%;background:${PCOL[p.color]}"></i></div></div>`).join('');
-    const r = sg.result; $('sgResult').innerHTML = r ? `<span style="color:${r.tier === 'fail' ? '#ff647f' : '#6cf0bc'}">${r.tier === 'fail' ? 'SURGE FAILED' : r.tier === 'perfect' ? 'PERFECT SURGE' : r.tier === 'success' ? 'SURGE SUCCESS' : 'PARTIAL SURGE'} · ${r.ratio}%</span><small>${esc(r.text)}${r.mvp ? ' MVP: ' + esc(r.mvp) : ''}</small>` : '';
+    setHTML('sgPlayers', S.players.map(p => `<div class="sgp"><b><span style="color:${PCOL[p.color]}">${esc(p.name)}</span><span>${per[p.id] || 0}</span></b><div class="bar"><i style="width:${(per[p.id] || 0) / mx * 100}%;background:${PCOL[p.color]}"></i></div></div>`).join(''));
+    const r = sg.result; setHTML('sgResult', r ? `<span style="color:${r.tier === 'fail' ? '#ff647f' : '#6cf0bc'}">${r.tier === 'fail' ? 'SURGE FAILED' : r.tier === 'perfect' ? 'PERFECT SURGE' : r.tier === 'success' ? 'SURGE SUCCESS' : 'PARTIAL SURGE'} · ${r.ratio}%</span><small>${esc(r.text)}${r.mvp ? ' MVP: ' + esc(r.mvp) : ''}</small>` : '');
   }
   setInterval(() => { if (S && S.surge) renderSurge(); }, 150);
   /* ───────── cycle recap card ───────── */
   function maybeRecap() {
     if (!S || !S.recap || S.recap.id === lastRecapId || S.surge || fxQueue.length > 1 || curFx || bannerBusy || bannerQ.length) return;
     const r = S.recap; lastRecapId = r.id; const inc = r.income || {};
-    $('rcTitle').textContent = `CYCLE ${r.turn} COMPLETE`;
-    $('rcMvp').innerHTML = r.mvp ? `⭐ <b>MVP: ${esc(r.mvp.name)}</b> — ${esc(r.mvp.why)}` : '⭐ A quiet cycle. No heroes — yet.';
-    $('rcLines').innerHTML = (r.lines || []).map(l => `<li>${esc(l)}</li>`).join('');
-    $('rcInc').innerHTML = `<span>₡ <b>${inc.credits >= 0 ? '+' : ''}${inc.credits || 0}</b></span><span>ALLOYS <b>+${inc.alloys || 0}</b></span><span>FOOD <b>${inc.food >= 0 ? '+' : ''}${inc.food || 0}</b></span><span>RESEARCH <b>+${inc.research || 0}</b></span><span>THREATS NEAR <b style="color:${r.threats ? '#ff647f' : '#6cf0bc'}">${r.threats}</b></span>`;
+    setText('rcTitle', `CYCLE ${r.turn} COMPLETE`);
+    setHTML('rcMvp', r.mvp ? `⭐ <b>MVP: ${esc(r.mvp.name)}</b> — ${esc(r.mvp.why)}` : '⭐ A quiet cycle. No heroes — yet.');
+    setHTML('rcLines', (r.lines || []).map(l => `<li>${esc(l)}</li>`).join(''));
+    setHTML('rcInc', `<span>₡ <b>${inc.credits >= 0 ? '+' : ''}${inc.credits || 0}</b></span><span>ALLOYS <b>+${inc.alloys || 0}</b></span><span>FOOD <b>${inc.food >= 0 ? '+' : ''}${inc.food || 0}</b></span><span>RESEARCH <b>+${inc.research || 0}</b></span><span>THREATS NEAR <b style="color:${r.threats ? '#ff647f' : '#6cf0bc'}">${r.threats}</b></span>`);
     const el = $('recap'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); snd('ok');
   }
   setInterval(maybeRecap, 700);
-  /* ───────── HUD ───────── */
+  /* ───────── HUD ─────────
+     12.34.0 Phase 6 perf: DOM writes are diffed (setText/setHTML write
+     only on change) and hud() is throttled/coalesced — a burst of state
+     emits costs one HUD pass, never an innerHTML rebuild per emit. */
+  const hudCache = new Map();
+  function setText(id, txt) { const v = String(txt); if (hudCache.get(id) === v) return; hudCache.set(id, v); const el = $(id); if (el) el.textContent = v; }
+  function setHTML(id, html) { const k = 'html:' + id; if (hudCache.get(k) === html) return; hudCache.set(k, html); const el = $(id); if (el) el.innerHTML = html; }
+  let lastHudAt = 0, hudPending = false, lastHudTurn = -1;
+  function scheduleHud() {
+    if (S && S.turn !== lastHudTurn) { lastHudTurn = S.turn; lastHudAt = Date.now(); hud(); return; } /* cycle change is never delayed */
+    const now = Date.now(), wait = 120 - (now - lastHudAt);
+    if (wait <= 0) { lastHudAt = now; hud(); return; }
+    if (hudPending) return;
+    hudPending = true;
+    setTimeout(() => { hudPending = false; lastHudAt = Date.now(); if (S) hud(); }, wait);
+  }
   const prevRes = {}; let typed = '', typeTimer = null, shownLog = new Set();
   const fmt = n => Math.floor(n).toLocaleString();
   function hud() {
     const E = S.empire, inc = E.income || {};
-    $('turn').textContent = String(S.turn).padStart(2, '0'); renderViewDeck();
-    const chips = $('captainChips'); if (chips) chips.innerHTML = S.players.map(p => `<span class="cap-chip" style="--c:${PCOL[p.color]}"><i></i>${esc(p.name)}<b>${p.civ?.score ?? p.score ?? 0}</b>${p.ready ? '<em>✓</em>' : ''}</span>`).join('');
-    const eraEl = $('eraName'); if (eraEl) eraEl.textContent = String(S.players[0]?.pacing?.era?.name || S.players[0]?.civ?.era?.name || 'Frontier Age').toUpperCase();
+    setText('turn', String(S.turn).padStart(2, '0')); renderViewDeck();
+    setHTML('captainChips', S.players.map(p => `<span class="cap-chip" style="--c:${PCOL[p.color]}"><i></i>${esc(p.name)}<b>${p.civ?.score ?? p.score ?? 0}</b>${p.ready ? '<em>✓</em>' : ''}</span>`).join(''));
+    setText('eraName', String(S.players[0]?.pacing?.era?.name || S.players[0]?.civ?.era?.name || 'Frontier Age').toUpperCase());
     const items = [['CREDITS', 'credits', '#ffd166', '₡'], ['ALLOYS', 'alloys', '#ff9a3d', ''], ['CRYSTALS', 'crystals', '#63eaff', ''], ['FOOD', 'food', '#6cf0bc', ''], ['RESEARCH', 'progress', '#b28bff', ''], ['INFLUENCE', 'influence', '#8fb4ff', '']];
     const allRp = S.players.reduce((n, p) => n + p.research, 0), rpIncome = S.players.reduce((n, p) => n + p.researchIncome, 0);
-    $('resources').innerHTML = items.map(([n, k, c, p]) => { const key = k === 'progress' ? 'research' : k, value = k === 'progress' ? allRp : E[k], d = k === 'progress' ? rpIncome : (inc[key] || 0); return `<div class="res" id="res-${k}" style="--c:${c}"><small>${k === 'progress' ? 'CAPTAIN RP' : n}</small><b>${p}${fmt(value)}</b><i class="${d >= 0 ? 'up' : 'down'}">${d ? (d > 0 ? '+' : '') + d : ''}</i></div>`; }).join('');
+    setHTML('resources', items.map(([n, k, c, p]) => { const key = k === 'progress' ? 'research' : k, value = k === 'progress' ? allRp : E[k], d = k === 'progress' ? rpIncome : (inc[key] || 0); return `<div class="res" id="res-${k}" style="--c:${c}"><small>${k === 'progress' ? 'CAPTAIN RP' : n}</small><b>${p}${fmt(value)}</b><i class="${d >= 0 ? 'up' : 'down'}">${d ? (d > 0 ? '+' : '') + d : ''}</i></div>`; }).join(''));
     items.forEach(([n, k]) => { const value = k === 'progress' ? allRp : E[k]; if (prevRes[k] !== undefined && prevRes[k] !== Math.floor(value)) { const el = $('res-' + k); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } prevRes[k] = Math.floor(value); });
     const dm = S.doom, dEl = $('doom'); dEl.classList.toggle('awake', dm.spawned);
-    $('doomLabel').textContent = dm.spawned ? (dm.defeated ? 'THE LEVIATHAN IS SLAIN' : 'THE LEVIATHAN HUNTS') : 'THE SIGNAL AWAKENS';
-    $('doomFill').style.width = (dm.spawned ? 100 : Math.round((1 - dm.left / Math.max(1, dm.turn)) * 100)) + '%';
-    $('doomNum').textContent = dm.spawned ? (dm.defeated ? 'SLAIN' : 'AWAKE') : `${dm.left} CYCLES`;
-    // 12.28.0: side column is retired/hidden on the shared screen — skip
-    // rebuilding its panels every state emit (DOM churn on weak TVs).
-    const sideEl = $('side'), sideVisible = !BROADCAST && sideEl && getComputedStyle(sideEl).display !== 'none';
-    if (sideVisible) {
-    // Dynamic campaign operation panel.
-    const campaign = S.campaign || {}, op = campaign.active;
-    const cp = $('campaign');
-    if (cp) cp.innerHTML = op ? `<div class="optype">${String(op.type || 'OPERATION').toUpperCase()} · CHAPTER ${campaign.chapter || 1}</div><div class="opname">${esc(op.title)}</div><div class="opdesc">${esc(op.description)}</div><div class="bar"><i style="width:${Math.min(100, (op.progress || 0) / Math.max(1, op.target) * 100)}%"></i></div><div class="tmeta"><span>${op.progress || 0} / ${op.target}</span><span>${campaign.completed || 0} COMPLETED</span></div>${op.bonus?`<div class="campaign-bonus">${op.bonus.complete?'✓ BONUS SECURED':'OPTIONAL BONUS'} · ${op.bonus.progress||0} / ${op.bonus.target}</div>`:''}${campaign.saga?`<div class="campaign-bonus">${esc(campaign.saga.title)} · ${esc(campaign.saga.objective)}</div>`:''}` : '<div class="tdesc">Awaiting campaign operation…</div>';
-    const tiles=Object.values(S.tiles||{}), mines=tiles.filter(t=>t.mine).length, defenses=tiles.filter(t=>t.defense).length;
-    const hostileFleets=(S.fleets||[]).filter(f=>f.owner!=='terran'&&f.hp>0).length, stations=(S.strongholds||[]).filter(s=>s.seen).length;
-    const charted=tiles.length, total=Math.max(1,(S.W||60)*(S.H||36)), chartPct=Math.min(100,Math.round(charted/total*100));
-    const beaconCount=(S.beacons||[]).length, linked=(S.beacons||[]).filter(b=>b.connected).length;
-    const pulse=$('strategicPulse'); if(pulse) pulse.innerHTML=`<div class="pulse-label"><span><i></i> GALACTIC SITUATION</span><b>${hostileFleets+stations?`${hostileFleets+stations} CONTACTS TRACKED`:'SECTOR QUIET'}</b></div><div class="pulse-grid"><div><small>BEACONS</small><b>${beaconCount}</b><em>${linked} linked</em></div><div><small>EXTRACTION SITES</small><b>${mines}</b><em>${defenses} defenses</em></div><div><small>NON-PLAYER FLEETS</small><b class="${hostileFleets?'danger':''}">${hostileFleets}</b><em>${stations} installations</em></div><div><small>GALAXY CHARTED</small><b>${chartPct}%</b><em>${charted.toLocaleString()} / ${total.toLocaleString()} hexes</em></div></div>`;
-    const gt=$('galacticTicker');if(gt){const active=(S.galactic?.activeContracts||[]).slice(0,3),exp=(S.galactic?.expeditions||[]).slice(0,2),cv=(S.galactic?.convoys||[]).slice(0,2),rf=(S.galactic?.refugees||[]).length,pressure=S.galactic?.director?.pressure||0,beast=(S.fleets||[]).find(f=>f.owner==='leviathan'&&f.hp>0),living=S.livingSystems||{},liveStories=(living.storylines||[]).filter(x=>x.status==='active').length,liveSpies=(living.espionageMissions||[]).length,market=living.economy?.market||{};gt.innerHTML=`<div class="gt-head"><b>LIVE GALACTIC OPERATIONS</b><span>DIRECTOR PRESSURE ${pressure}/5</span></div><div class="gt-row purple"><i>◈</i><b>LIVE ECONOMY</b><span>${Object.entries(market).slice(0,3).map(([k,v])=>`${k.toUpperCase()} ${Number(v.price||1).toFixed(2)}×`).join(' · ')||'Markets initializing'}</span></div>${liveStories?`<div class="gt-row purple"><i>✧</i><b>ACTIVE STORYLINES</b><span>${liveStories} decisions awaiting command</span></div>`:''}${liveSpies?`<div class="gt-row rescue"><i>◉</i><b>COVERT OPERATIONS</b><span>${liveSpies} agents deployed</span></div>`:''}${beast?`<div class="gt-row rescue leviathan-live"><i>✹</i><b>VOID LEVIATHAN · ROAMING</b><span>LIVE POSITION ${beast.q}, ${beast.r}</span></div>`:''}${active.map(c=>`<div class="gt-row"><i>◆</i><b>${esc(c.title)}</b><span>${esc(c.owner)} · ${c.progress}/${c.target}</span></div>`).join('')}${exp.map(e=>`<div class="gt-row purple"><i>⌘</i><b>${esc(e.kind.toUpperCase())} EXPEDITION</b><span>STAGE ${e.stage+1}/${e.stages.length}</span></div>`).join('')}${cv.map(c=>`<div class="gt-row"><i>⇢</i><b>SUPPLY CONVOY</b><span>${esc(c.status.toUpperCase())}</span></div>`).join('')}${rf?`<div class="gt-row rescue"><i>⚑</i><b>REFUGEE DISTRESS SIGNAL</b><span>${rf} awaiting response</span></div>`:''}${!active.length&&!exp.length&&!cv.length&&!rf&&!beast?'<div class="gt-empty">No active contracts or expeditions · scan the frontier for opportunities</div>':''}`;}
-    const battle = S.battle; const bc = $('battleStatus'); if (bc) bc.textContent = battle && battle.status === 'active' ? `TACTICAL ENGAGEMENT · ROUND ${battle.round}` : 'STRATEGIC FLEET OPERATIONS';
-    // research
-    const rs = $('research'), active = S.players.filter(p => p.researching).slice(0, 3);
-    if (active.length) rs.innerHTML = active.map(p => { const tech = p.techTree[p.researching], owned = p.techs.length; return tech ? `<div class="tname">${esc(p.name)} · ${tech.name}</div><div class="tdesc">${tech.desc}</div><div class="bar"><i style="width:${Math.min(100, p.research / tech.cost * 100)}%"></i></div><div class="tmeta"><span>${Math.floor(p.research)} / ${tech.cost} RP</span><span>+${p.researchIncome}/cycle · ${owned} TECHS</span></div>` : ''; }).join('');
-    else rs.innerHTML = `<div class="tname pulsing">CAPTAIN RESEARCH</div><div class="tdesc">Each captain advances a personal technology tree from their home settlements.</div>`;
-    // factions
-    $('factions').innerHTML = S.factions.map(f => `<div class="fac"><span class="glyph" style="color:${f.color}">${f.glyph}</span><div><div class="fn" style="color:${f.met ? f.color : '#6d8aa0'}">${f.met ? f.name : 'UNKNOWN POWER'}</div><div class="fs">${f.met ? `POWER ${f.power} · ${f.bases} BASES · ${String(f.doctrine).toUpperCase()}` : 'Explore to make contact'}</div></div>${f.met ? `<span class="stance st-${f.stance}">${f.stance.toUpperCase()}</span>` : ''}</div>`).join('');
-    if (S.doom.spawned && !S.doom.defeated) $('factions').innerHTML += `<div class="fac"><span class="glyph" style="color:#ff3b5c">✹</span><div><div class="fn" style="color:#ff3b5c">VOID LEVIATHAN</div><div class="fs">THE SIGNAL MADE FLESH</div></div><span class="stance st-hostile">HUNTING</span></div>`;
-    // crew
-    const rc = S.players.filter(p => p.ready || p.down).length; $('readyCount').textContent = S.players.length ? `${rc}/${S.players.length} READY` : '';
-    $('crew').innerHTML = S.players.map(p => { const f = S.fleets.find(x => x.id === p.fleetId) || { hp: 0, maxHp: 1 }, col = PCOL[p.color]; return `<div class="crew-m"><div class="crew-top"><span class="dot" style="color:${col}"></span><span class="nm">${esc(p.name)}</span><span class="cl">${p.class.toUpperCase()} · LV${p.level} · ${p.score} PTS${(S.accusations || []).filter(a => a.to === p.id).length ? `<span class="acc">🔎×${S.accusations.filter(a => a.to === p.id).length}</span>` : ''}</span><span class="rd ${p.down ? 'dn' : p.ready ? 'on' : 'off'}">${p.down ? 'DOWN' : p.ready ? 'READY' : '…'}</span></div><div class="bar hp ${f.hp / f.maxHp < .35 ? 'low' : ''}"><i style="width:${Math.max(0, f.hp / f.maxHp * 100)}%"></i></div></div>`; }).join('') || '<div class="tdesc">Awaiting captains…</div>';
-    const rankedCivs=S.players.map(p=>({name:p.civ?.name||p.name,color:PCOL[p.color],score:p.civ?.score||0,cities:p.civ?.cities||0,pop:p.civ?.population||0,tiles:p.civ?.territory||0,era:p.civ?.era?.name||'Frontier Age'})).concat((S.rivals||[]).map(r=>({name:r.name,color:r.color,score:r.score,cities:r.cities,pop:r.population||0,tiles:r.tiles,era:'Rival power'}))).sort((a,b)=>b.score-a.score);$('civRank').innerHTML=rankedCivs.map((r,i)=>`<div class="civ-rank"><span>${i+1}</span><b style="color:${r.color}">${esc(r.name)}</b><small>${esc(r.era)} · ${r.cities} CITIES · ${r.pop} POP · ${r.tiles} TERRITORY</small><strong>${r.score.toLocaleString()} POWER</strong></div>`).join('');
-    // comms
-    $('comms').innerHTML = S.comms.slice(0, 4).map(c => `<div class="msg"><span class="glyph" style="color:${FC[c.faction] || '#fff'}">${GLYPH[c.faction] || '✦'}</span><div><b>${esc((S.factions.find(f => f.id === c.faction) || { name: c.faction === 'leviathan' ? 'THE SIGNAL' : c.faction }).name)}</b><p>“${esc(c.text)}”</p></div></div>`).join('') || '<div class="tdesc">The airwaves are silent.</div>';
-    // AI tag
-    const ai = S.aiStatus || {}; $('comms').parentElement.querySelector('h3').innerHTML = `TRANSMISSIONS <span style="color:${ai.enabled ? (ai.ok === false ? '#ffae5c' : '#d36bff') : '#5c7a92'}">${ai.enabled ? (ai.ok === false ? '◌ AI OFFLINE · LOCAL' : '● AI DIRECTOR') : '○ LOCAL DIRECTOR'}</span>`;
-    } // end sideVisible
+    setText('doomLabel', dm.spawned ? (dm.defeated ? 'THE LEVIATHAN IS SLAIN' : 'THE LEVIATHAN HUNTS') : 'THE SIGNAL AWAKENS');
+    { const w = (dm.spawned ? 100 : Math.round((1 - dm.left / Math.max(1, dm.turn)) * 100)) + '%'; if (hudCache.get('doomW') !== w) { hudCache.set('doomW', w); $('doomFill').style.width = w; } }
+    setText('doomNum', dm.spawned ? (dm.defeated ? 'SLAIN' : 'AWAKE') : `${dm.left} CYCLES`);
+    /* Bottom-right cluster: who's holding the turn (TV END TURN mirror). */
+    { const waiting = S.players.filter(pl => !pl.ready && !pl.down).map(pl => pl.name);
+      setText('turnState', !S.players.length ? 'AWAITING CAPTAINS'
+        : waiting.length ? `END TURN · WAITING: ${waiting.join(', ').toUpperCase()}`
+        : 'END TURN · ALL CAPTAINS READY ✓'); }
+    drawMinimapTv(); updateAltitude();
+    /* 12.34.0: legacy side column removed from DOM and code — its
+       information lives in the top bar, captain chips, view deck
+       (rail/arrow keys) and narration/ticker. No per-emit rebuild. */
     // narration
-    $('headline').textContent = S.headline || 'STARFALL';
-    if (S.story !== typed) { typed = S.story; clearInterval(typeTimer); const el = $('story'); let i = 0; typeTimer = setInterval(() => { i += 3; el.textContent = typed.slice(0, i); if (i >= typed.length) clearInterval(typeTimer); }, 22); }
+    setText('headline', S.headline || 'STARFALL');
+    if (S.story !== typed) { typed = S.story; clearInterval(typeTimer); const el = $('story'); let i = 0; document.body.classList.add('narr-live'); typeTimer = setInterval(() => { i += 3; el.textContent = typed.slice(0, i); if (i >= typed.length) { clearInterval(typeTimer); document.body.classList.remove('narr-live'); } }, 22); }
     // ticker
     const tk = $('ticker'), fresh = S.log.filter(l => l.kind !== 'join' && l.kind !== 'gm').slice(0, 5).reverse();
     fresh.forEach(l => { const id = l.t + l.text; if (shownLog.has(id)) return; shownLog.add(id); const d = document.createElement('div'); d.className = 'tk ' + l.kind; d.textContent = l.text; tk.appendChild(d); setTimeout(() => d.classList.add('tk-old'), 11000); setTimeout(() => d.remove(), 14000); });
     while (tk.children.length > 5) tk.removeChild(tk.firstChild); if (shownLog.size > 200) shownLog = new Set([...shownLog].slice(-50));
     // overlays
     const lobby = !S.players.length; $('lobby').classList.toggle('on', lobby);
-    $('joinPanel').classList.toggle('min', lobby || S.players.length >= 6); $('appPanel').classList.toggle('min', !lobby); $('slots').textContent = `${S.players.length} / 6 CAPTAINS`;
+    /* QR join: full card in lobby overlay; corner chip once a captain
+       has joined; gone when full. Rail JOIN re-opens it any time. */
+    $('joinPanel').classList.toggle('min', lobby || S.players.length >= 6);
+    $('joinPanel').classList.toggle('chip', S.players.length >= 1 && S.players.length < 6);
+    $('appPanel').classList.toggle('min', !lobby); setText('slots', `${S.players.length} / 6 CAPTAINS`);
     document.body.classList.toggle('nojoin', lobby || S.players.length >= 6);
     const setTag = (id, on, txt, err) => { const el = $(id); el.classList.toggle('on', !!on); el.classList.toggle('err', !!err); if (on) el.textContent = txt; };
     setTag('quickTag', S.mode === 'quick', '⚡ QUICK PLAY');
@@ -1323,27 +1425,18 @@
     setTag('haTag', S.ha && S.ha.enabled, S.ha && S.ha.ok === false ? '💡 LIGHTS: ERROR' : '💡 LIGHT SHOW', S.ha && S.ha.ok === false);
     renderSurge();
     const cEl = $('council');
-    if (S.council) { cEl.classList.add('on'); $('cTitle').textContent = S.council.title; $('cText').textContent = S.council.text; const mx = Math.max(0, ...S.council.options.map(o => o.voters.length)); $('cOpts').innerHTML = S.council.options.map(o => `<div class="copt ${mx && o.voters.length === mx ? 'lead' : ''}"><b>${esc(o.label)}</b><span>${esc(o.desc)}</span><div class="vd">${o.voters.map(pid => { const pl = S.players.find(x => x.id === pid); return `<i style="color:${PCOL[pl ? pl.color : 0]}"></i>`; }).join('')}</div></div>`).join(''); } else cEl.classList.remove('on');
+    if (S.council) { cEl.classList.add('on'); setText('cTitle', S.council.title); setText('cText', S.council.text); const mx = Math.max(0, ...S.council.options.map(o => o.voters.length)); setHTML('cOpts', S.council.options.map(o => `<div class="copt ${mx && o.voters.length === mx ? 'lead' : ''}"><b>${esc(o.label)}</b><span>${esc(o.desc)}</span><div class="vd">${o.voters.map(pid => { const pl = S.players.find(x => x.id === pid); return `<i style="color:${PCOL[pl ? pl.color : 0]}"></i>`; }).join('')}</div></div>`).join('')); } else cEl.classList.remove('on');
     $('paused').classList.toggle('on', !!S.paused); $('thinking').classList.toggle('on', !!(S.aiStatus && S.aiStatus.thinking));
     const v = $('victory'), done = S.phase === 'victory' || S.phase === 'defeat'; v.classList.toggle('on', done);
     if (done && lastPhase === 'play' && window.SFX) { SFX.play(S.phase === 'defeat' ? 'defeat' : 'victory'); if (window.SFX) SFX.setMood(S.phase === 'defeat' ? 'tense' : 'calm'); }
     lastPhase = S.phase;
-    if (done && S.reveal) { const R = S.reveal; $('vReveal').innerHTML = `<h4>SECRET OBJECTIVES</h4>` + R.missions.map(m => `<div>${esc(m.name)} — ${esc(m.title)} ${m.done ? '✅' : m.failed ? '❌' : '…'}</div>`).join('') + (S.traitorMode && S.traitorMode.on ? `<h4>THE TRAITOR</h4><div>${R.traitor ? esc(R.traitor) + (R.exposed ? ' — exposed by the crew' : ' — never caught') : 'No traitor was chosen.'}</div>` : ''); } else $('vReveal').innerHTML = '';
-    if (done) { const rows = S.players.slice().sort((a, b) => b.score - a.score); $('vStats').innerHTML = '<div class="vrow h"><span></span><span>CAPTAIN</span><span>KILLS</span><span>COLONIES</span><span>DAMAGE</span><span>SCORE</span></div>' + rows.map((p, i) => `<div class="vrow ${i === 0 ? 'mvp' : ''}"><span>${i === 0 ? '★' : i + 1}</span><span>${esc(p.name)} · ${p.class}</span><span>${p.kills}</span><span>${p.founded}</span><span>${p.dmg}</span><span class="pt">${p.score}</span></div>`).join(''); }
-    if (done && S.victory) { $('vSmall').textContent = S.phase === 'defeat' ? 'CAMPAIGN OVER' : 'CAMPAIGN COMPLETE'; $('vTitle').textContent = S.victory.title; $('vText').textContent = S.victory.text; v.style.setProperty('--vc', S.phase === 'defeat' ? '#ff647f' : '#6cf0bc'); }
+    if (done && S.reveal) { const R = S.reveal; setHTML('vReveal', `<h4>SECRET OBJECTIVES</h4>` + R.missions.map(m => `<div>${esc(m.name)} — ${esc(m.title)} ${m.done ? '✅' : m.failed ? '❌' : '…'}</div>`).join('') + (S.traitorMode && S.traitorMode.on ? `<h4>THE TRAITOR</h4><div>${R.traitor ? esc(R.traitor) + (R.exposed ? ' — exposed by the crew' : ' — never caught') : 'No traitor was chosen.'}</div>` : '')); } else setHTML('vReveal', '');
+    if (done) { const rows = S.players.slice().sort((a, b) => b.score - a.score); setHTML('vStats', '<div class="vrow h"><span></span><span>CAPTAIN</span><span>KILLS</span><span>COLONIES</span><span>DAMAGE</span><span>SCORE</span></div>' + rows.map((p, i) => `<div class="vrow ${i === 0 ? 'mvp' : ''}"><span>${i === 0 ? '★' : i + 1}</span><span>${esc(p.name)} · ${p.class}</span><span>${p.kills}</span><span>${p.founded}</span><span>${p.dmg}</span><span class="pt">${p.score}</span></div>`).join('')); }
+    if (done && S.victory) { setText('vSmall', S.phase === 'defeat' ? 'CAMPAIGN OVER' : 'CAMPAIGN COMPLETE'); setText('vTitle', S.victory.title); setText('vText', S.victory.text); v.style.setProperty('--vc', S.phase === 'defeat' ? '#ff647f' : '#6cf0bc'); }
   }
 
-  /* ───────── 12.14.0 command loop card: era, crew goal, rivalry race, streaks, victory routes ───────── */
-  function renderLoopCard() {
-    const body = document.getElementById('loopBody'); if (!body || !S || !S.players || !S.players.length) return;
-    const lead = S.players[0], pace = lead.pacing, crew = lead.crew; if (!pace || !crew) return;
-    const col = i => PCOL[i] || '#9fb3c8', bar = (pct, color) => `<div class="lp-bar"><i style="width:${Math.max(0, Math.min(100, pct))}%;background:${color}"></i></div>`;
-    const eraLine = `<div class="lp-era"><b>ERA ${pace.era.index + 1} \u00b7 ${esc(pace.era.name)}</b><span>${pace.era.nextIn == null ? 'final era' : `next in ${pace.era.nextIn} cycle${pace.era.nextIn === 1 ? '' : 's'}`}</span></div>`;
-    let goal = ''; if (crew.goal) { const g = crew.goal, seg = (g.contributions || []).filter(c => c.value > 0).map(c => `<i title="${esc(c.name)}: ${c.value}" style="width:${Math.min(100, c.value / g.target * 100)}%;background:${col(c.color)}"></i>`).join(''); goal = `<div class="lp-item"><div class="lp-head"><b>CREW GOAL</b><span>${g.expiresIn} cycles left${crew.streak ? ` \u00b7 \ud83d\udd25${crew.streak}` : ''}</span></div><div class="lp-title">${esc(g.title)}</div><div class="lp-desc">${esc(g.desc)}</div><div class="lp-bar seg">${seg}</div><div class="lp-foot">${g.progress} / ${g.target}</div></div>`; }
-    let race = ''; if (crew.race && !crew.race.done) { const r = crew.race; race = `<div class="lp-item"><div class="lp-head"><b>RIVALRY RACE</b><span>${r.expiresIn} cycles left</span></div><div class="lp-title">${esc(r.title)}</div><div class="lp-desc">${esc(r.desc)}</div>${r.standings.map(s => `<div class="lp-row"><span style="color:${col(s.color)}">${esc(s.name)}</span>${bar(s.pct, col(s.color))}<em>${s.progress}/${r.target}</em></div>`).join('')}</div>`; }
-    const caps = S.players.map(p => { const d = p.directives || {}, v = (p.pacing && p.pacing.closest) || null; return `<div class="lp-cap"><span style="color:${col(p.color)}">${esc(p.name)}</span><em>\ud83d\udd25${d.streak || 0} \u00d7${(d.multiplier || 1).toFixed(1)}${d.shields ? ` \ud83d\udee1${d.shields}` : ''} \u00b7 \u25c8${d.caches || 0}${p.pacing && p.pacing.catchup ? ' \u00b7 AID' : ''}</em>${v ? `<small>${esc(v.title)} ${v.pct}%</small>` : ''}</div>`; }).join('');
-    body.innerHTML = eraLine + goal + race + `<div class="lp-caps">${caps}</div>`;
-  }
+  /* 12.34.0: command-loop side card removed with the legacy column;
+     era/goal/race live on phones + view deck. */
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   fetch('/api/join-url').then(r => r.json()).then(d => { $('joinUrl').textContent = d.url.replace(/^https?:\/\//, ''); $('lobbyUrl').textContent = d.url.replace(/^https?:\/\//, ''); }).catch(() => { });
@@ -1351,5 +1444,5 @@
   layout();
   $('lobby')?.classList.add('on');
   requestAnimationFrame(frame);
-  window.__tv = { get state() { return S; }, anims, fxQueue };
+  window.__tv = { get state() { return S; }, anims, fxQueue, minimapJump, drawMinimapTv, get mmCursor() { return mmCursor; }, get cam() { return cam; } };
 })();

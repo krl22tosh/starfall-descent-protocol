@@ -679,10 +679,10 @@ test('5.3 player bridge and TV strategic pulse expose live command intelligence'
   assert.match(phoneJs, /function renderBridgeBrief/);
   assert.match(phoneJs, /NEXT FIELD OPPORTUNITY/);
   assert.match(phoneCss, /\.brief-grid/);
-  assert.match(tv, /id="strategicPulse"/);
+  /* 12.34.0 Phase 6: side column removed; pulse lives in view deck */
+  assert.doesNotMatch(tv, /id="strategicPulse"/);
   assert.match(tvJs, /GALACTIC SITUATION/);
   assert.match(tvJs, /NON-PLAYER FLEETS/);
-  assert.match(tvCss, /\.pulse-grid/);
 });
 
 test('5.4 rotating galactic contracts can be claimed, progress, pay rewards and track optional objectives', () => {
@@ -749,7 +749,7 @@ test('5.4 commander biographies retain personality, commendations and battle sca
 
 test('5.4 player Intel and TV operations ticker expose contracts, expeditions, convoys and director pressure', () => {
   const fs=require('node:fs'),phone=fs.readFileSync(require('node:path').join(__dirname,'../public/play.html'),'utf8'),js=fs.readFileSync(require('node:path').join(__dirname,'../public/play.js'),'utf8'),tv=fs.readFileSync(require('node:path').join(__dirname,'../public/index.html'),'utf8'),tvjs=fs.readFileSync(require('node:path').join(__dirname,'../public/tv.js'),'utf8');
-  assert.match(phone,/id="galacticIntel"/);assert.match(js,/AVAILABLE CONTRACTS/);assert.match(js,/START EXPEDITION/);assert.match(js,/SUPPLY CONVOY DESTINATION/);assert.match(tv,/id="galacticTicker"/);assert.match(tvjs,/LIVE GALACTIC OPERATIONS/);assert.match(tvjs,/DIRECTOR PRESSURE/);
+  assert.match(phone,/id="galacticIntel"/);assert.match(js,/AVAILABLE CONTRACTS/);assert.match(js,/START EXPEDITION/);assert.match(js,/SUPPLY CONVOY DESTINATION/);assert.doesNotMatch(tv,/id="galacticTicker"/);assert.match(tvjs,/LIVE GALACTIC OPERATIONS/);assert.match(tvjs,/DIRECTOR PRESSURE/); /* 12.34.0: ticker -> view deck */
 });
 
 test('5.4 rival civilizations compete for rotating contracts and win strategic rewards', () => {

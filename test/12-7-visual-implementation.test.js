@@ -17,9 +17,11 @@ test('12.7 player actions use authenticated server-authoritative socket events',
   for(const action of ['research_umbral','build_gateway','align','crew_choice'])assert.ok(client.includes(action));
 });
 test('12.7 TV bridge displays public cosmic telemetry',()=>{
-  assert.match(tv,/id="cosmosTv"/);
+  // 12.34.0 Phase 6: cosmos side card removed; telemetry lives in the
+  // LIVING COSMOS view-deck page, fetched lazily when shown.
+  assert.doesNotMatch(tv,/id="cosmosTv"/);
+  assert.match(tvjs,/LIVING COSMOS/);
   assert.match(tvjs,/fetch\('\/api\/universe'/);
-  assert.match(tvcss,/\.ctv-stars/);
 });
 test('12.7 visual console is responsive and reduced-motion friendly',()=>{
   assert.match(css,/\.cosmos-two-col/);

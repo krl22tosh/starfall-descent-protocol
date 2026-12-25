@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.33.0",
+  "version": "12.34.0",
   "private": true,
-  "description": "STARFALL 12.33.0 — Civ VII visual Phase 5: unit silhouettes & banners (distinct shape per class/role/faction/monster for the full roster, sprite atlas bake, shape-coded banners + LOD pips, minimum couch size, phone parity, colour-blind support).",
+  "description": "STARFALL 12.34.0 — Civ VII visual Phase 6: HUD & minimap (slim top bar, edge rails, legacy side column removed, continent minimap with viewport/tap/D-pad jump, bottom-right cluster, broadcast chrome, phone minimap + universe gesture, diffed/throttled HUD).",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
