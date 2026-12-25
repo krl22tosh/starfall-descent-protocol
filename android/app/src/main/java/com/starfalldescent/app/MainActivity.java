@@ -8,7 +8,6 @@ import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
-import android.view.WindowManager;
 import android.view.Window;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -91,7 +90,6 @@ public class MainActivity extends Activity {
 
     private void buildStart() {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         start = new LinearLayout(this); start.setOrientation(LinearLayout.VERTICAL); start.setGravity(Gravity.CENTER); start.setPadding(28, 60, 28, 30); start.setBackgroundColor(bg);
         TextView title = new TextView(this); title.setText("✦ STARFALL"); title.setTextColor(cyan); title.setTextSize(28); title.setGravity(Gravity.CENTER); title.setPadding(0,0,0,12); start.addView(title);
         TextView caption = new TextView(this); caption.setText("Connect to the computer running your game. Enter its local network address, such as http://192.168.1.20:8090/app. The address saves as you type, and the app reconnects when reopened."); caption.setTextColor(white); caption.setTextSize(15); caption.setGravity(Gravity.CENTER); caption.setPadding(0,0,0,18); start.addView(caption);
@@ -111,24 +109,16 @@ public class MainActivity extends Activity {
         if (url == null || url.trim().isEmpty()) { if (start == null) buildStart(); return; }
         url = baseUrl(url) + "/app";
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); // command deck stays awake during play
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); // command deck stays awake during play
         getPreferences(MODE_PRIVATE).edit().putString("server", url).putString("serverDraft", url).commit();
         final String target = url;
         destroyWeb();
-        web = new WebView(this); web.setBackgroundColor(bg); web.setVerticalScrollBarEnabled(false); web.setHorizontalScrollBarEnabled(false); web.setOverScrollMode(View.OVER_SCROLL_NEVER); WebSettings settings = web.getSettings(); settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true); settings.setMediaPlaybackRequiresUserGesture(false); settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE); settings.setSupportZoom(false); settings.setBuiltInZoomControls(false); settings.setDisplayZoomControls(false); settings.setUseWideViewPort(true); settings.setLoadWithOverviewMode(true); settings.setAllowFileAccess(false); settings.setAllowContentAccess(false); settings.setAllowFileAccessFromFileURLs(false); settings.setAllowUniversalAccessFromFileURLs(false); settings.setAllowFileAccess(false); settings.setAllowContentAccess(false); settings.setAllowFileAccessFromFileURLs(false); settings.setAllowUniversalAccessFromFileURLs(false);
+        web = new WebView(this); web.setBackgroundColor(bg); web.setVerticalScrollBarEnabled(false); web.setHorizontalScrollBarEnabled(false); web.setOverScrollMode(View.OVER_SCROLL_NEVER); WebSettings settings = web.getSettings(); settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true); settings.setMediaPlaybackRequiresUserGesture(false); settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE); settings.setSupportZoom(false); settings.setBuiltInZoomControls(false); settings.setDisplayZoomControls(false); settings.setUseWideViewPort(true); settings.setLoadWithOverviewMode(true); settings.setAllowFileAccess(false); settings.setAllowContentAccess(false); settings.setAllowFileAccessFromFileURLs(false); settings.setAllowUniversalAccessFromFileURLs(false);
         fitSafeArea(web);
         web.setWebChromeClient(new WebChromeClient()); web.setWebViewClient(new WebViewClient() {
             @Override public void onReceivedError(final WebView view, android.webkit.WebResourceRequest request, android.webkit.WebResourceError error) { if (request.isForMainFrame()) backToSetup(view, target, "Can't reach the game server — check the address and Wi-Fi."); }
             @Override public void onReceivedHttpError(final WebView view, android.webkit.WebResourceRequest request, android.webkit.WebResourceResponse response) { if (request.isForMainFrame()) backToSetup(view, target, "Server answered HTTP " + response.getStatusCode() + " — check the address (it should open the game)."); }
         });
         setContentView(web); web.loadUrl(target);
-    }
-
-    private void backToSetup(final WebView view, final String target, final String message) {
-        if (web == view) web = null;
-        buildStart();
-        if (address != null) { address.setText(target); address.setError(message); }
-        view.post(new Runnable() { @Override public void run() { view.destroy(); } });
     }
 
     private void backToSetup(final WebView view, final String target, final String message) {
