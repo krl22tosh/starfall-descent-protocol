@@ -290,79 +290,32 @@
     const color={ion:'#73eaff',debris:'#ffc66d',radiation:'#9df27b',shear:'#ce9bff'}[type]||'#ff9b73', mark={ion:'ϟ',debris:'!',radiation:'☢',shear:'↯'}[type]||'!';
     g.save();g.translate(x+s*.55,y+s*.52);g.shadowColor=color;g.shadowBlur=s*.25;g.fillStyle='#08111de8';g.strokeStyle=color;g.lineWidth=Math.max(1,s*.055);g.beginPath();g.moveTo(0,-s*.25);g.lineTo(s*.22,s*.18);g.lineTo(-s*.22,s*.18);g.closePath();g.fill();g.stroke();g.shadowBlur=0;g.fillStyle=color;g.font=`900 ${Math.max(7,s*.22)}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(mark,0,s*.02);g.restore();
   }
-  function drawShipModel(g,x,y,s,color,design,faction,ground=false) {
-    const id=String(design||'gunboat').toLowerCase();
-    g.save();g.translate(x,y);g.rotate(-Math.PI/2);const r=s*.52;g.shadowColor=color;g.shadowBlur=s*.18;
-    if(ground){
-      g.rotate(Math.PI/2);g.fillStyle='#071522';g.strokeStyle=color;g.lineWidth=Math.max(1,s*.045);
-      const poly=(pts)=>{g.beginPath();pts.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0]*r,p[1]*r));g.closePath();g.fill();g.stroke();};
-      if(id==='settler'){poly([[-.65,-.48],[.35,-.48],[.72,-.22],[.72,.22],[.35,.48],[-.65,.48],[-.82,0]]);g.fillStyle='#ffd166';g.fillRect(-r*.45,-r*.17,r*.82,r*.34);g.fillStyle='#d8f5ff';g.fillRect(r*.18,-r*.28,r*.18,r*.56);}
-      else if(id==='scout'){poly([[0,-.98],[.28,-.28],[.16,.12],[.58,.68],[0,.42],[-.58,.68],[-.16,.12],[-.28,-.28]]);g.fillStyle='#dffaff';g.beginPath();g.arc(0,-r*.12,r*.16,0,7);g.fill();g.strokeStyle='#eafaff';g.beginPath();g.moveTo(-r*.55,r*.42);g.lineTo(r*.55,r*.42);g.stroke();}
-      else if(id==='explorer'){poly([[-.62,-.45],[.25,-.62],[.68,-.18],[.68,.42],[.18,.68],[-.62,.42],[-.82,0]]);g.strokeStyle='#ffd166';g.beginPath();g.arc(0,0,r*.42,0,7);g.stroke();g.fillStyle='#fff0b0';g.fillRect(-r*.1,-r*.1,r*.2,r*.2);}
-      else if(id==='rangers'){poly([[0,-.82],[.72,-.32],[.48,.52],[0,.78],[-.48,.52],[-.72,-.32]]);g.strokeStyle='#eafaff';g.beginPath();g.moveTo(-r*.58,-r*.15);g.lineTo(r*.58,r*.15);g.moveTo(-r*.58,r*.15);g.lineTo(r*.58,-r*.15);g.stroke();}
-      else if(id==='marines'){poly([[-.55,-.55],[.3,-.55],[.65,-.18],[.65,.45],[.1,.7],[-.6,.42],[-.72,-.1]]);g.fillStyle='#e8f7ff';g.beginPath();g.arc(0,-r*.2,r*.17,0,7);g.fill();g.fillStyle=color;g.fillRect(-r*.48,r*.12,r*.96,r*.13);g.fillRect(-r*.62,-r*.48,r*.22,r*.18);g.fillRect(r*.4,-r*.48,r*.22,r*.18);}
-      else if(id==='hero'){poly([[0,-.95],[.28,-.36],[.78,-.22],[.38,.18],[.58,.82],[0,.48],[-.58,.82],[-.38,.18],[-.78,-.22],[-.28,-.36]]);g.strokeStyle='#fff0b0';g.lineWidth=r*.12;g.beginPath();g.arc(0,0,r*.38,0,7);g.stroke();g.fillStyle='#fff0b0';g.beginPath();g.arc(0,-r*.12,r*.18,0,7);g.fill();}
-      else if(id==='mechs'){poly([[-.55,-.48],[.15,-.7],[.62,-.35],[.58,.42],[.1,.72],[-.58,.42]]);g.fillStyle=color;g.fillRect(-r*.75,-r*.2,r*.28,r*.4);g.fillRect(r*.47,-r*.2,r*.28,r*.4);g.fillStyle='#eafaff';g.beginPath();g.arc(0,-r*.18,r*.19,0,7);g.fill();}
-      else if(id==='miner'){poly([[-.65,-.52],[.25,-.52],[.7,-.18],[.7,.18],[.25,.52],[-.65,.52]]);g.strokeStyle='#ffd166';g.lineWidth=r*.13;g.beginPath();g.moveTo(r*.35,-r*.65);g.lineTo(r*.85,-r*.95);g.moveTo(r*.35,r*.65);g.lineTo(r*.85,r*.95);g.stroke();}
-      else if(id==='artillery'){poly([[-.72,-.42],[.48,-.42],[.68,0],[.48,.42],[-.72,.42]]);g.strokeStyle='#f4fbff';g.lineWidth=r*.17;g.beginPath();g.moveTo(-r*.05,0);g.lineTo(r*.85,0);g.stroke();g.fillStyle=color;g.beginPath();g.arc(-r*.3,0,r*.19,0,7);g.fill();}
-      else if(id==='engineer'){poly([[-.58,-.5],[.4,-.5],[.72,0],[.4,.5],[-.58,.5],[-.75,0]]);g.fillStyle=color;g.fillRect(-r*.16,-r*.62,r*.32,r*1.24);g.fillStyle='#eafaff';g.fillRect(-r*.42,-r*.14,r*.84,r*.28);}
-      else if(id==='defense_engineer'){poly([[-.72,-.38],[.48,-.38],[.72,0],[.48,.38],[-.72,.38]]);g.strokeStyle='#fff0b0';g.lineWidth=r*.16;g.beginPath();g.moveTo(-r*.35,-r*.62);g.lineTo(r*.45,-r*.62);g.moveTo(-r*.35,r*.62);g.lineTo(r*.45,r*.62);g.stroke();g.fillStyle=color;g.fillRect(-r*.16,-r*.18,r*.52,r*.36);}
-      else if(id==='beacon_tender'){poly([[0,-.92],[.62,-.42],[.62,.42],[0,.92],[-.62,.42],[-.62,-.42]]);g.strokeStyle='#fff0b0';g.lineWidth=r*.12;g.beginPath();g.moveTo(0,-r*.68);g.lineTo(0,r*.5);g.moveTo(-r*.5,-r*.12);g.lineTo(r*.5,-r*.12);g.stroke();g.beginPath();g.arc(0,-r*.68,r*.18,Math.PI,0);g.stroke();}
-      else if(id==='terraformer'){poly([[-.78,-.3],[-.32,-.68],[.55,-.68],[.82,-.2],[.55,.68],[-.32,.68],[-.78,.3]]);g.fillStyle='#8ef0a0';g.beginPath();g.arc(0,0,r*.34,0,7);g.fill();g.strokeStyle='#eaffef';g.beginPath();g.moveTo(-r*.52,0);g.lineTo(r*.52,0);g.moveTo(0,-r*.52);g.lineTo(0,r*.52);g.stroke();}
-      else {poly([[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]]);}
-      g.restore();return;
+  /* 12.33.0 Phase 5 phone parity: exact TV silhouettes from shared
+     art.js (scout needle / settler ark / warship / dreadnought /
+     jagged raider / organic monster + faction grammar), baked into
+     the same sprite-atlas system; per-frame = drawImage + banner.
+     Atlas clears on palette change (colour-blind set rebakes) and
+     when map FX toggles (glow bake). Minimum model size ~14px,
+     shape-coded LOD pips below 8px hexes, same as TV. */
+  let unitAtlas = null, unitAtlasKey = '';
+  function getUnitAtlas() {
+    const key = sfPal + '|' + (mapFxEnabled ? 'fx' : 'lean');
+    if (!unitAtlas || key !== unitAtlasKey) {
+      unitAtlasKey = key;
+      unitAtlas = ART.createUnitAtlas((w, h) => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h; return c;
+      }, { cell: mapFxEnabled ? 128 : 96, glow: mapFxEnabled });
     }
-    let pts,detail=id;
-    const shapes={
-      flagship_vanguard:[[1.28,0],[.72,.2],[.42,.58],[-.12,.48],[-.48,.78],[-.9,.58],[-.62,.12],[-1.12,0],[-.62,-.12],[-.9,-.58],[-.48,-.78],[-.12,-.48],[.42,-.58],[.72,-.2]],
-      flagship_technician:[[1.05,0],[.68,.38],[.18,.38],[.18,.72],[-.58,.72],[-.8,.36],[-.38,0],[-.8,-.36],[-.58,-.72],[.18,-.72],[.18,-.38],[.68,-.38]],
-      flagship_infiltrator:[[1.42,0],[.18,.16],[-.52,.82],[-.34,.12],[-1.08,0],[-.34,-.12],[-.52,-.82],[.18,-.16]],
-      flagship_medic:[[.92,0],[.58,.32],[.16,.32],[.16,.68],[-.58,.68],[-.78,.32],[-.78,-.32],[-.58,-.68],[.16,-.68],[.16,-.32],[.58,-.32]],
-      flagship_psion:[[1.12,0],[.42,.18],[.72,.72],[.05,.43],[-.48,.8],[-.28,.14],[-.95,0],[-.28,-.14],[-.48,-.8],[.05,-.43],[.72,-.72],[.42,-.18]],
-      flagship_builder:[[.95,0],[.6,.3],[.35,.58],[-.55,.58],[-.82,.3],[-.82,-.3],[-.55,-.58],[.35,-.58],[.6,-.3]],
-      flagship_merchant:[[.92,0],[.55,.48],[-.62,.48],[-.92,.22],[-.92,-.22],[-.62,-.48],[.55,-.48]],
-      flagship_settler:[[1.02,0],[.48,.3],[.48,.72],[-.58,.72],[-.88,.42],[-.88,-.42],[-.58,-.72],[.48,-.72],[.48,-.3]],
-      flagship_scout:[[1.45,0],[.1,.2],[-.72,.72],[-.42,.08],[-1.0,0],[-.42,-.08],[-.72,-.72],[.1,-.2]],
-      gunship:[[1.25,0],[.42,.18],[.12,.62],[-.2,.42],[-.58,.58],[-.88,.18],[-.58,0],[-.88,-.18],[-.58,-.58],[-.2,-.42],[.12,-.62],[.42,-.18]],
-      gunboat:[[1.25,0],[.35,.26],[-.72,.55],[-.42,0],[-.72,-.55],[.35,-.26]],
-      frigate:[[1.08,0],[.55,.32],[.05,.2],[-.35,.62],[-.9,.42],[-.65,0],[-.9,-.42],[-.35,-.62],[.05,-.2],[.55,-.32]],
-      destroyer:[[1.25,0],[.48,.18],[.15,.48],[-.35,.34],[-.95,.68],[-.72,.05],[-.95,-.68],[-.35,-.34],[.15,-.48],[.48,-.18]],
-      cruiser:[[1.12,0],[.68,.48],[.2,.34],[-.2,.7],[-.78,.56],[-.58,0],[-.78,-.56],[-.2,-.7],[.2,-.34],[.68,-.48]],
-      assault_cruiser:[[1.02,0],[.62,.3],[.38,.72],[-.62,.72],[-.9,.34],[-.9,-.34],[-.62,-.72],[.38,-.72],[.62,-.3]],
-      carrier:[[.9,0],[.62,.22],[.62,.72],[-.62,.72],[-.82,.38],[-.82,-.38],[-.62,-.72],[.62,-.72],[.62,-.22]],
-      dreadnought:[[1.18,0],[.7,.25],[.5,.62],[.12,.48],[-.18,.82],[-.82,.68],[-.66,.18],[-1.02,0],[-.66,-.18],[-.82,-.68],[-.18,-.82],[.12,-.48],[.5,-.62],[.7,-.25]],
-      command_vessel:[[1.1,0],[.35,.2],[.2,.68],[-.25,.5],[-.62,.72],[-.78,.28],[-.98,0],[-.78,-.28],[-.62,-.72],[-.25,-.5],[.2,-.68],[.35,-.2]],
-      supply_convoy:[[.8,0],[.5,.42],[-.72,.42],[-.9,.18],[-.9,-.18],[-.72,-.42],[.5,-.42]],
-      ancient_interceptor:[[1.3,0],[.25,.16],[-.18,.78],[-.5,.72],[-.28,.08],[-.92,0],[-.28,-.08],[-.5,-.72],[-.18,-.78],[.25,-.16]]
-    };
-    if(faction==='choir')pts=[[1.12,0],[.15,.22],[-.78,.8],[-.35,.04],[-.78,-.8],[.15,-.22]];
-    else if(faction==='syndicate')pts=[[1.12,0],[.12,.28],[-.22,.86],[-.58,.25],[-.98,0],[-.58,-.25],[-.22,-.86],[.12,-.28]];
-    else if(faction==='helix')pts=[[1.05,0],[.42,.58],[-.55,.58],[-.9,0],[-.55,-.58],[.42,-.58]];
-    else pts=shapes[detail]||shapes.gunboat;
-    const hull=g.createLinearGradient(-r,-r*.7,r,r*.7);hull.addColorStop(0,'#f3fcff');hull.addColorStop(.25,color);hull.addColorStop(1,'#102032');g.fillStyle=hull;g.strokeStyle='#e9f8ff';g.lineWidth=Math.max(1,s*.045);g.beginPath();pts.forEach((pt,i)=>g[i?'lineTo':'moveTo'](pt[0]*r,pt[1]*r));g.closePath();g.fill();g.stroke();g.shadowBlur=0;
-    g.fillStyle='#effaff';g.beginPath();g.ellipse(r*.08,0,r*.18,r*.11,0,0,7);g.fill();
-    // Role-specific silhouettes and hardware make every ship identifiable at map scale.
-    g.strokeStyle=color;g.fillStyle=color;g.lineWidth=Math.max(1,s*.07);
-    if(id==='dreadnought'){for(const yy of [-.48,.48]){g.beginPath();g.moveTo(-r*.25,r*yy);g.lineTo(r*.52,r*(yy*1.35));g.stroke();g.fillRect(-r*.42,r*(yy*1.15),r*.2,r*.16);}g.fillStyle='#fff0b0';g.fillRect(r*.2,-r*.09,r*.42,r*.18);}
-    else if(id.startsWith('flagship_vanguard')){for(const yy of [-.48,0,.48]){g.beginPath();g.moveTo(-r*.55,r*yy);g.lineTo(r*.38,r*yy);g.stroke();}g.fillStyle='#fff0b0';g.fillRect(r*.22,-r*.12,r*.32,r*.24);}
-    else if(id.startsWith('flagship_technician')){g.strokeRect(-r*.55,-r*.48,r*.68,r*.96);g.beginPath();g.moveTo(-r*.22,-r*.62);g.lineTo(-r*.22,r*.62);g.stroke();}
-    else if(id.startsWith('flagship_infiltrator')||id.startsWith('flagship_scout')){g.beginPath();g.moveTo(-r*.55,0);g.lineTo(-r*.95,-r*.55);g.moveTo(-r*.55,0);g.lineTo(-r*.95,r*.55);g.stroke();}
-    else if(id.startsWith('flagship_medic')){g.strokeStyle='#fff0b0';g.lineWidth=Math.max(2,s*.09);g.beginPath();g.moveTo(-r*.18,-r*.34);g.lineTo(-r*.18,r*.34);g.moveTo(-r*.42,0);g.lineTo(r*.06,0);g.stroke();}
-    else if(id.startsWith('flagship_psion')){g.beginPath();g.ellipse(-r*.1,0,r*.48,r*.24,0,0,7);g.stroke();g.beginPath();g.moveTo(-r*.62,0);g.lineTo(-r*.98,-r*.36);g.moveTo(-r*.62,0);g.lineTo(-r*.98,r*.36);g.stroke();}
-    else if(id.startsWith('flagship_builder')){g.strokeRect(-r*.52,-r*.42,r*.9,r*.84);g.fillRect(-r*.1,-r*.1,r*.2,r*.2);}
-    else if(id.startsWith('flagship_merchant')){g.fillStyle='#ffd166';g.fillRect(-r*.48,-r*.24,r*.56,r*.48);g.strokeRect(-r*.48,-r*.24,r*.56,r*.48);}
-    else if(id.startsWith('flagship_settler')){g.fillStyle='#ffd166';g.fillRect(-r*.5,-r*.34,r*.62,r*.68);g.strokeRect(-r*.5,-r*.34,r*.62,r*.68);}
-    else if(id==='gunship'){for(const yy of [-.42,.42]){g.beginPath();g.moveTo(-r*.15,r*yy);g.lineTo(r*.7,r*(yy*1.25));g.stroke();}g.fillStyle='#fff0b0';g.fillRect(r*.18,-r*.1,r*.38,r*.2);}
-    else if(id==='gunboat'){g.beginPath();g.moveTo(-r*.35,-r*.22);g.lineTo(-r*.8,-r*.58);g.moveTo(-r*.35,r*.22);g.lineTo(-r*.8,r*.58);g.stroke();}
-    else if(id==='frigate'){g.fillRect(-r*.52,-r*.1,r*.5,r*.2);g.beginPath();g.arc(-r*.35,0,r*.22,0,7);g.stroke();}
-    else if(id==='destroyer'){for(const yy of [-.42,.42]){g.beginPath();g.moveTo(r*.05,r*yy);g.lineTo(r*.68,r*(yy*1.2));g.stroke();}}
-    else if(id==='cruiser'){g.fillRect(-r*.52,-r*.46,r*.28,r*.92);g.fillRect(r*.08,-r*.58,r*.18,r*1.16);}
-    else if(id==='carrier'){g.fillStyle='#eafaff';g.fillRect(-r*.52,-r*.47,r*.95,r*.94);g.fillStyle=color;for(let i=0;i<3;i++)g.fillRect(-r*.35+i*r*.28,-r*.55,r*.12,r*1.1);}
-    else if(id==='command_vessel'){g.beginPath();g.arc(-r*.15,0,r*.42,0,7);g.stroke();g.fillStyle='#fff0b0';g.beginPath();g.arc(r*.25,0,r*.13,0,7);g.fill();}
-    else if(id==='supply_convoy'){g.fillStyle='#ffd166';g.fillRect(-r*.38,-r*.22,r*.5,r*.44);g.strokeRect(-r*.38,-r*.22,r*.5,r*.44);}
-    else if(id==='ancient_interceptor'){g.beginPath();g.moveTo(-r*.45,0);g.lineTo(-r*.9,-r*.6);g.lineTo(r*.35,0);g.lineTo(-r*.9,r*.6);g.closePath();g.stroke();}
-    else {g.fillStyle='#78eaff';g.fillRect(-r*.75,-r*.1,r*.23,r*.2);}
-    g.fillStyle='#ffdb91';g.beginPath();g.moveTo(-r*.74,r*.12);g.lineTo(-r*1.12,0);g.lineTo(-r*.74,-r*.12);g.fill();g.restore();
+    return unitAtlas;
+  }
+  function drawShipModel(g,x,y,s,color,design,faction,ground=false) {
+    const art = ART.unitArt({ design: ground ? null : design,
+      unitDesign: ground ? design : null, type: design, owner: faction,
+      domain: ground ? 'ground' : 'space' });
+    return ART.drawUnit(g, x, y, s * .52, art, color, {
+      atlas: getUnitAtlas(), angle: -Math.PI / 2, effPx: s, deviceScale: 1,
+      detail: s >= 20, flame: mapFxEnabled && !ground, time: T,
+      reduced: !mapFxEnabled });
   }
   function drawSettlement(g, x, y, s, color, capital, buildings = [], tier = 1, colony = null) {
     /* 12.32.0 Phase 4 phone parity: same shared drawCityCore as TV
@@ -511,10 +464,14 @@
     S.fleets.slice().sort((a, b) => (a.owner === 'terran') - (b.owner === 'terran')).forEach(f => {
       const p = P(f.q, f.r), mine = f.id === (me && me.fleetId), col = f.owner === 'terran' ? PCOL[(S.players.find(x => x.id === f.playerId) || { color: 0 }).color] : (FC[f.owner] || '#ff647f'), r = s * (f.type === 'leviathan' ? 1.1 : .62);
       if (f.hp != null && Number.isFinite(Number(f.hp)) && f.hp <= 0) { g.save(); g.strokeStyle = '#9aabba'; g.fillStyle = '#182838'; g.lineWidth = Math.max(2,s*.07); g.beginPath(); g.arc(p.x,p.y,s*.38,0,Math.PI*2); g.fill(); g.stroke(); g.beginPath(); g.moveTo(p.x-s*.24,p.y-s*.24); g.lineTo(p.x+s*.24,p.y+s*.24); g.moveTo(p.x+s*.24,p.y-s*.24); g.lineTo(p.x-s*.24,p.y+s*.24); g.stroke(); g.restore(); return; }
-      if(f.type!=='leviathan'){g.save();g.fillStyle='#020711';g.strokeStyle=col;g.lineWidth=Math.max(2,s*.075);g.shadowColor=col;g.shadowBlur=s*.28;g.beginPath();g.arc(p.x,p.y,s*.61,0,Math.PI*2);g.fill();g.stroke();g.restore();}
-      if(f.type==='leviathan'){g.save();g.translate(p.x,p.y);g.fillStyle='#290715';g.strokeStyle='#ff3b5c';g.lineWidth=2;g.shadowColor='#ff3b5c';g.shadowBlur=16;g.beginPath();for(let i=0;i<16;i++){const a=i*Math.PI/8,r0=s*(i%2?.48:.9);g.lineTo(Math.cos(a)*r0,Math.sin(a)*r0)}g.closePath();g.fill();g.stroke();g.fillStyle='#fff0f4';g.beginPath();g.arc(0,0,s*.22,0,7);g.fill();g.restore()}else drawShipModel(g,p.x,p.y,s*1.22,col,f.unitDesign||f.design||f.type,f.owner,f.owner==='terran'&&(f.domain==='ground'||!!f.unitDesign));if(f.fort>=3){g.save();g.strokeStyle='#8df5b7';g.lineWidth=Math.max(2,s*.06);g.setLineDash([s*.12,s*.08]);g.beginPath();g.arc(p.x,p.y,s*.9,0,Math.PI*2);g.stroke();g.restore();}
+      /* 12.33.0: shared silhouette (leviathan included) + banner with
+         HP/shield/status, identical language to the TV. */
+      const lod = drawShipModel(g,p.x,p.y,s*1.22,col,f.unitDesign||f.design||f.type,f.owner,f.owner==='terran'&&(f.domain==='ground'||!!f.unitDesign));
+      if(f.fort>=3){g.save();g.strokeStyle='#8df5b7';g.lineWidth=Math.max(2,s*.06);g.setLineDash([s*.12,s*.08]);g.beginPath();g.arc(p.x,p.y,s*.9,0,Math.PI*2);g.stroke();g.restore();}
       if (mine) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.globalAlpha = mapFxEnabled ? .5 + .5 * Math.sin(T * 5) : .8; g.beginPath(); g.arc(p.x, p.y, s * .85, 0, 7); g.stroke(); g.globalAlpha = 1; }
-      const pct = f.hp == null || !Number.isFinite(Number(f.hp)) || !(f.maxHp > 0) ? 1 : Math.max(0, Number(f.hp) / Number(f.maxHp)); g.fillStyle = '#000a'; g.fillRect(p.x - s * .5, p.y - s * .8, s, 4); g.fillStyle = f.hp == null ? '#a9b9c8' : pct < .35 ? '#ff647f' : f.owner === 'terran' ? '#6cf0bc' : col; g.fillRect(p.x - s * .5, p.y - s * .8, s * pct, 4);
+      const bannerArt = ART.unitArt(f);
+      ART.drawUnitBanner(g, p.x, p.y, lod.r, ART.unitBanner(f, bannerArt), col,
+        { effPx: s, deviceScale: 1, alpha: f.cloak ? .5 : 1 });
       if (f.owner === 'terran' && s >= 42) { g.fillStyle = '#020711'; g.fillRect(p.x-s*.95,p.y+s*.69,s*1.9,s*.34); g.fillStyle = col; g.font = `900 ${Math.max(9, s * .29)}px sans-serif`; g.textAlign = 'center'; g.fillText(f.name, p.x, p.y + s * 1.0); }
     });
     if (placementMode) { const city = S.colonies.find(c => c.id === placementMode.cityId);

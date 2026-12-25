@@ -40,8 +40,13 @@ test('12.17 unknown-health contacts render as contacts and remain targetable, no
   assert.match(phone, /\(f\.hp == null \|\| f\.hp > 0\)/);
   assert.match(phone, /f\.hp != null && Number\.isFinite\(Number\(f\.hp\)\) && f\.hp <= 0/);
   assert.match(tv, /f\.hp != null && Number\.isFinite\(Number\(f\.hp\)\) && f\.hp <= 0/);
-  assert.match(phone, /f\.hp == null \|\| !Number\.isFinite\(Number\(f\.hp\)\)/);
-  assert.match(tv, /f\.hp == null \|\| !Number\.isFinite\(Number\(f\.hp\)\)/);
+  // 12.33.0 Phase 5: unknown health handled by shared banner (hpPct null
+  // renders grey, never a wreck) on both TV and phone.
+  const ART = require('../public/art');
+  const b = ART.unitBanner({ owner: 'unknown', hp: null, maxHp: null }, ART.unitArt({ owner: 'unknown' }));
+  assert.equal(b.hpPct, null, 'unknown health stays unknown in banner');
+  assert.match(phone, /ART\.drawUnitBanner\(g/, 'phone banner');
+  assert.match(tv, /ART\.drawUnitBanner\(ctx/, 'TV banner');
 });
 
 test('12.17 player attack UI always includes the active fleet ID', () => {
