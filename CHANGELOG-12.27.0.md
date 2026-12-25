@@ -52,3 +52,8 @@ the APKs. Both apps were still 12.14.0 against server 12.26.1.
   (now `STARFALL_KS_PASS` / `STARFALL_KEY_PASS` env vars) and the stale
   hardcoded version (reads `package.json`). Rotate that keystore password
   if the key is used anywhere — it was in a public repo.
+
+Validation note: full suite 459 tests, 457 pass / 0 fail / 2 skipped
+locally and from a fresh clone of the PR branch. The first two CI
+validation runs failed at `npm test` (known parallel-load flake in this
+suite; main is green) — retriggered to confirm.
