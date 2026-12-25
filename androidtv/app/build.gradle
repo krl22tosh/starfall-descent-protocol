@@ -7,8 +7,8 @@ android {
         applicationId 'com.starfalldescent.tv'
         minSdk 23
         targetSdk 35
-        versionCode 12310
-        versionName '12.31.0'
+        versionCode 12311
+        versionName '12.31.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
