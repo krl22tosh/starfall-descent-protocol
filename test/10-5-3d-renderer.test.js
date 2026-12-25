@@ -12,8 +12,8 @@ test('10.5 release metadata is consistent across server and native clients', () 
   assert.equal(pkg.version, require('../package.json').version);
   assert.match(server, /version: RELEASE_VERSION/);
   assert.match(server, /app\.get\('\/tv'/);
-  assert.match(phone, /versionName '12\.28\.2'/);
-  assert.match(tv, /versionName '12\.28\.2'/);
+  assert.match(phone, /versionName '12\.29\.0'/);
+  assert.match(tv, /versionName '12\.29\.0'/);
 });
 test('shared WebGL renderer is wired into player and TV clients', () => {
   const renderer = fs.readFileSync(path.join(root, 'public/starfall3d.js'), 'utf8');
@@ -23,7 +23,7 @@ test('shared WebGL renderer is wired into player and TV clients', () => {
   const tvJs = fs.readFileSync(path.join(root, 'public/tv.js'), 'utf8');
   assert.match(renderer, /getContext\('webgl'/);
   assert.match(renderer, /webglcontextlost/);
-  assert.match(renderer, /2D VIEW/);
+  assert.match(renderer, /DETAIL: /);
   assert.match(player, /id="map3d"/);
   assert.match(player, /starfall3d\.js/);
   assert.match(playJs, /STARFALL_3D\.render/);
@@ -48,7 +48,7 @@ test('shared WebGL renderer initializes and builds a 3D frame with a mocked grap
     createShader:()=>({}), shaderSource(){}, compileShader(){}, getShaderParameter:()=>true, getShaderInfoLog:()=>'',
     createProgram:()=>({}), attachShader(){}, linkProgram(){}, getProgramParameter:()=>true, getProgramInfoLog:()=>'', useProgram(){},
     createBuffer:()=>({}), getAttribLocation:(_,n)=>({aPos:0,aColor:1,aNormal:2}[n]), getUniformLocation:()=>({}),
-    enable(){}, depthFunc(){}, blendFunc(){}, viewport(){}, clearColor(){}, clear(){}, uniform1f(){}, bindBuffer(){}, bufferData(){},
+    enable(){}, depthFunc(){}, blendFunc(){}, viewport(){}, clearColor(){}, clear(){}, uniform1f(){}, uniform2f(){}, bindBuffer(){}, bufferData(){},
     enableVertexAttribArray(){}, vertexAttribPointer(){}, drawArrays(){draws++;}
   };
   const labelContext = {setTransform(){},clearRect(){},fillText(){}};
@@ -57,7 +57,7 @@ test('shared WebGL renderer initializes and builds a 3D frame with a mocked grap
   const parent={appendChild(){},getBoundingClientRect:()=>({width:800,height:600})};
   const button={style:{},addEventListener(){},setAttribute(){}};
   const document={getElementById:id=>({map3d:canvas,map:image,mapwrap:parent}[id]||null),createElement:tag=>tag==='canvas'?mkCanvas('labels'):button};
-  const context={window:{},document,localStorage:{getItem:()=>null,setItem(){}},devicePixelRatio:1,ResizeObserver:class{constructor(cb){this.cb=cb;}observe(){this.cb();}},addEventListener(){},performance:{now:()=>100},console,Math,Number,String,Set,parseInt,Float32Array};
+  const context={window:{SFDeviceProfile:{detect:()=>({tier:'high',label:'SHIELD',defaults:{q:2,mode:'diorama',d3DprCap:2,spacefxDprCap:1.5,stageOpacity3d:'.62'}}),resolveMode:(m,t)=>m==='flat'||m==='2d'?'flat':m==='diorama'||m==='3d'?'diorama':(t==='high'?'diorama':'flat')}},document,localStorage:{getItem:()=>null,setItem(){}},devicePixelRatio:1,ResizeObserver:class{constructor(cb){this.cb=cb;}observe(){this.cb();}},addEventListener(){},performance:{now:()=>100},console,Math,Number,String,Set,parseInt,Float32Array};
   vm.runInNewContext(source,context);
   assert.equal(context.window.STARFALL_3D.init('map3d','map','mapwrap'),true);
   const state={vis:['0,0','1,0'],tiles:{'0,0':{t:'system',s:{k:'ocean',n:'Pelagia'}},'1,0':{t:'asteroid'}},players:[{id:'p1',color:0}],colonies:[{q:0,r:0,name:'New Dawn',ownerPid:'p1',buildings:['lab']}],fleets:[{q:1,r:0,owner:'terran',playerId:'p1',hp:10}],tradeRoutes:[{a:{q:0,r:0},b:{q:1,r:0},ownerPid:'p1',active:true}]};

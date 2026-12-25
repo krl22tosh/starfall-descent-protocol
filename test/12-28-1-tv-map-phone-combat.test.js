@@ -77,8 +77,11 @@ test('12.28.1 TV frame at LOW quality draws the map instead of throwing on null 
     // spacefx exactly as shipped: ready synchronously, LOW quality disables it
     setG('STARFALL_SPACEFX', { ready: true, enabled: true, draw() {}, setEnabled(v) { this.enabled = !!v; } });
 
+    eval(read('public/art.js'));
+    eval(read('public/device-profile.js'));
     eval(read('public/starfall3d.js'));
-    assert.equal(global.STARFALL_3D.enabled, false, 'TV app defaults 2D');
+    assert.equal(global.STARFALL_3D.enabled, false, 'lean TV app defaults DETAIL flat');
+    assert.equal(global.STARFALL_3D.effective, false, 'overlay gated off on lean');
     eval(read('public/tv.js'));
     handlers.state(state);
     let now = performance.now();
@@ -88,7 +91,7 @@ test('12.28.1 TV frame at LOW quality draws the map instead of throwing on null 
     assert.equal(els.stage.style.opacity, '1', 'stage opacity restored in 2D');
   } finally {
     for (const k of Object.keys(saved)) { if (saved[k] === undefined) delete global[k]; else global[k] = saved[k]; }
-    delete global.STARFALL_3D; delete global.STARFALL_SPACEFX;
+    delete global.STARFALL_3D; delete global.STARFALL_SPACEFX; delete global.SFArt; delete global.SFDeviceProfile;
   }
 });
 
@@ -120,10 +123,10 @@ test('12.28.1 phone personal view renders engage/combat fx', () => {
 });
 
 test('12.28.2 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.28.2');
+  assert.equal(JSON.parse(read('package.json')).version, '12.29.0');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionName '12\.28\.2'/, mod);
-    assert.match(gradle, /versionCode 12282/, mod);
+    assert.match(gradle, /versionName '12\.29\.0'/, mod);
+    assert.match(gradle, /versionCode 12290/, mod);
   }
 });

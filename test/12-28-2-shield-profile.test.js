@@ -31,14 +31,14 @@ test('12.28.2 classification: Shield high, projector lean, browser browser', () 
 test('12.28.2 profile defaults: high uses GPU, lean stays lean', () => {
   const hi = DP.defaultsFor('high'), lean = DP.defaultsFor('lean'), br = DP.defaultsFor('browser');
   assert.equal(hi.q, 2, 'Shield starts HIGH');
-  assert.equal(hi.mode, '3d', 'Shield defaults 3D overlay on');
+  assert.equal(hi.mode, 'diorama', 'Shield defaults DETAIL diorama on');
   assert.equal(hi.d3DprCap, 2, '3D layer at native DPR (was 1.5 upscale blur)');
   assert.ok(hi.spacefxDprCap > 1, 'backdrop shader cap raised on Shield');
   assert.equal(lean.q, 1, 'projector starts MEDIUM');
-  assert.equal(lean.mode, '2d', 'projector defaults 2D');
+  assert.equal(lean.mode, 'flat', 'projector defaults DETAIL flat');
   assert.equal(lean.d3DprCap, 1.5);
   assert.equal(lean.spacefxDprCap, 1);
-  assert.equal(br.q, 2); assert.equal(br.mode, '3d');
+  assert.equal(br.q, 2); assert.equal(br.mode, 'flat', 'browser defaults flat (Phase 1 gate)');
 });
 
 test('12.28.2 stored user choice always wins over profile', () => {
@@ -47,10 +47,13 @@ test('12.28.2 stored user choice always wins over profile', () => {
   assert.equal(DP.resolveQuality('auto', 'high', false), 2);
   assert.equal(DP.resolveQuality('auto', 'lean', false), 1);
   assert.equal(DP.resolveQuality('auto', 'high', true), 1, 'reduced motion caps auto');
-  assert.equal(DP.resolveMode('2d', 'high'), '2d', 'Shield user toggled 2D');
-  assert.equal(DP.resolveMode('3d', 'lean'), '3d', 'projector user toggled 3D');
-  assert.equal(DP.resolveMode(null, 'high'), '3d');
-  assert.equal(DP.resolveMode(null, 'lean'), '2d');
+  assert.equal(DP.resolveMode('2d', 'high'), 'flat', 'Shield user toggled 2D (migrates)');
+  assert.equal(DP.resolveMode('3d', 'lean'), 'diorama', 'projector user toggled 3D (migrates)');
+  assert.equal(DP.resolveMode('flat', 'high'), 'flat');
+  assert.equal(DP.resolveMode('diorama', 'lean'), 'diorama');
+  assert.equal(DP.resolveMode(null, 'high'), 'diorama');
+  assert.equal(DP.resolveMode(null, 'lean'), 'flat');
+  assert.equal(DP.resolveMode(null, 'browser'), 'flat');
 });
 
 test('12.28.2 wiring: bridge, script order, caps, fps/profile readout', () => {
@@ -72,10 +75,10 @@ test('12.28.2 wiring: bridge, script order, caps, fps/profile readout', () => {
 });
 
 test('12.28.2 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.28.2');
+  assert.equal(JSON.parse(read('package.json')).version, '12.29.0');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionName '12\.28\.2'/, mod);
-    assert.match(gradle, /versionCode 12282/, mod);
+    assert.match(gradle, /versionName '12\.29\.0'/, mod);
+    assert.match(gradle, /versionCode 12290/, mod);
   }
 });

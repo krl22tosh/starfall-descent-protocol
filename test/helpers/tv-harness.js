@@ -95,6 +95,8 @@ function createTvHarness(state, opts = {}) {
   };
   sb.window = sb; sb.self = sb; sb.globalThis = sb;
   vm.createContext(sb);
+  // 12.29.0: tv.js reads palette/hash/budgets from the shared art module
+  vm.runInContext(fs.readFileSync(path.join(root, 'public', 'art.js'), 'utf8'), sb, { filename: 'art.js' });
   const src = fs.readFileSync(path.join(root, 'public', 'tv.js'), 'utf8');
   vm.runInContext(src, sb, { filename: 'tv.js' });
   return {

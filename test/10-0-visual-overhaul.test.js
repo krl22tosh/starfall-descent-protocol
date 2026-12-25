@@ -29,6 +29,6 @@ test('10.0 server, phone and TV package versions agree', () => {
   const tv = fs.readFileSync(path.join(root, 'androidtv/app/build.gradle'), 'utf8');
   assert.equal(pkg.version, require('../package.json').version);
   assert.match(server, /version: RELEASE_VERSION/);
-  assert.match(phone, /versionName '12\.28\.2'/);
-  assert.match(tv, /versionName '12\.28\.2'/);
+  assert.match(phone, /versionName '12\.29\.0'/);
+  assert.match(tv, /versionName '12\.29\.0'/);
 });
