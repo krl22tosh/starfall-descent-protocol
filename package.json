@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.36.0",
+  "version": "12.36.1",
   "private": true,
-  "description": "STARFALL 12.36.0 \u2014 Civ VII Phases 4-7 relanded onto main (city sprawl, unit silhouettes, HUD/minimap, The New World) + Christmas playtest fix batch: building silhouettes on real district hexes, TV stale-state guard, NVIDIA-desktop profile fix, first-colony price alignment, ENGAGE non-war clear, victory gated on Leviathan defeated.",
+  "description": "STARFALL 12.36.1 \u2014 phone map scale fix: default hex fills phone width (sizing guard bug stuck it at 40px), ship sprites scaled to hex (0.40x radius), zoom ceiling 96, expedition intro moved under INTEL for more map space.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

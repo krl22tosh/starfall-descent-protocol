@@ -26,7 +26,7 @@
     event.preventDefault(); event.stopPropagation();
     activateMainTab(button.dataset.tab);
   }, true);
-  const view = { size: 40, ox: 0, oy: 0, centered: false };
+  const view = { size: 40, ox: 0, oy: 0, centered: false, sized: false };
   let patrolTargetMode=false;
   const cv = $('map'), cx = cv.getContext('2d'); let CW = 300, CH = 300, dpr = 1;
   let mapFxEnabled = localStorage.getItem('sfMapFx') !== '0' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -275,7 +275,7 @@
   /* ───────── map canvas ───────── */
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2); const r = cv.getBoundingClientRect(); if (!r.width) return;
-    CW = r.width; CH = r.height; cv.width = Math.round(CW * dpr); cv.height = Math.round(CH * dpr); if (S && fleet && !view.centered) { view.size = Math.min(44, Math.max(26, Math.min(CW / (S3 * 5.2), CH / 7.2))); centerOn(fleet.q, fleet.r); }
+    CW = r.width; CH = r.height; cv.width = Math.round(CW * dpr); cv.height = Math.round(CH * dpr); if (S && fleet && !view.sized) { view.sized = true; view.size = ART.phoneDefaultHexSize(CW, CH); centerOn(fleet.q, fleet.r); } /* 12.36.1: sized once even if centerOn ran first (old !centered guard stuck hex at 40) */
   }
   const P = (q, r) => ({ x: view.ox + S3 * view.size * (q + r / 2), y: view.oy + 1.5 * view.size * r });
   function centerOn(q, r) { const p = SFx.toPixel(q, r, view.size); view.ox = CW / 2 - p.x; view.oy = CH / 2 - p.y; view.centered = true; }
@@ -327,7 +327,7 @@
   }
   function minimapJumpPhone(nx, ny) {
     const hex = ART.minimapHexAt(nx, ny);
-    if (inUniverseView()) view.size = 30; /* jump lands at galaxy zoom */
+    if (inUniverseView()) view.size = ART.phoneDefaultHexSize(CW, CH); /* jump lands at phone galaxy zoom */
     centerOn(hex.q, hex.r);
     sel = hex; renderInspector();
     drawPhoneMinimap(true);
@@ -369,7 +369,7 @@
     const art = ART.unitArt({ design: ground ? null : design,
       unitDesign: ground ? design : null, type: design, owner: faction,
       domain: ground ? 'ground' : 'space' });
-    return ART.drawUnit(g, x, y, s * .52, art, color, {
+    return ART.drawUnit(g, x, y, ART.phoneUnitRadius(s), art, color, {
       atlas: getUnitAtlas(), angle: -Math.PI / 2, effPx: s, deviceScale: 1,
       detail: s >= 20, flame: mapFxEnabled && !ground, time: T,
       reduced: !mapFxEnabled });
@@ -540,7 +540,7 @@
       if (f.hp != null && Number.isFinite(Number(f.hp)) && f.hp <= 0) { g.save(); g.strokeStyle = '#9aabba'; g.fillStyle = '#182838'; g.lineWidth = Math.max(2,s*.07); g.beginPath(); g.arc(p.x,p.y,s*.38,0,Math.PI*2); g.fill(); g.stroke(); g.beginPath(); g.moveTo(p.x-s*.24,p.y-s*.24); g.lineTo(p.x+s*.24,p.y+s*.24); g.moveTo(p.x+s*.24,p.y-s*.24); g.lineTo(p.x-s*.24,p.y+s*.24); g.stroke(); g.restore(); return; }
       /* 12.33.0: shared silhouette (leviathan included) + banner with
          HP/shield/status, identical language to the TV. */
-      const lod = drawShipModel(g,p.x,p.y,s*1.22,col,f.unitDesign||f.design||f.type,f.owner,f.owner==='terran'&&(f.domain==='ground'||!!f.unitDesign));
+      const lod = drawShipModel(g,p.x,p.y,s,col,f.unitDesign||f.design||f.type,f.owner,f.owner==='terran'&&(f.domain==='ground'||!!f.unitDesign));
       if (f.infected) { g.save(); g.strokeStyle = '#5ee8a0'; g.lineWidth = Math.max(2, s * .06); g.setLineDash([4, 3]); g.beginPath(); g.arc(p.x, p.y, s * .82, T * 1.5, T * 1.5 + 5.2); g.stroke(); g.setLineDash([]); g.font = `${Math.max(10, s * .5)}px sans-serif`; g.textAlign = 'center'; g.fillStyle = '#9be15d'; g.fillText('✿', p.x + s * .62, p.y - s * .55); g.restore(); }
       if(f.fort>=3){g.save();g.strokeStyle='#8df5b7';g.lineWidth=Math.max(2,s*.06);g.setLineDash([s*.12,s*.08]);g.beginPath();g.arc(p.x,p.y,s*.9,0,Math.PI*2);g.stroke();g.restore();}
       if (mine) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.globalAlpha = mapFxEnabled ? .5 + .5 * Math.sin(T * 5) : .8; g.beginPath(); g.arc(p.x, p.y, s * .85, 0, 7); g.stroke(); g.globalAlpha = 1; }
@@ -577,7 +577,7 @@
   cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); const pt=localPoint(e); pts.set(e.pointerId, pt); if (pts.size === 1) drag = { sx: pt.x, sy: pt.y, ox: view.ox, oy: view.oy, moved: false }; else if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), size: view.size }; drag = null; } });
   cv.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId)) return; const pt=localPoint(e); pts.set(e.pointerId, pt);
-    if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ns = Math.max(universeFitSize(), Math.min(78, pinch.size * d / pinch.d)), cxp = (a.x + b.x) / 2, cyp = (a.y + b.y) / 2, k = ns / view.size; view.ox = cxp - (cxp - view.ox) * k; view.oy = cyp - (cyp - view.oy) * k; view.size = ns; }
+    if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ns = Math.max(universeFitSize(), Math.min(ART.PHONE_MAX_HEX, pinch.size * d / pinch.d)), cxp = (a.x + b.x) / 2, cyp = (a.y + b.y) / 2, k = ns / view.size; view.ox = cxp - (cxp - view.ox) * k; view.oy = cyp - (cyp - view.oy) * k; view.size = ns; }
     else if (drag) { const dx = pt.x - drag.sx, dy = pt.y - drag.sy; if (Math.hypot(dx, dy) > 7) drag.moved = true; if (drag.moved) { view.ox = drag.ox + dx; view.oy = drag.oy + dy; if (menu) { menu = null; renderRadial(); } } }
   });
   const up = e => { const wasDrag = drag, pt=localPoint(e); pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (wasDrag && !wasDrag.moved && pts.size === 0) tap(pt.x, pt.y); if (pts.size === 0) drag = null; };
@@ -585,7 +585,7 @@
   // Trackpad/mouse-wheel zoom is anchored to the cursor; touch devices continue to use pinch.
   cv.addEventListener('wheel', e => {
     e.preventDefault(); const pt=localPoint(e), factor=Math.exp(-Math.max(-240,Math.min(240,e.deltaY))*.0015);
-    const ns=Math.max(universeFitSize(),Math.min(78,view.size*factor)), k=ns/view.size;
+    const ns=Math.max(universeFitSize(),Math.min(ART.PHONE_MAX_HEX,view.size*factor)), k=ns/view.size;
     view.ox=pt.x-(pt.x-view.ox)*k; view.oy=pt.y-(pt.y-view.oy)*k; view.size=ns;
   }, {passive:false});
   function tap(x, y) {
@@ -614,7 +614,7 @@
     const tappedCity = colonyAt(h.q, h.r); if (tappedCity && tappedCity.ownerPid === me?.id) openCityProduction(tappedCity.id);
   }
   addEventListener('keydown',e=>{if(e.key==='Escape'&&placementMode){placementMode=null;$('cancelPlacement')?.classList.add('hidden');resize();toast('Building placement cancelled.');}});
-  const zoom = k => { if (menu) { menu = null; renderRadial(); } const ns = Math.max(universeFitSize(), Math.min(78, view.size * k)), c = { x: CW / 2, y: CH / 2 }, kk = ns / view.size; view.ox = c.x - (c.x - view.ox) * kk; view.oy = c.y - (c.y - view.oy) * kk; view.size = ns; };
+  const zoom = k => { if (menu) { menu = null; renderRadial(); } const ns = Math.max(universeFitSize(), Math.min(ART.PHONE_MAX_HEX, view.size * k)), c = { x: CW / 2, y: CH / 2 }, kk = ns / view.size; view.ox = c.x - (c.x - view.ox) * kk; view.oy = c.y - (c.y - view.oy) * kk; view.size = ns; };
   $('zin').onclick = () => zoom(1.25); $('zout').onclick = () => zoom(.8); $('center').onclick = () => { if (fleet) { centerOn(fleet.q, fleet.r); sel = { q: fleet.q, r: fleet.r }; menu = { q: fleet.q, r: fleet.r }; renderInspector(); renderRadial(); } };
   $('cancelPlacement')?.addEventListener('click',()=>{placementMode=null;$('cancelPlacement').classList.add('hidden');resize();toast('Building placement cancelled.');});
   { const mmBtn = $('phoneMinimapBtn'); let holdT = 0, held = false;

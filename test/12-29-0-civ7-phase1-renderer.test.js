@@ -177,10 +177,10 @@ test('12.29.0 wiring: script order, art adoption, instrumentation', () => {
 });
 
 test('12.29.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.36.0');
+  assert.equal(JSON.parse(read('package.json')).version, '12.36.1');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionName '12\.36\.0'/, mod);
-    assert.match(gradle, /versionCode 12360/, mod);
+    assert.match(gradle, /versionName '12\.36\.1'/, mod);
+    assert.match(gradle, /versionCode 12361/, mod);
   }
 });

@@ -41,7 +41,7 @@
     <div class="lv"><small id="lvTxt">LV 1</small><div class="bar xp"><i id="xpBar"></i></div></div>
     <button id="mute" class="mutebtn" aria-label="Sound">🔊</button>
   </header>
-  <div id="resStrip"></div><div id="expeditionStart" class="expedition-start hidden"><b>YOUR EXPEDITION · NO CITY YET</b><span>Flagship = command and protection. Settler Convoy = founds your first home. Select the Settler Convoy in UNIT COMMAND, move it to a free star-system hex, then choose FOUND COLONY. There is no separate Envoy unit.</span></div>
+  <div id="resStrip"></div>
   <div id="secretBar" class="hidden"></div>
   <div id="tutorial" class="hidden"><div class="tutbox"><button id="tutClose" class="ghost">SKIP / CLOSE</button><small>OPTIONAL FLIGHT SCHOOL</small><h2 id="tutTitle"></h2><p id="tutText"></p><div><button id="tutPrev" class="ghost">BACK</button><button id="tutNext" class="primary">NEXT</button></div></div></div>
   <div id="narr" class="hidden"><div class="narr-head"><small>NARRATOR</small><button id="narrClose" type="button" aria-label="Dismiss narrator message" title="Dismiss">×</button></div><span id="narrText"></span></div>
@@ -90,6 +90,8 @@
     </div>
 
     <div id="tab-log" class="tab">
+      <!-- 12.36.1 Karl: expedition intro lives under INTEL, map keeps the space -->
+      <div id="expeditionStart" class="expedition-start hidden"><b>YOUR EXPEDITION · NO CITY YET</b><span>Flagship = command and protection. Settler Convoy = founds your first home. Select the Settler Convoy in UNIT COMMAND, move it to a free star-system hex, then choose FOUND COLONY. There is no separate Envoy unit.</span></div>
       <section id="galacticIntel" class="galactic-intel" aria-label="Galactic operations"></section>
       <section id="livingSystems" class="galactic-intel" aria-label="Espionage, storylines and continuous economy"></section>
       <section id="livingWorldsPanel" class="galactic-intel" aria-label="Living planets and planetary development"></section>
