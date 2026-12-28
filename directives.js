@@ -220,7 +220,6 @@ function open(g, p, H) {
     p.dir.uniqueClaimed = Array.isArray(p.dir.uniqueClaimed) ? p.dir.uniqueClaimed : [];
     const available = uniqueDefs.filter(u => !p.dir.uniqueClaimed.includes(u.id));
     if (available.length) { const def = available[Math.floor(rnd() * available.length)]; p.dir.uniqueClaimed.push(def.id); const base = (g.fleets || []).find(f => f.owner === 'terran' && f.playerId === p.id && f.hp > 0); const unit = { id: `unique-${p.id}-${def.id}`, owner: 'terran', playerId: p.id, name: def.name, type: def.name, unitDesign: def.id, uniqueId: def.id, domain: def.domain, q: base ? base.q : 0, r: base ? base.r : 0, hp: def.hp, maxHp: def.hp, shield: def.shield, maxShield: def.shield, atk: def.atk, move: def.move, mp: 0, ap: 0, range: def.range, vision: def.vision, fort: 0, cloak: 0, ev: 2, unique: true }; g.fleets.push(unit); loot.items.push({ type: 'uniqueUnit', id: def.id, name: def.name, domain: def.domain }); } else { p.skillPoints = num(p.skillPoints) + 2; loot.items.push({ type: 'skillPoint', amount: 2 }); }
-    d.totals.unique = num(d.totals.unique) + 1;
   }
   if (rarity === 'legendary') {
     p.skillPoints = num(p.skillPoints) + 1; loot.items.push({ type: 'skillPoint', amount: 1 });
