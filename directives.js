@@ -224,7 +224,7 @@ function open(g, p, H) {
   if (rarity === 'legendary') {
     p.skillPoints = num(p.skillPoints) + 1; loot.items.push({ type: 'skillPoint', amount: 1 });
     for (const f of (g.fleets || [])) if (f.owner === 'terran' && f.playerId === p.id && f.hp > 0) { f.hp = f.maxHp || f.hp; if (f.maxShield) f.shield = f.maxShield; }
-    loot.items.push({ type: 'restoration' }); d.totals.legendary++;
+    loot.items.push({ type: 'restoration' }); /* 12.36.2: rarity total already counted generically in open(); no second increment */
   }
   if (H && H.gainXp) H.gainXp(g, p, { common: 10, rare: 25, epic: 50, legendary: 120, unique: 250 }[rarity]);
   if (H && H.log) H.log(g, `${p.name} opens a ${rarity.toUpperCase()} salvage cache.`, 'sys');
