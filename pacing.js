@@ -80,7 +80,7 @@ function victoryPath(g, p, X) {
   const clamp = v => Math.max(0, Math.min(1, v));
   const rivals = ['choir', 'syndicate', 'helix'].map(fid => ({ fid, alive: (g.fleets || []).some(f => f.owner === fid && f.hp > 0) || (g.colonies || []).some(c => c.ownerFaction === fid) }));
   const score = X && X.score ? num(X.score(g, p.id)) : 0;
-  const gate = (g.doom && !g.doom.defeated && g.turn < (g.doom.turn || 45) + 15) ? 'Gated until the Leviathan falls · ' : ''; // 12.23: every victory path is gated, not just economic
+  const gate = (g.doom && !g.doom.defeated) ? 'Gated until the Leviathan falls · ' : ''; // 12.36.0: defeated-only gate, no time release
   const defs = {
     military: () => ({ title: 'Military Conquest', pct: clamp(rivals.filter(r => !r.alive).length / Math.max(1, rivals.length)), detail: `${gate}${rivals.filter(r => !r.alive).length} of ${rivals.length} rival powers broken.` }),
     economic: () => ({ title: 'Economic Dominance', pct: clamp(Math.min(num(res.credits) / 5000, num(res.alloys) / 1200, num(res.crystals) / 700, score / 1500)), detail: `${gate}${Math.floor(num(res.credits))}/5000 credits \u00b7 ${Math.floor(num(res.alloys))}/1200 alloys \u00b7 ${Math.floor(num(res.crystals))}/700 crystals \u00b7 score ${Math.floor(score)}/1500.` }),

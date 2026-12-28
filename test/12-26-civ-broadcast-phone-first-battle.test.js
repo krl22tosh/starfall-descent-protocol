@@ -84,7 +84,7 @@ test('12.26 director probe never spawns adjacent to a capital', () => {
 
 test('12.26 shared TV is a broadcast: no side panels, captain chips, camera returns to whole galaxy', () => {
   const css = read('public/tv-ui.css'), tv = read('public/tv.js'), html = read('public/index.html');
-  assert.match(css, /#side\{display:none!important\}/);
+  assert.doesNotMatch(html, /id="side"/, '12.34.0: side column removed from DOM, not CSS-hidden'); assert.match(html, /id="minimap"/);
   assert.match(html, /id="captainChips"/); assert.match(html, /id="eraName"/);
   assert.match(tv, /captainChips/);
   assert.match(tv, /T - lastActionT > 7/, 'quiet camera eases back to whole-galaxy view');

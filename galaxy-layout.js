@@ -73,12 +73,14 @@ function layout(seed, opts = {}) {
   const homeShape = SHAPES.includes(opts.shape) ? opts.shape : 'spiral';
   const rest = SHAPES.filter(s => s !== homeShape);
   const pickShape = () => rest.splice(Math.floor(rnd() * rest.length), 1)[0];
-  const names = DISTANT_NAMES[Math.floor(rnd() * DISTANT_NAMES.length)];
-  const swapChars = rnd() < .5;
+  /* 12.35.0 Phase 7: the two distant continents are canonical places
+   * (plan §10), not rolled names — galaxy 1 is always the nebula-drowned
+   * Verdant Reach (teal-green), galaxy 2 always the asteroid-riddled
+   * Ashen Crown (amber-rust). Shape/phase still vary by seed. */
   const galaxies = multi ? [
     { id: 0, role: 'home', name: opts.homeName || 'The Reach', shape: homeShape, hue: 190, character: CHARACTERS[0], cu: .37, cv: .5, ru: .335, rv: .47, phase: rnd() * 6.28 },
-    { id: 1, role: 'distant', name: names[0], shape: pickShape(), hue: 285, character: CHARACTERS[swapChars ? 2 : 1], cu: .90, cv: .21, ru: .11, rv: .215, phase: rnd() * 6.28 },
-    { id: 2, role: 'distant', name: names[1], shape: pickShape(), hue: 32, character: CHARACTERS[swapChars ? 1 : 2], cu: .895, cv: .79, ru: .115, rv: .22, phase: rnd() * 6.28 }
+    { id: 1, role: 'distant', name: 'The Verdant Reach', shape: pickShape(), hue: 152, character: CHARACTERS[1], cu: .90, cv: .21, ru: .11, rv: .215, phase: rnd() * 6.28 },
+    { id: 2, role: 'distant', name: 'The Ashen Crown', shape: pickShape(), hue: 32, character: CHARACTERS[2], cu: .895, cv: .79, ru: .115, rv: .22, phase: rnd() * 6.28 }
   ] : [
     { id: 0, role: 'home', name: opts.homeName || 'The Reach', shape: homeShape, hue: 190, character: CHARACTERS[0], cu: .5, cv: .5, ru: .62, rv: .62, phase: 0 }
   ];

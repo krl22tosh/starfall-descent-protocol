@@ -12,27 +12,22 @@ html.sf-broadcast-mode body {
   cursor: none;
   background: #02050d;
 }
-
-/* The HLS renderer captures this page, not the browser's window chrome.
-   Remove every interactive/browser-only prompt from the transmitted picture.
-   12.28.0 (Karl: DirectCast channel blank): the galaxy, top HUD bar and
-   narration/ticker footer ARE the broadcast picture, so they stay; the
-   empty view deck (a blue bar with no state behind it) and the side panels
-   go. No-state shows the standby slate below instead of a blank screen. */
-html.sf-broadcast-mode #browserTvFullscreen,
-html.sf-broadcast-mode #joinPanel,
-html.sf-broadcast-mode #appPanel,
-html.sf-broadcast-mode #soundGate,
-html.sf-broadcast-mode #soundPill,
-html.sf-broadcast-mode #side,
-html.sf-broadcast-mode #tvViewDeck {
-  display: none !important;
-}
 html.sf-broadcast-mode #topbar,
 html.sf-broadcast-mode #bottom {
   display: flex !important;
 }
 
+
+/* 12.34.0: interactive/browser-only prompts out of the transmitted
+   picture (legacy #side selector dropped with the side column). */
+html.sf-broadcast-mode #browserTvFullscreen,
+html.sf-broadcast-mode #joinPanel,
+html.sf-broadcast-mode #appPanel,
+html.sf-broadcast-mode #soundGate,
+html.sf-broadcast-mode #soundPill,
+html.sf-broadcast-mode #tvViewDeck {
+  display: none !important;
+}
 
 /* Keep the HLS capture free of STARFALL's interactive command chrome.
    Chromium window controls/address bars are outside the DOM and are not
@@ -119,4 +114,25 @@ html.sf-broadcast-mode #lobby .lobbybox p::after {
   content: "STANDBY — AWAITING CAPTAINS";
   display: block; margin-top: 1rem;
   font: 800 .8rem/1 system-ui, sans-serif; letter-spacing: .34em; color: #91b6ca;
+}
+
+/* 12.34.0 Phase 6 broadcast chrome: galaxy + slim HUD + narration/
+   ticker + minimap/ready cluster + LIVE bug. No interactive chrome:
+   rails, display panel, sound pill, QR cards, legend, fullscreen. */
+html.sf-broadcast-mode #edgeRail,
+html.sf-broadcast-mode #unitLegend,
+html.sf-broadcast-mode #council {
+  display: none !important;
+}
+html.sf-broadcast-mode #brCluster {
+  display: flex !important;
+  pointer-events: none;
+}
+html.sf-broadcast-mode #minimapBtn {
+  cursor: none;
+  pointer-events: none;
+}
+html.sf-broadcast-mode #bottom {
+  right: calc(clamp(190px, 17vw, 280px) + 28px);
+  left: clamp(14px, 1.6vw, 32px);
 }

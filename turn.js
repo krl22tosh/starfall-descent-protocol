@@ -341,7 +341,7 @@ function moveToward(g, f, t, mp, interruptOnDiscoveryOrThreat = false) {
     if(interrupt.special||interrupt.threat){const tile=g.tiles[`${cur.q},${cur.r}`],special=interrupt.special&&tile?.special&&!tile.special.discovered&&!(f.reviewedSpecials||[]).includes(`${cur.q},${cur.r}`),threat=interrupt.threat&&g.fleets.some(x=>x!==f&&x.hp>0&&x.owner!=='terran'&&dist(x,cur)<=Math.max(1,f.vision||2));if(special||threat)break;}
     if (cur.q === t.q && cur.r === t.r) break;
   }
-  if (steps.length) { const from = { q: f.q, r: f.r }; f.q = cur.q; f.r = cur.r; g.fleets.filter(x=>x.embarkedOn===f.id).forEach(x=>{x.q=f.q;x.r=f.r;}); steps.forEach(t=>E.explore(g,t.q,t.r,f.vision||2)); E.computeVisible(g); E.fx(g, 'move', { id: f.id, path: [from, ...steps], owner: f.owner }); } return cur;
+  if (steps.length) { const from = { q: f.q, r: f.r }; f.q = cur.q; f.r = cur.r; g.fleets.filter(x=>x.embarkedOn===f.id).forEach(x=>{x.q=f.q;x.r=f.r;}); steps.forEach(t=>E.explore(g,t.q,t.r,f.vision||2)); E.computeVisible(g); E.fx(g, 'move', { id: f.id, path: [from, ...steps], owner: f.owner }); if (f.owner === 'terran') E.NewWorld.onFleetMoved(g, E.NW_HELPERS(), g.players.find(x => x.id === f.playerId), f, from); } return cur;
 }
 
 const beamKind = fid => ({ choir: 'swarm', syndicate: 'laser', helix: 'beam', leviathan: 'void' }[fid] || 'laser');
@@ -514,7 +514,7 @@ function autoDirector(g) {
   orders.push({ faction: 'helix', doctrine: F.helix.stance === 0 ? 'hunt' : 'guard', target: null });
   orders.forEach(o => { if (g.factions[o.faction].met && E.isHostile(g, o.faction) && Math.random() < .3) o.say = pick(TAUNTS[o.faction]); });
   const main = orders.find(o => o.faction === 'choir');
-  const headline = (pick(HEADLINES[main.doctrine]) || HEADLINES.guard[0]).replace('{F}', 'THE CHOIR');
+  const headlinePool = (HEADLINES[main.doctrine] || HEADLINES.guard).filter(h => !/COLONIES/.test(h) || g.colonies.some(c => c.ownerPid)); const headline = (pick(headlinePool.length ? headlinePool : HEADLINES.guard) || HEADLINES.guard[0]).replace('{F}', 'THE CHOIR');
   const w = [['ion_storm', 3], ['windfall', 3], ['plague', g.turn > 5 ? 2 : 0], ['rebellion', g.turn > 6 ? 2 : 0], ['derelict', 3], ['reinforce', g.turn > 4 ? 3 : 0], ['signal_pulse', g.turn > 8 ? 2 : 0], ['incident', g.turn > 8 && F.helix.stance >= 2 ? 1 : 0], ['station_awakened', g.turn > 5 ? 2 : 0], ['pirate_raid', g.turn > 3 ? 2 : 0], ['ancient_signal', g.turn > 2 ? 2 : 0]];
   let event = { kind: 'none' };
   if (Math.random() < .65) { const tot = w.reduce((a, b) => a + b[1], 0); let r = Math.random() * tot; for (const [k, v] of w) { r -= v; if (r <= 0) { event = { kind: k, text: pick(EVENT_TEXT[k]), faction: k === 'incident' ? (Math.random() < .5 ? 'helix' : 'syndicate') : (Math.random() < .6 ? 'choir' : 'syndicate') }; break; } } }
@@ -606,12 +606,20 @@ function executePlayerOrders(g) {
       // contact or discovery. The captain already gave the order.
       const foe=o.targetId?g.fleets.find(x=>x.id===o.targetId&&x.hp>0):null;
       if(o.targetId&&!foe){u.orders={mode:'none',route:[]};E.log(g,`${u.name} engage target destroyed or lost. Standing by.`,'sys');u.mp=0;continue;}
+      // 12.36.0: ENGAGE on a power not at war pinned the ship forever in a
+      // retry loop. Clear the order with notice instead of chasing a
+      // target it may never legally fire on.
+      if(foe&&foe.owner!=='leviathan'&&!(foe.owner==='terran'?E.playerRelation(g,p.id,foe.playerId).status==='war':E.isHostile(g,foe.owner))){
+        u.orders={mode:'none',route:[]};u.mp=0;
+        E.log(g,`${u.name} ENGAGE cleared: ${foe.name} belongs to a power not at war with you. Standing by — declare war or pick a hostile target.`,'combat');
+        E.fx(g,'banner',{text:'ENGAGE CLEARED',sub:`${u.name}: target not at war. Standing by.`,color:'#ffd166',small:true});
+        continue;}
       const target=foe?{q:foe.q,r:foe.r}:o.target; if(!target){u.orders={mode:'none',route:[]};continue;}
       u.orders.target=target;
       if(dist(u,target)>(u.range||1)) moveToward(g,u,target,Math.max(1,u.move||1),{special:false,threat:false});
       if(foe&&foe.hp>0&&dist(u,foe)<=(u.range||1)&&(u.ap||0)>=1&&(u.atk||0)>0&&u.unitDesign!=='settler'){
         try{ E.act(g,p,'attack',{unitId:u.id,id:foe.id},{standingOrder:true}); }
-        catch(e){ console.error(`[cycle ${g.turn}] ENGAGE auto-attack failed for ${u.name} -> ${foe.name}:`, e && e.message); E.log(g,`${u.name} could not fire on ${foe.name} (${e && e.message}); holding position and retrying next cycle.`,'combat'); }
+        catch(e){ if(/not at war/i.test(e&&e.message||'')){u.orders={mode:'none',route:[]};E.log(g,`${u.name} ENGAGE cleared: ${foe.name} belongs to a power not at war with you. Standing by.`,'combat');}else{console.error(`[cycle ${g.turn}] ENGAGE auto-attack failed for ${u.name} -> ${foe.name}:`, e && e.message); E.log(g,`${u.name} could not fire on ${foe.name} (${e && e.message}); holding position and retrying next cycle.`,'combat');} }
       }
       u.mp=0;continue; }
     if(o.mode==='path'&&o.target){const target=o.target;const enemy=o.engage?null:g.fleets.find(x=>x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(1,u.vision||2));const here=g.tiles[`${u.q},${u.r}`];if(enemy||(here?.special&&!here.special.discovered&&!(u.reviewedSpecials||[]).includes(`${u.q},${u.r}`))){u.orders={mode:'paused',target,engage:!!o.engage,targetId:o.targetId||null,pausedTurn:g.turn,reason:enemy?'hostile contact':'special discovery'};E.log(g,`${u.name} paused its route: ${enemy?'hostile contact in range':'special discovery requires your decision'}.`,'combat');E.fx(g,'banner',{text:enemy?'HOSTILE CONTACT':'SPECIAL DISCOVERY',sub:`${u.name} has paused and awaits orders.`,color:'#ff647f'});}else if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');}else{moveToward(g,u,target,Math.max(1,u.move||1),o.engage?{special:true,threat:false}:true);const at=g.tiles[`${u.q},${u.r}`],threatAfter=!o.engage&&g.fleets.some(x=>x!==u&&x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&dist(x,u)<=Math.max(1,u.vision||2));if(at?.special&&!at.special.discovered&&!(u.reviewedSpecials||[]).includes(`${u.q},${u.r}`)){u.orders={mode:'paused',target,engage:!!o.engage,targetId:o.targetId||null,pausedTurn:g.turn,reason:'special discovery'};E.log(g,`${u.name} reached a special discovery and is awaiting your command.`,'event');}else if(threatAfter){u.orders={mode:'paused',target,engage:!!o.engage,targetId:o.targetId||null,pausedTurn:g.turn,reason:'hostile contact'};E.log(g,`${u.name} paused its path because an enemy entered detection range. Awaiting your command.`,'combat');E.fx(g,'banner',{text:'HOSTILE CONTACT',sub:`${u.name} has paused its route.`,color:'#ff647f'});}else if(u.q===target.q&&u.r===target.r){u.orders.mode='none';E.log(g,`${u.name} has arrived at its destination.`,'sys');}}u.mp=0;continue;}
@@ -653,6 +661,7 @@ function resolveTurn(g, aiOut, use) {
   // reset crew for the new turn
   guard(g, 'galactic', () => Galactic.tick(g,{log:E.log,fx:E.fx,gainXp:E.gainXp,makeUnit:E.makeUnit,makeStronghold:E.makeStronghold,dist,key,neighbors:SF.neighbors,explore:E.explore,civilizationScore:E.civilizationScore}));
   guard(g, 'galaxy', () => Galaxy.tick(g,{log:E.log,fx:E.fx}));
+  guard(g, 'new-world', () => E.NewWorld.tick(g, E.NW_HELPERS())); /* 12.35.0 crossing attrition + dormant-until-contact continents */
   guard(g, 'living-frontier', () => LivingFrontier.tick(g));
   const energyRecovered = new Set();
   const parasiteThreat=g.galaxy?.threatSystem?.selected?.find(t=>t.id==='stellar_parasite'&&['emerging','active','critical','cataclysmic'].includes(t.stage));
@@ -688,13 +697,17 @@ function checkEnd(g) {
   if(g.traitor&&!g.traitor.exposed&&g.traitor.objectiveComplete&&g.turn>=12){const spy=g.players.find(p=>p.id===g.traitor.pid);if(spy)return end('traitor','THE CHOIR CLAIMS A VICTORY',`${spy.name} completes the secret sabotage objective and survives undetected. The Concord's command network falls to the Choir.`,'#ff647f');}
   if (g.hasFoundedColony && !g.colonies.some(c => c.ownerPid)) { g.phase = 'defeat'; g.victory = { type: 'defeat', title: 'THE CONCORD HAS FALLEN', text: 'Every colony is lost. The Reach goes dark.' }; E.log(g, 'DEFEAT — every colony is lost.', 'sys'); E.beat(g, 'end', 'The last colony falls silent. The Reach goes dark, and the Signal keeps counting.', 10); E.fx(g, 'victory', { type: 'defeat', title: 'THE CONCORD HAS FALLEN', text: 'Every colony is lost. The Reach goes dark.', color: '#ff647f' }); return; }
   const legacyGalaxy=!g.galaxy||!!g.galaxy.legacyVictory;const gx=Galaxy.ensure(g);if(legacyGalaxy)gx.legacyVictory=true;const enabled=gx.sandbox?[]:(gx.victories||[]);
-  // 12.23 victory pacing: NO victory path skips the finale. Ascension won
-  // on turn 42 in the 12.22 replay, three cycles before the Leviathan
-  // woke — the same pre-emption Economic Dominance had. Every victory
-  // (military, economic, ascension, diplomatic, legacy supremacy) is
-  // gated until the doom resolves: Leviathan defeated, or 15 cycles
-  // after awakening if the crew cannot kill it, so games still conclude.
-  const doomResolved=!!g.doom?.defeated||g.turn>=(g.doom?.turn||45)+15;
+  // 12.23 victory pacing: NO victory path skips the finale.
+  // 12.36.0 (Karl, Christmas playtest): the old "+15 cycles after
+  // awakening" release fired Economic Dominance at exactly turn 60 in
+  // standard mode (45+15) with the Leviathan alive, three campaigns
+  // running. Karl's intent: build a civilization that can defend
+  // itself; the Leviathan is the threat. Every victory (military,
+  // economic, ascension, diplomatic, legacy supremacy) is now gated on
+  // the Leviathan actually being defeated — no time-based release.
+  // Trade-off, deliberate: a crew that cannot kill it must keep
+  // fighting (or fall); the game no longer ends around it.
+  const doomResolved=!!g.doom?.defeated;
   if(doomResolved&&g.turn>=25&&g.players.length&&enabled.length){
     const humanScores=g.players.map(p=>({p,score:E.civilizationScore(g,p.id),cities:g.colonies.filter(c=>c.ownerPid===p.id),tiles:Object.values(g.tiles).filter(t=>t.own===`player:${p.id}`).length}));
     const rivals=['choir','syndicate','helix'].map(fid=>({fid,cities:g.colonies.filter(c=>c.ownerFaction===fid),tiles:Object.values(g.tiles).filter(t=>t.own===fid).length,alive:g.fleets.some(f=>f.owner===fid&&f.hp>0)}));

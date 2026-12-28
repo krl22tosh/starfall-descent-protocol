@@ -116,11 +116,15 @@ test('7.1 main navigation explicitly activates Empire and Intel destinations', (
 });
 
 test('7.1 every produced ship and ground unit has a distinct map silhouette', () => {
+  // 12.33.0 Phase 5: silhouettes live in shared public/art.js (TV+phone),
+  // not a parallel play.js hull table.
   const js=fs.readFileSync(path.join(root,'public/play.js'),'utf8');
-  assert.match(js,/const shapes=\{/);
-  for(const id of ['gunboat','frigate','destroyer','cruiser','carrier','dreadnought','command_vessel','supply_convoy','ancient_interceptor']) assert.ok(js.includes(id+':[['),id+' has a dedicated ship silhouette');
-  for(const id of ['settler','scout','explorer','rangers','marines','hero','mechs','artillery','miner','engineer','defense_engineer','beacon_tender']) assert.match(js,new RegExp("id==='"+id+"'"));
+  const ART=require('../public/art');
+  const ids=['gunboat','frigate','destroyer','cruiser','carrier','dreadnought','command_vessel','supply_convoy','ancient_interceptor','settler','scout','explorer','rangers','marines','hero','mechs','artillery','miner','engineer','defense_engineer','beacon_tender'];
+  const hulls=ids.map(id=>JSON.stringify(ART.unitArt(id).hull));
+  assert.equal(new Set(hulls).size,ids.length,'every unit its own silhouette');
   assert.match(js,/f\.unitDesign\|\|f\.design\|\|f\.type/);
+  assert.match(js,/ART\.drawUnit\(g, x, y/,'phone draws shared silhouettes');
 });
 
 test('7.2 captain flagships have class-specific hull designs for old and new saves', () => {
@@ -129,7 +133,9 @@ test('7.2 captain flagships have class-specific hull designs for old and new sav
   assert.match(engine,/design: 'captain_ship'/);
   assert.match(engine,/Exactly one personal Captain Ship per civilization/);
   assert.match(engine,/extra\.design='commander_ship'/);
-  for(const id of ['flagship_vanguard','flagship_technician','flagship_infiltrator','flagship_medic','flagship_psion','flagship_builder','flagship_merchant','flagship_settler','flagship_scout','gunship']) assert.ok(play.includes(id+':[['),id+' has its own hull');
+  const ART=require('../public/art'); // 12.33.0 shared silhouette table
+  for(const id of ['flagship_vanguard','flagship_technician','flagship_infiltrator','flagship_medic','flagship_psion','flagship_builder','flagship_merchant','flagship_settler','flagship_scout','gunship']) assert.equal(ART.unitArt(id).id,id,id+' has its own hull');
+  assert.match(play,/ART\.unitArt\(/,'phone resolves shared flagship art');
 });
 
 test('7.2 Fleet Tracker lists every owned unit and provides a locate action', () => {
@@ -144,6 +150,8 @@ test('7.2 Fleet Tracker lists every owned unit and provides a locate action', ()
 });
 
 test('7.2 all ground-unit classes have individual silhouettes', () => {
-  const play=fs.readFileSync(path.join(root,'public/play.js'),'utf8');
-  for(const id of ['scout','explorer','rangers','marines','hero','engineer','defense_engineer','beacon_tender','mechs','artillery','miner','settler']) assert.match(play,new RegExp("id==='"+id+"'"));
+  const ART=require('../public/art'); // 12.33.0 shared silhouette table
+  const ids=['scout','explorer','rangers','marines','hero','engineer','defense_engineer','beacon_tender','mechs','artillery','miner','settler'];
+  const hulls=ids.map(id=>JSON.stringify(ART.unitArt({unitDesign:id,owner:'terran'}).hull));
+  assert.equal(new Set(hulls).size,ids.length,'ground silhouettes individual');
 });
