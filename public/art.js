@@ -1274,6 +1274,18 @@
     return drawn;
   }
 
+  /* 12.36.1 phone scale (Karl: "map is not big enough on the phone
+     app, the new ships sprites are huge"). Phone-only sizing; TV couch
+     sizes unchanged. Default hex fills the phone width with ~4.3 hex
+     columns; ship model radius is 0.40x hex (before per-class scale),
+     down from 0.63x, so a destroyer spans ~46% of hex width, not 73%. */
+  const PHONE_MAX_HEX = 96;
+  function phoneDefaultHexSize(cw, ch) {
+    const w = Number(cw) || 412, h = Number(ch) || 915;
+    return clamp(Math.min(w / (Math.sqrt(3) * 4.3), h / 9), 34, 58);
+  }
+  function phoneUnitRadius(hexSize) { return (Number(hexSize) || 0) * .40; }
+
   const api = {
     hash, PALETTE, FC, GLYPH, PCOL_STD, PCOL_CB, PCOL_3D,
     KCOL, PLANET_3D, TILE_FILL, TILE_3D, BUILDING, SHIPS, QUALITY,
@@ -1288,7 +1300,8 @@
     createUnitAtlas, unitLod, drawUnitPip, drawUnit, unitBanner, drawUnitBanner,
     MINIMAP, minimapPoint, minimapHexAt, minimapModel, minimapSig,
     bakeMinimap, minimapViewport, drawMinimap,
-    crossingArcPoints, drawCrossingArcs
+    crossingArcPoints, drawCrossingArcs,
+    PHONE_MAX_HEX, phoneDefaultHexSize, phoneUnitRadius
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.SFArt = api;

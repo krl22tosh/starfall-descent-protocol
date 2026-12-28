@@ -243,11 +243,11 @@ test('12.34.0 phone minimap + universe gesture + END TURN cluster', () => {
     'tap minimap = camera jump');
   assert.match(js, /holdT = setTimeout\(\(\) => \{ held = true; universeView\(\);/,
     'long-press minimap = universe view');
-  assert.match(js, /Math\.max\(universeFitSize\(\), Math\.min\(78, pinch\.size/,
+  assert.match(js, /Math\.max\(universeFitSize\(\), Math\.min\(ART\.PHONE_MAX_HEX, pinch\.size/,
     'pinch out past galaxy zoom reaches universe altitude');
   assert.match(js, /if \(inUniverseView\(\)\) \{[\s\S]{0,400}ART\.drawMinimap\(g,/,
     'universe altitude draws baked silhouettes, not per-hex detail');
-  assert.match(js, /if \(inUniverseView\(\)\) view\.size = 30;/,
+  assert.match(js, /if \(inUniverseView\(\)\) view\.size = ART\.phoneDefaultHexSize\(CW, CH\);/,
     'minimap jump from universe lands at galaxy zoom');
 });
 
@@ -286,10 +286,10 @@ test('12.34.0 TV harness: minimap + HUD live through frames, no throw', () => {
 });
 
 test('12.34.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.36.0');
+  assert.equal(JSON.parse(read('package.json')).version, '12.36.1');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionName '12\.36\.0'/, mod);
-    assert.match(gradle, /versionCode 12360/, mod);
+    assert.match(gradle, /versionName '12\.36\.1'/, mod);
+    assert.match(gradle, /versionCode 12361/, mod);
   }
 });

@@ -1,6 +1,6 @@
-# STARFALL 12.36.0 — Civ VII Phases 4–7 relanded + Christmas playtest fixes
+# STARFALL 12.36.1 — phone map scale + expedition intro under Intel
 
-A server-authoritative, multiplayer 3D galactic strategy game for browser, Android phones and Android TV / NVIDIA Shield, with a read-only spectator renderer that publishes live HLS video for Jellyfin DirectCastTV. See `CHANGELOG-12.36.0.md` for this release (Phases 4–7 relanded onto main after their stacked merges missed it, plus the Christmas playtest fix batch; phase detail in `CHANGELOG-12.32.0.md` … `CHANGELOG-12.35.0.md`), `INSTALL-12.8.0.md` / `UPGRADE-12.9.1.md` for installation, and the **Android APKs** GitHub Actions workflow artifacts for prebuilt Android and Android TV APKs (see `android/README.md` / `androidtv/README.md`).
+A server-authoritative, multiplayer 3D galactic strategy game for browser, Android phones and Android TV / NVIDIA Shield, with a read-only spectator renderer that publishes live HLS video for Jellyfin DirectCastTV. See `CHANGELOG-12.36.1.md` for this release (phone map bigger, ship sprites scaled to hex, expedition intro moved under INTEL; previous `CHANGELOG-12.36.0.md`) (Phases 4–7 relanded onto main after their stacked merges missed it, plus the Christmas playtest fix batch; phase detail in `CHANGELOG-12.32.0.md` … `CHANGELOG-12.35.0.md`), `INSTALL-12.8.0.md` / `UPGRADE-12.9.1.md` for installation, and the **Android APKs** GitHub Actions workflow artifacts for prebuilt Android and Android TV APKs (see `android/README.md` / `androidtv/README.md`).
 
 The sections below describe the feature history this release builds on.
 
