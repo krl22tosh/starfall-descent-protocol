@@ -7,10 +7,12 @@
 // Costs mirror engine.js BUILD (advisor cannot require engine: engine
 // requires advisor). A regression test ties these numbers to BUILD so
 // they cannot drift silently.
+const Combat = require('./combat'); /* 12.38.0 turret/combat advice; combat requires only shared.js, no cycle */
 const BUILDING_ADVICE = {
   lab:      { name: 'Research Lab',       benefit: '+4 research per turn, accelerating technology and unlocking stronger units, sensors and exploration tools', cost: { alloys: 50, crystals: 10, credits: 40 } },
   shipyard: { name: 'Shipyard',           benefit: 'lets your civilization commission dedicated spacecraft instead of relying only on its starting flotilla, and repairs fleets in orbit', cost: { alloys: 60, crystals: 20, credits: 80 } },
   barracks: { name: 'Planetary Barracks', benefit: 'unlocks ground-force recruitment to capture rival strongholds and help protect your colonies', cost: { alloys: 45, credits: 35 } },
+  defense:  { name: 'Defense Grid', benefit: 'is a turret unit (range 2, attack 8, 60 HP) that fires on hostiles in range every cycle and adds +40 city hull', cost: { alloys: 45, crystals: 15, credits: 50 } },
 };
 function buildingBody(p, id) {
   const b = BUILDING_ADVICE[id];
@@ -178,6 +180,29 @@ function recommend(g, p) {
       add('kiln', 88, 'The Kiln is drawn to your foundries',
         'It eats asteroid belts and leaves alloy-rich slag systems, but battering foundry colonies is its other hobby. Lure it to a belt (ship within 3 hexes, LURE THE KILN, 30 alloys), starve it away from industry, or kill it for +150 alloys and a radiation storm.', 'map');
     }
+  }
+  /* 12.38.0 combat/turret advice: promotions, offline guns, coverage. */
+  const promotable = units.find(u => (u.pendingPromotion || 0) > 0);
+  if (promotable) add('promotion', 93, `${promotable.name} has a promotion ready`,
+    `Combat XP earned a promotion. Select the unit in UNIT COMMAND and choose: ${Combat.promotionOptions(promotable).map(o => o.name).join(', ') || 'a promotion'}. Promotions are permanent.`, 'map', promotable.id);
+  for (const c of own) {
+    const turrets = Combat.colonyTurrets(g, c);
+    const offline = turrets.find(t => !t.operational);
+    if (offline) add('turret-offline', 96, `${c.name}'s ${offline.label} is OFFLINE`,
+      `Its HP pool is empty (${offline.hp}/${offline.maxHp}), so it cannot fire and the city defense strength is down. It repairs +8 HP per cycle while no hostile is within ${offline.range + 1} hexes — drive raiders off or station a warship there.`, 'cities');
+    else {
+      const hurt = turrets.find(t => t.hp < t.maxHp * .5);
+      if (hurt) add('turret-damaged', 82, `${c.name}'s ${hurt.label} is damaged (${hurt.hp}/${hurt.maxHp} HP)`,
+        `It still fires (range ${hurt.range}, attack ${hurt.atk}, targeting ${hurt.targeting}) and repairs +8 HP per quiet cycle. Upgrading the building raises its HP pool.`, 'cities');
+    }
+    if (!turrets.length && (c.buildings || []).length >= 2)
+      add('build-turret', 71, `${c.name} has no turret`, buildingBody(p, 'defense'), 'cities');
+    const covered = turrets.filter(t => t.operational).flatMap(t =>
+      (g.fleets || []).filter(f => f.hp > 0 && f.owner !== 'terran' && !f.noncombatant
+        && Math.max(Math.abs(f.q - t.q), Math.abs(f.r - t.r), Math.abs((f.q + f.r) - (t.q + t.r))) <= t.range)
+        .map(f => ({ t, f })));
+    if (covered.length) add('turret-coverage', 90, `${c.name}'s turrets have targets in range`,
+      `${covered.map(({ t, f }) => `${t.label} (attack ${t.atk}, range ${t.range}) will fire on ${f.name}`).join('; ')} when the cycle resolves. Check the attack preview before engaging — flanking and fortifying change the odds.`, 'map');
   }
   if (!out.length) add('frontier', 35, 'The frontier awaits', 'Survey unexplored systems, develop specialized colonies and build relationships with civilizations you have encountered.', 'map');
   return out.sort((a,b)=>b.priority-a.priority).slice(0,4);

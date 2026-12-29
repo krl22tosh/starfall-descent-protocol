@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.37.0",
+  "version": "12.38.0",
   "private": true,
-  "description": "STARFALL 12.37.0 \u2014 declutter: slide-in drawers collapsed by default, compact top-right advisor, Unit Command under Guide, black-space star fog, join banners removed, DECK/DETAIL fixed, multi-unit group move/plot (server-validated formation). Every menu hideable; map maximal.",
+  "description": "STARFALL 12.38.0 — turret buildings fight as immobile units (range/HP/targeting/XP) + Civ-style combat: melee vs ranged vs siege, strength preview/odds, terrain, flanking/support, fortify, city defense, unit XP/promotions. Server-authoritative.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

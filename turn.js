@@ -68,7 +68,7 @@ function completeCityProject(g, p, c, q) {
     E.log(g, `${q.name} was moved to ${alt.q},${alt.r}; the original hex was no longer available.`, 'econ'); site = { q: alt.q, r: alt.r };
   }
   c.buildings.push(q.item); c.buildingLevels = c.buildingLevels || {}; c.buildingLevels[q.item] = 1; c.buildingSites = c.buildingSites || [];
-  const entry = { id: q.item, q: site.q, r: site.r, level: 1, wonder }; c.buildingSites.push(entry);
+  const entry = { id: q.item, q: site.q, r: site.r, level: 1, wonder }; E.Combat.ensureTurret(entry, 1); c.buildingSites.push(entry);
   const tile = g.tiles[key(site.q, site.r)]; if (tile) tile.cityBuilding = { cityId: c.id, buildingId: q.item, level: 1, ownerPid: p.id, wonder };
   if (wonder) { c.wonders = c.wonders || []; c.wonders.push(q.item); g.wonders.push(q.item); }
   g.colonies.forEach(x => { const old = x.maxHp; x.maxHp = E.colonyMaxHp(g, x); x.hp = Math.min(x.maxHp, x.hp + Math.max(0, x.maxHp - old)); }); // 12.21: clamp — hull never sits over its maximum
@@ -348,10 +348,16 @@ const beamKind = fid => ({ choir: 'swarm', syndicate: 'laser', helix: 'beam', le
 function enemyStrike(g, f, t) {
   const fid = f.owner, col = FACTIONS[fid].color;
   if (t.kind === 'colony') {
-    const c = t.e, proxy = { hp: 9999, shield: 0, ev: 0 }, r = E.strike(g, f, proxy);
-    const dmg = r.hit ? Math.round(r.dmg * (c.buildings.includes('defense') ? Math.max(.45,.75-.04*((c.buildingLevels?.defense||1)-1)) : 1) * (c.buildings.includes('bastion') ? Math.max(.45,.75-.04*((c.buildingLevels?.bastion||1)-1)) : 1) * (c.buildings.includes('shieldGenerator') ? Math.max(.3,.6-.04*((c.buildingLevels?.shieldGenerator||1)-1)) : 1) * (c.buildings.includes('bunker') ? Math.max(.5,.8-.04*((c.buildingLevels?.bunker||1)-1)) : 1)) : 0; c.hp -= dmg;
+    const c = t.e, proxy = { hp: 9999, shield: 0, ev: 0, q: c.q, r: c.r, buildings: c.buildings, name: c.name };
+    const r = E.strike(g, f, proxy, { targetKind: 'colony', strengthTarget: c });
+    const dmg = r.hit ? r.dmg : 0; c.hp -= dmg;
+    if (dmg > 0) { const guns = E.Combat.colonyTurrets(g, c).filter(x => x.operational).sort((a, b) => b.atk - a.atk);
+      if (guns.length && guns[0].site) { guns[0].site.hp = Math.max(0, (guns[0].site.hp ?? guns[0].maxHp) - Math.ceil(dmg / 2));
+        if (guns[0].site.hp <= 0) E.log(g, `${c.name}'s ${guns[0].label} is knocked OFFLINE by the bombardment.`, 'combat'); } }
     E.fx(g, 'attack', { from: { q: f.q, r: f.r }, to: { q: c.q, r: c.r }, dmg, hit: r.hit, crit: r.crit, owner: fid, color: col, kind: beamKind(fid), target: c.id });
     E.log(g, `${f.name} ${r.hit ? 'bombards' : 'misses'} ${c.name}${r.hit ? ' for ' + dmg : ''}.`, 'combat');
+    if (c.hp > 0) { const gun = E.Combat.colonyTurrets(g, c).filter(x => x.operational && dist(f, x) <= x.range).sort((a, b) => b.atk - a.atk)[0];
+      if (gun) { const back = E.counterAttack(g, gun, f, { turret: gun }); if (back && f.hp <= 0) E.killEnemy(g, f, c.ownerPid ? g.players.find(x => x.id === c.ownerPid) : null); } }
     if (c.hp > 0 && c.hp / c.maxHp < .4 && c.siege !== g.turn) { c.siege = g.turn; E.beat(g, 'siege', `${c.name} is under heavy siege. Its hull groans as ${FACTIONS[fid].name} closes in.`, 6); }
     if (c.hp <= 0) { E.colonyDestroyed(g, c); E.makeNemesis(g, f, null); }
   } else {
@@ -379,7 +385,7 @@ function factionAct(g, fid) {
   if (hostile && fid !== 'helix' && ['hunt', 'raid'].includes(F.doctrine) && factionFleets(g, fid).length && fid !== 'leviathan') E.fx(g, 'banner', { text: `${F.name.toUpperCase()} ${F.doctrine === 'raid' ? 'RAIDS' : 'ADVANCES'}`, sub: '', color: F.color, small: true });
   if (hostile && g.turn >= 13) bases.forEach(s => {
     const adj = g.fleets.filter(x => x.owner === 'terran' && x.hp > 0 && !x.cloak && dist(x, s) <= s.range);
-    if (adj.length) { const v = adj.sort((a, b) => a.hp - b.hp)[0], r = E.strike(g, { owner: fid, atk: s.atk }, v); E.fx(g, 'attack', { from: { q: s.q, r: s.r }, to: { q: v.q, r: v.r }, dmg: r.dmg, hit: r.hit, owner: fid, color: F.color, kind: 'turret', target: v.id }); E.log(g, `${s.name} fires on ${v.name}${r.hit ? ' for ' + r.dmg : ' and misses'}.`, 'combat'); if (v.hp <= 0) E.downFleet(g, v); }
+    if (adj.length) { const v = adj.sort((a, b) => a.hp - b.hp)[0], r = E.strike(g, { id: s.id, name: s.name, owner: fid, atk: s.atk + E.Combat.promotionRank(s.xp), q: s.q, r: s.r, range: s.range, hp: s.hp, maxHp: s.maxHp }, v); if (r.hit) E.Combat.gainCombatXp(s, v.hp <= 0 ? 8 : 2); E.fx(g, 'attack', { from: { q: s.q, r: s.r }, to: { q: v.q, r: v.r }, dmg: r.dmg, hit: r.hit, owner: fid, color: F.color, kind: 'turret', target: v.id }); E.log(g, `${s.name} fires on ${v.name}${r.hit ? ' for ' + r.dmg : ' and misses'}.`, 'combat'); if (v.hp <= 0) E.downFleet(g, v); }
   });
   factionFleets(g, fid).forEach(f => { if (hostile && g.turn < 13) { const target=chooseTarget(g,fid,F,f,bases); if(target && dist(f,target)>f.range) moveToward(g,f,target,f.move); } else fleetAct(g, fid, F, f, hostile, bases); });
   if (fid === 'leviathan') leviathanRoar(g);
@@ -413,25 +419,81 @@ function leviathanRoar(g) {
   });
 }
 function turrets(g) {
-  // Frontier defensive network: each installation independently scans its radius and fires once per cycle.
-  Object.values(g.tiles).filter(t=>t.structure&&t.structure.hp>0).forEach(site=>{
-    const id=site.structure.id, owner=site.structure.ownerPid;
-    const cfg={heavyTurret:{range:2,atk:13},flakBattery:{range:3,atk:9},antiCapital:{range:4,atk:22},commandFortress:{range:2,atk:12},antiCloak:{range:1,atk:5}}[id]; if(!cfg)return;
-    const target=g.fleets.filter(f=>f.hp>0&&dist(f,site)<=cfg.range&&(f.owner!=='terran'?E.isHostile(g,f.owner):(f.playerId!==owner&&E.playerRelation(g,owner,f.playerId).status==='war'))&&(!f.cloak||id==='antiCloak'||E.hasTech(g,'countercloak',owner))).sort((a,b)=>a.hp-b.hp)[0]; if(!target)return;
-    const dmg=cfg.atk; E.applyDamage(target,dmg); E.fx(g,'attack',{from:{q:site.q,r:site.r},to:{q:target.q,r:target.r},dmg,hit:true,owner:'terran',color:'#8df5b7',kind:'turret',target:target.id}); E.log(g,`${E.BUILD[id].name} hits ${target.name} for ${dmg}.`,'combat'); if(target.hp<=0){if(target.owner==='terran')E.downFleet(g,target);else E.killEnemy(g,target,g.players.find(p=>p.id===owner));}
-  });
-  g.colonies.filter(c => c.ownerPid && ['defense','battery','heavyTurret','flakBattery','antiCapital','antiCloak','commandFortress'].some(id=>c.buildings.includes(id)&&!(c.disabledBuildings&&c.disabledBuildings[id]>=g.turn))).forEach(c => {
-    const defenseId=['antiCapital','flakBattery','heavyTurret','battery','commandFortress','antiCloak','defense'].find(id=>c.buildings.includes(id)&&!(c.disabledBuildings&&c.disabledBuildings[id]>=g.turn)); const site=(c.buildingSites||[]).find(x=>x.id===defenseId)||c, level=Math.max(1,Number(c.buildingLevels?.[defenseId])||1), range=(({antiCapital:4,flakBattery:3,heavyTurret:2,battery:2,commandFortress:2,antiCloak:1,defense:1})[defenseId]||1)+Math.floor((level-1)/2);
-    const t=g.fleets.filter(f=>f.hp>0&&dist(f,site)<=range&&(f.owner!=='terran'?E.isHostile(g,f.owner):(f.playerId!==c.ownerPid&&E.playerRelation(g,c.ownerPid,f.playerId).status==='war'))&&(!f.cloak||defenseId==='antiCloak'||E.hasTech(g,'countercloak',c.ownerPid))).sort((a,b)=>a.hp-b.hp)[0];if(!t)return;
-    const baseAtk=({antiCapital:22,flakBattery:9,heavyTurret:13,battery:12,commandFortress:12,antiCloak:5,defense:8})[defenseId]||8;const dmg=(baseAtk+rollN(4))*(1+.15*(level-1))*(E.hasTech(g,'aegis',c.ownerPid)?1.5:1);E.applyDamage(t,dmg);
-    E.fx(g,'attack',{from:{q:site.q,r:site.r},to:{q:t.q,r:t.r},dmg,hit:true,owner:'terran',color:'#63eaff',kind:'turret',target:t.id});
-    E.log(g,`${c.name}'s level ${level} defense grid hits ${t.name} for ${dmg}.`,'combat');if(t.hp<=0){if(t.owner==='terran')E.downFleet(g,t);else{const owner=g.players.find(p=>p.id===c.ownerPid);if(owner)owner.galacticStats.defended++;E.killEnemy(g,t,owner);}}
-  });  (g.tiles ? Object.values(g.tiles) : []).filter(t=>t.defense&&t.defense.hp>0).forEach(site=>{
-    const owner=site.defense.ownerPid,range=site.defense.range||2;
-    const target=g.fleets.filter(f=>f.hp>0&&dist(f,site)<=range&&(f.owner!=='terran'?E.isHostile(g,f.owner):(f.playerId!==owner&&E.playerRelation(g,owner,f.playerId).status==='war'))).sort((a,b)=>a.hp-b.hp)[0];if(!target)return;
-    const dmg=site.defense.atk||9;E.applyDamage(target,dmg);E.fx(g,'attack',{from:{q:site.q,r:site.r},to:{q:target.q,r:target.r},dmg,hit:true,owner:'terran',color:'#8df5b7',kind:'turret',target:target.id});
-    E.log(g,`A frontier defense platform hits ${target.name} for ${dmg}.`,'combat');if(target.hp<=0){if(target.owner==='terran')E.downFleet(g,target);else{const captain=g.players.find(p=>p.id===owner);if(captain)captain.galacticStats.defended++;E.killEnemy(g,target,captain);}}
-  });
+  /* 12.38.0 turret buildings fight as immobile units: EVERY operational
+     turret (city district, frontier structure, defense platform) scans
+     its own range and fires once per cycle at its doctrine's target.
+     Previously only the single best gun per player city fired, rival
+     cities never fired at all, and damage could be fractional. */
+  const Combat = E.Combat;
+  const hostileTo = (ownerPid, ownerFaction) => f => {
+    if (f.hp <= 0 || f.embarkedOn || f.noncombatant || f.dormant) return false;
+    if (ownerPid) return f.owner !== 'terran' ? E.isHostile(g, f.owner)
+      : (f.playerId !== ownerPid && E.playerRelation(g, ownerPid, f.playerId).status === 'war');
+    if (ownerFaction) return f.owner === 'terran' ? E.isHostile(g, ownerFaction)
+      : (f.owner === 'leviathan');
+    return false;
+  };
+  const fire = (rec, site, ownerPid, ownerFaction, label, color) => {
+    const stats = { ...rec, range: rec.range, atk: rec.atk };
+    const candidates = g.fleets.filter(f => hostileTo(ownerPid, ownerFaction)(f)
+      && dist(f, rec) <= rec.range
+      && (!f.cloak || rec.revealsCloak || (ownerPid && E.hasTech(g, 'countercloak', ownerPid))));
+    const target = Combat.pickTurretTarget(candidates, rec, stats, rec.targeting || 'weakest');
+    if (!target) return false;
+    const defStr = Combat.defenseStrength(g, target, rec).strength;
+    const aegis = ownerPid && E.hasTech(g, 'aegis', ownerPid) ? 1.5 : 1;
+    const dmg = Math.max(1, Math.round((rec.atk + rollN(4) - 1) * Combat.turretDamageVs(stats, target)
+      * Combat.strengthMultiplier(rec.atk, defStr) * aegis));
+    E.applyDamage(target, dmg);
+    E.fx(g, 'attack', { from: { q: rec.q, r: rec.r }, to: { q: target.q, r: target.r }, dmg, hit: true, owner: ownerFaction || 'terran', color: color || '#8df5b7', kind: 'turret', target: target.id, attackStrength: rec.atk, defenseStrength: defStr });
+    E.log(g, `${label} (${rec.atk} vs defense ${defStr}) hits ${target.name} for ${dmg}${target.hp <= 0 ? ' — destroyed' : ''}.`, 'combat');
+    if (site) {
+      const up = Combat.gainCombatXp(site, target.hp <= 0 ? 8 : 2);
+      if (target.hp <= 0) site.kills = (site.kills || 0) + 1;
+      if (up.promoted) E.log(g, `${label} is promoted (rank ${up.rank}): +1 attack.`, 'combat');
+    }
+    if (target.hp <= 0) {
+      const owner = ownerPid ? g.players.find(x => x.id === ownerPid) : null;
+      if (owner) { owner.galacticStats = owner.galacticStats || {}; owner.galacticStats.defended = (owner.galacticStats.defended || 0) + 1; }
+      if (target.owner === 'terran') E.downFleet(g, target); else E.killEnemy(g, target, owner);
+    }
+    return true;
+  };
+  const repair = (site, rec, ownerPid, ownerFaction, label) => {
+    if (!site || site.hp >= rec.maxHp) return;
+    const threat = g.fleets.some(f => hostileTo(ownerPid, ownerFaction)(f) && dist(f, rec) <= rec.range + 1);
+    if (threat) return;
+    const wasOffline = site.hp <= 0;
+    site.hp = Math.min(rec.maxHp, site.hp + 8);
+    if (wasOffline && site.hp > 0) E.log(g, `${label} is repaired and back ONLINE (${site.hp}/${rec.maxHp} HP).`, 'sys');
+  };
+  /* City turrets — player and rival-faction cities alike. */
+  for (const c of g.colonies.slice().sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
+    for (const rec of Combat.colonyTurrets(g, c)) {
+      const label = `${c.name}'s ${rec.label}`;
+      if (rec.operational) fire(rec, rec.site, c.ownerPid, c.ownerFaction, label, c.ownerFaction ? FACTIONS[c.ownerFaction]?.color : '#63eaff');
+      repair(rec.site, rec, c.ownerPid, c.ownerFaction, label);
+    }
+  }
+  /* Frontier structures that are turret-type buildings. */
+  Object.values(g.tiles).filter(t => t.structure && Combat.isTurretBuilding(t.structure.id))
+    .sort((a, b) => a.q - b.q || a.r - b.r).forEach(tile => {
+      const st = tile.structure, stats = Combat.turretStats(st.id, st.level || 1, st.xp || 0);
+      if (!Number.isFinite(st.maxHp)) st.maxHp = stats.maxHp;
+      const rec = { ...stats, q: tile.q, r: tile.r, hp: st.hp, targeting: st.targeting || 'weakest' };
+      const label = `${E.BUILD[st.id]?.name || st.id} at ${tile.q},${tile.r}`;
+      if (st.hp > 0) fire(rec, st, st.ownerPid, null, label, '#8df5b7');
+      repair(st, rec, st.ownerPid, null, label);
+    });
+  /* Defense-engineer platforms. */
+  Object.values(g.tiles).filter(t => t.defense)
+    .sort((a, b) => a.q - b.q || a.r - b.r).forEach(tile => {
+      const d = tile.defense;
+      const rec = { id: 'defensePlatform', label: 'Defense Platform', q: tile.q, r: tile.r, range: d.range || 2, atk: (d.atk || 9) + Combat.promotionRank(d.xp), hp: d.hp, maxHp: d.maxHp || 65, targeting: d.targeting || 'weakest' };
+      const label = `Defense Platform at ${tile.q},${tile.r}`;
+      if (d.hp > 0) fire(rec, d, d.ownerPid, null, label, '#8df5b7');
+      repair(d, rec, d.ownerPid, null, label);
+    });
 }
 
 /* ───────────────────────────── COUNCIL (co-op votes) ───────────────────────────── */
@@ -594,7 +656,7 @@ function executePlayerOrders(g) {
   }
   for (const u of g.fleets.filter(x=>x.owner==='terran'&&x.hp>0&&!x.embarkedOn&&x.orders&&x.orders.mode!=='none')) {
     const o=u.orders, p=g.players.find(x=>x.id===u.playerId); if(!p) continue;
-    if(o.mode==='fortify'){u.mp=0;u.orders.fortifyProgress=(u.orders.fortifyProgress||0)+1;if(u.orders.fortifyProgress>=2&&!u.orders.fortified){u.fort=Math.max(u.fort||0,3);u.orders.fortified=true;E.log(g,`${u.name} completes a fortified field camp. It will gain extra defense when attacked while holding this position.`,'sys');E.fx(g,'build',{q:u.q,r:u.r,name:'Fortified Camp',color:p.color});}continue;}
+    if(o.mode==='fortify'){u.mp=0;u.orders.fortifyProgress=(u.orders.fortifyProgress||0)+1;if(u.orders.fortified)u.fort=Math.max(u.fort||0,3);if(u.orders.fortifyProgress>=2&&!u.orders.fortified){u.fort=Math.max(u.fort||0,3);u.orders.fortified=true;E.log(g,`${u.name} completes a fortified field camp. It will gain extra defense when attacked while holding this position.`,'sys');E.fx(g,'build',{q:u.q,r:u.r,name:'Fortified Camp',color:p.color});}continue;}
     if(o.mode==='paused'){ // 12.21 bounded pause; 12.22: mark the special reviewed for this unit so resume cannot re-pause on the same hex forever.
       if(g.turn-(o.pausedTurn||g.turn)>=2&&o.target){const here=g.tiles[`${u.q},${u.r}`]; if(here?.special&&!here.special.discovered){u.reviewedSpecials=u.reviewedSpecials||[]; const sk=`${u.q},${u.r}`; if(!u.reviewedSpecials.includes(sk))u.reviewedSpecials.push(sk);} u.orders={mode:o.engage?'engage':'path',target:o.target,engage:!!o.engage,targetId:o.targetId||null};E.log(g,`${u.name} resumes its route to ${o.target.q},${o.target.r} after pausing for ${o.reason||'review'}.`,'sys');
         // fall through and move this same cycle instead of waiting another turn on the special hex
@@ -667,12 +729,12 @@ function resolveTurn(g, aiOut, use) {
   const parasiteThreat=g.galaxy?.threatSystem?.selected?.find(t=>t.id==='stellar_parasite'&&['emerging','active','critical','cataclysmic'].includes(t.stage));
   const shieldDisruption=parasiteThreat?({emerging:1,active:2,critical:3,cataclysmic:4}[parasiteThreat.stage]||0):0;
   g.fleets.filter(f => f.owner === 'terran').forEach(f => {
-    const p = g.players.find(x => x.id === f.playerId); f.cloak = 0; f.fort = 0;
+    const p = g.players.find(x => x.id === f.playerId); f.cloak = 0; f.fort = (f.orders?.mode === 'fortify' && f.orders?.fortified) ? 3 : (f.fort >= 1 && f.orders?.mode === 'fortify' ? f.fort : 0); /* 12.38.0 fortified camp persists while holding (was wiped every cycle) */
     if (f.hp > 0) {
       E.refreshFleet(g, f);
       const col = g.colonies.find(c => c.q === f.q && c.r === f.r);
       f.shield = Math.min(f.maxShield, Math.max(0,f.shield + 3 + (E.hasTech(g, 'shield', f.playerId) ? 5 : 0) - shieldDisruption));
-      f.hp = Math.min(f.maxHp, f.hp + (E.hasTech(g, 'nano', f.playerId) ? 6 : 0) + (col && col.buildings.includes('shipyard') ? 12*(1+.25*((col.buildingLevels?.shipyard||1)-1)) : 0) + (col && f.domain === 'ground' && col.buildings.includes('barracks') ? 10*(1+.25*((col.buildingLevels?.barracks||1)-1)) : 0));
+      f.hp = Math.min(f.maxHp, f.hp + E.Combat.promotionBonuses(f).repair + (E.hasTech(g, 'nano', f.playerId) ? 6 : 0) + (col && col.buildings.includes('shipyard') ? 12*(1+.25*((col.buildingLevels?.shipyard||1)-1)) : 0) + (col && f.domain === 'ground' && col.buildings.includes('barracks') ? 10*(1+.25*((col.buildingLevels?.barracks||1)-1)) : 0));
       f.mp = f.move; f.ap = 2; if (p) { if (!energyRecovered.has(p.id)) { p.energy = Math.min(p.maxEnergy, p.energy + 3); energyRecovered.add(p.id); } p.ready = false; if (p.mistrust) { f.ap = 1; p.mistrust = 0; } }
     }
   });
@@ -735,4 +797,4 @@ function aiContext(g) {
   const economy={};for(const k of ['credits','alloys','crystals','food','influence'])economy[k]=g.players.reduce((n,p)=>n+(p.civ.resources[k]||0),0);return { turn: g.turn, turnsUntilLeviathan: Math.max(0, g.doom.turn - g.turn), leviathanAwake: g.doom.spawned, empire: { ...economy, techs:g.players.reduce((n,p)=>n+p.techs.length,0) }, colonies, rivals:g.colonies.filter(c=>c.ownerFaction).map(c=>({name:c.name,pop:c.pop,faction:c.ownerFaction})), crew: g.players.map(p => { const f = E.fleetOf(g, p); return { name: p.name, class: p.class, hp: f ? f.hp : 0, maxHp: f ? f.maxHp : 0, q: f ? f.q : null, r: f ? f.r : null, down: !f }; }), factions: fac, recent: g.log.slice(0, 6).map(l => l.text) };
 }
 
-module.exports = { surgeWanted, buildRecap, CFX, COUNCIL, maybeCouncil, resolveCouncil, resolveTurn, produce, applyDirector, autoDirector, runEvent, aiContext, checkEnd, spawnLeviathan, leviathanRoar, factionAct, executePlayerOrders, moveToward, DOCTRINES, EVENT_KINDS, TAUNTS };
+module.exports = { turrets, surgeWanted, buildRecap, CFX, COUNCIL, maybeCouncil, resolveCouncil, resolveTurn, produce, applyDirector, autoDirector, runEvent, aiContext, checkEnd, spawnLeviathan, leviathanRoar, factionAct, executePlayerOrders, moveToward, DOCTRINES, EVENT_KINDS, TAUNTS };

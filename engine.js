@@ -16,6 +16,7 @@ const Pacing = require('./pacing');
 const Personality = require('./personality');
 const Training = require('./training');
 const NewWorld = require('./new-world');
+const Combat = require('./combat'); /* 12.38.0 Civ combat + turrets */
 
 const rollN = n => Math.floor(Math.random() * n) + 1;
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -43,7 +44,7 @@ const TECHS = {
   sing:  { name: 'Singularity Cannons',  branch: 'Weapons',    cost: 120, req: ['range'], desc: '+4 attack; shots bleed through half of shields.' },
   shield:{ name: 'Adaptive Shields',     branch: 'Defense',    cost: 30,  req: [],        desc: '+10 max shield and +5 shield regeneration.' },
   nano:  { name: 'Nanite Repair',        branch: 'Defense',    cost: 70,  req: ['shield'],desc: 'Fleets repair 6 hull each turn.' },
-  aegis: { name: 'Aegis Grid',           branch: 'Defense',    cost: 120, req: ['nano'],  desc: 'Colonies +30 hull; Defense Grids hit twice as hard.' },
+  aegis: { name: 'Aegis Grid',           branch: 'Defense',    cost: 120, req: ['nano'],  desc: 'Colonies +30 hull; turret buildings hit 50% harder.' },
   xeno:  { name: 'Xenobiology',          branch: 'Science',    cost: 30,  req: [],        desc: '+25% food and faster population growth.' },
   fab:   { name: 'Nanofabrication',      branch: 'Science',    cost: 70,  req: ['xeno'],  desc: '+25% alloys; buildings cost 20% less.' },
   carto: { name: 'Quantum Cartography',  branch: 'Science',    cost: 120, req: ['fab'],   desc: '+1 vision everywhere; scans reach farther and Avian civilizations unlock Aerie Sky Lancers.' },
@@ -76,9 +77,9 @@ const BUILD = {
   farm:     { name: 'Hydroponics Ring', alloys: 35, credits: 60,  desc: '+5 food per turn' },
   shipyard: { name: 'Shipyard',         alloys: 60, crystals: 20, credits: 80, desc: 'Repairs fleets in orbit by 12 each turn' },
   barracks: { name: 'Planetary Barracks', alloys: 45, credits: 35, desc: 'Recruit ground forces to capture rival strongholds' },
-  defense:  { name: 'Defense Grid',     alloys: 45, crystals: 15, credits: 50, desc: '+40 hull and a turret that fires on adjacent hostiles' },
-  bastion:  { name: 'Planetary Bastion', alloys: 65, crystals: 10, credits: 70, desc: 'Reinforced walls reduce incoming colony damage by 25%' },
-  battery:  { name: 'Orbital Battery', alloys: 70, crystals: 25, credits: 80, desc: 'Heavy guns strike hostile fleets within 2 hexes' },
+  defense:  { name: 'Defense Grid',     alloys: 45, crystals: 15, credits: 50, desc: '+40 city hull. Turret unit: range 2, attack 8, 60 HP — fires on hostiles in range every cycle' },
+  bastion:  { name: 'Planetary Bastion', alloys: 65, crystals: 10, credits: 70, desc: 'Walls: +6 city defense strength (see attack preview); no gun of its own' },
+  battery:  { name: 'Orbital Battery', alloys: 70, crystals: 25, credits: 80, desc: 'Turret unit: range 2, attack 12, 70 HP — strikes hostile fleets in range every cycle' },
   sensorArray:{ name: 'Sensor Array', alloys: 45, crystals: 25, credits: 60, desc: 'Extends this colony’s local warning and sight radius' },
   housing: { name: 'Habitat Arcology', alloys: 90, crystals: 25, credits: 110, desc: '+3 population capacity; frontier territory must be claimed with communications beacons' },
   market: { name: 'Trade Exchange', alloys: 45, crystals: 5, credits: 70, desc: '+6 credits per cycle' },
@@ -96,12 +97,12 @@ const BUILD = {
   commsHub: { name: 'Galactic Communications Hub', alloys: 125, crystals: 45, credits: 155, desc: '+3 Diplomatic Action Points and improved contact range' },
   intelligence: { name: 'Intelligence Directorate', alloys: 120, crystals: 40, credits: 150, desc: '+2 Diplomatic Action Points and improved intelligence' },
   shieldGenerator: { name: 'Planetary Shield Generator', alloys: 125, crystals: 55, credits: 145, desc: 'Reduces bombardment damage and protects nearby territory' },
-  heavyTurret: { name: 'Heavy Defense Turret', alloys: 90, crystals: 25, credits: 95, desc: 'Heavy automatic defense fire within 2 hexes' },
-  flakBattery: { name: 'Flak Battery', alloys: 100, crystals: 35, credits: 105, desc: 'Anti-fighter and anti-raider defense within 3 hexes' },
-  antiCapital: { name: 'Anti-Capital Cannon', alloys: 155, crystals: 65, credits: 165, desc: 'Long-range heavy defense against capital ships' },
-  antiCloak: { name: 'Counter-Cloak Scanner', alloys: 95, crystals: 50, credits: 120, desc: 'Reveals cloaked fleets within 4 hexes' },
-  bunker: { name: 'Military Bunker', alloys: 70, crystals: 12, credits: 80, desc: 'Improves colony resistance and ground defense' },
-  commandFortress: { name: 'Command Fortress', alloys: 180, crystals: 65, credits: 200, desc: 'Major defensive installation and +1 Diplomatic Action Point' },
+  heavyTurret: { name: 'Heavy Defense Turret', alloys: 90, crystals: 25, credits: 95, desc: 'Turret unit: range 2, attack 13, 80 HP — heavy automatic defense fire' },
+  flakBattery: { name: 'Flak Battery', alloys: 100, crystals: 35, credits: 105, desc: 'Turret unit: range 3, attack 9, 65 HP — +50% vs light/fast hulls, weak vs capitals' },
+  antiCapital: { name: 'Anti-Capital Cannon', alloys: 155, crystals: 65, credits: 165, desc: 'Turret unit: range 4, attack 22, 90 HP — +50% vs capital hulls, weak vs light ships' },
+  antiCloak: { name: 'Counter-Cloak Scanner', alloys: 95, crystals: 50, credits: 120, desc: 'Turret unit: range 1, attack 5, 50 HP — reveals and fires on cloaked fleets' },
+  bunker: { name: 'Military Bunker', alloys: 70, crystals: 12, credits: 80, desc: 'Turret unit: range 1, attack 6, 70 HP — plus city defense strength' },
+  commandFortress: { name: 'Command Fortress', alloys: 180, crystals: 65, credits: 200, desc: 'Turret unit: range 2, attack 12, 120 HP — plus city defense and +1 Diplomatic Action Point' },
   researchOutpost: { name: 'Research Outpost', alloys: 65, crystals: 25, credits: 70, desc: '+3 research per cycle on a claimed hex' },
   powerStation: { name: 'Power Station', alloys: 65, crystals: 15, credits: 70, desc: '+4 credits per cycle on a claimed hex' },
   agricultureDome: { name: 'Agriculture Dome', alloys: 60, crystals: 10, credits: 75, desc: '+4 food per cycle on a claimed hex' },
@@ -559,7 +560,8 @@ function upgrade(g) { // fill fields that older saves lack
   g.playerDiplomacy = g.playerDiplomacy || {}; g.factionDiplomacy = g.factionDiplomacy || {}; g.discoveries = g.discoveries || []; g.mysteries = g.mysteries || []; g.galacticHistory = g.galacticHistory || []; g.economy = g.economy || null; g.espionage = g.espionage || null; g.storylines = g.storylines || null; g.beacons = g.beacons || []; g.discoveryClaims = g.discoveryClaims || {};
   g.fleets.forEach(f => { if (f.owner === 'terran' && (f.commander || f.id === ('f' + f.playerId))) f.commander = f.commander || { level:1, xp:0, points:0, skills:{} }; });
   g.fleets.forEach(f=>{if(f.owner==='terran'&&f.unitDesign==='miner'){f.unitDesign='engineer';f.name='Frontier Engineer';delete f.mining;refreshFleet(g,f);}});
-  g.colonies.forEach(c=>{c.queue=(c.queue||[]).filter(q=>q.item!=='miner');c.tier=Math.max(1,Math.min(6,Number(c.tier)||1));c.buildingLevels=c.buildingLevels||{};c.buildingSites=c.buildingSites||[]; (c.buildings||[]).forEach(id=>{c.buildingLevels[id]=Math.max(1,Number(c.buildingLevels[id])||1);}); ensureBuildingSites(g,c);});
+  g.fleets.forEach(f=>{f.xp=Math.max(0,Number(f.xp)||0);f.promotions=f.promotions||[];f.pendingPromotion=Math.max(0,Number(f.pendingPromotion)||0);}); /* 12.38.0 combat XP */
+  g.colonies.forEach(c=>{c.turretTargeting=Combat.TARGETING_MODES.includes(c.turretTargeting)?c.turretTargeting:'weakest';c.queue=(c.queue||[]).filter(q=>q.item!=='miner');c.tier=Math.max(1,Math.min(6,Number(c.tier)||1));c.buildingLevels=c.buildingLevels||{};c.buildingSites=c.buildingSites||[]; (c.buildings||[]).forEach(id=>{c.buildingLevels[id]=Math.max(1,Number(c.buildingLevels[id])||1);}); ensureBuildingSites(g,c);});
   const legacyPlayers = new Set(g.players.filter(p=>!p.civ).map(p=>p.id));
   const legacyShare = Math.max(1, g.players.length);
   g.players.forEach(p => { if (!p.civ) { const share = {}; ['credits','alloys','crystals','food','influence'].forEach(k => share[k] = Math.floor((g.empire[k] || 0) / legacyShare)); p.civ = makeCivilization(p, { resources: share }); } p.civ.resources = { ...CIV_START, ...(p.civ.resources || {}) }; p.civ.stockpiles = p.civ.stockpiles || { titanium:0, helium:0, xenocrystal:0, 'rare-earth':0 }; p.civ.government = p.civ.government || 'Republic'; p.civ.policy = p.civ.policy || 'balanced'; p.civ.edict = p.civ.edict || null; p.civ.lastEdictTurn = p.civ.lastEdictTurn || 0; });
@@ -843,8 +845,9 @@ function refreshFleet(g, f) {
   const networkBoost = p && f.domain !== 'ground' && (g.beacons || []).some(b=>b.ownerPid===p.id&&dist(b,f)<=3&&(g.colonies.some(c=>c.ownerPid===p.id&&dist(c,b)<=4)||(g.beacons||[]).some(x=>x!==b&&x.ownerPid===p.id&&dist(x,b)<=6))) ? 1 : 0;
   const personality=activeCommander?.personality||'',specialization=activeCommander?.specialization||'';
   const cmdHp=personality==='Stoic'?6:0,cmdShield=personality==='Protective'||specialization==='Sentinel'?6:0,cmdAtk=(personality==='Bold'||specialization==='Vanguard'?2:0)+legendary*2,cmdMove=(personality==='Unorthodox'||specialization==='Quartermaster'?1:0)+legendary,cmdVision=(personality==='Methodical'||specialization==='Pathfinder'?1:0)+legendary;
-  f.maxHp = (base ? base.hp : c.hp) + cmdHp + (lv - 1) * 6 + (m.hull || 0) * 8 + (gear.hp || 0) + (f.bonusHull||0); f.maxShield = (base ? base.shield : c.shield) + cmdShield + (lv - 1) * 2 + (hasTech(g, 'shield', p && p.id) ? 10 : 0) + (m.shield || 0) * 6 + (gear.shield || 0) + (cs.shields || 0) * 10 + (f.bonusShield||0);
-  f.atk = (base ? base.atk : c.atk) + cmdAtk + Math.floor((lv - 1) / 2) + (hasTech(g, 'beam', p && p.id) ? 2 : 0) + (hasTech(g, 'sing', p && p.id) ? 4 : 0) + (m.weapon || 0) * 2 + (gear.atk || 0) + (cs.tactics || 0) * 2;
+  const promo = Combat.promotionBonuses(f);
+  f.maxHp = (base ? base.hp : c.hp) + promo.maxHp + cmdHp + (lv - 1) * 6 + (m.hull || 0) * 8 + (gear.hp || 0) + (f.bonusHull||0); f.maxShield = (base ? base.shield : c.shield) + cmdShield + (lv - 1) * 2 + (hasTech(g, 'shield', p && p.id) ? 10 : 0) + (m.shield || 0) * 6 + (gear.shield || 0) + (cs.shields || 0) * 10 + (f.bonusShield||0);
+  f.atk = (base ? base.atk : c.atk) + promo.atk + cmdAtk + Math.floor((lv - 1) / 2) + (hasTech(g, 'beam', p && p.id) ? 2 : 0) + (hasTech(g, 'sing', p && p.id) ? 4 : 0) + (m.weapon || 0) * 2 + (gear.atk || 0) + (cs.tactics || 0) * 2;
   f.move = (base ? base.move : c.move) + (f.perkMove||0) + cmdMove + (hasTech(g, 'ion', p && p.id) ? 1 : 0) + (hasTech(g, 'slip', p && p.id) ? 1 : 0) + (m.engine || 0) + (g.wonders.includes('warpgate') ? 1 : 0) + (gear.move || 0) + (cs.logistics || 0) + networkBoost;
   if(f.design==='captain_ship')f.move=Math.min(4+Math.min(1,f.shipUpgrades?.engines||0),f.move);
   if(f.design==='commander_ship')f.move=Math.min(3+Math.min(1,f.shipUpgrades?.engines||0),f.move);
@@ -972,21 +975,65 @@ function applyDamage(t, n, pierce = 0) {
 }
 
 function strike(g, att, tgt, o = {}) {
+  /* 12.38.0 Civ combat: the preview and the resolution read the same
+     strength model (combat.js). Terrain, fortify, flanking, support,
+     wounded penalties and melee-vs-ranged all land here, once. */
   const p = att.owner === 'terran' ? g.players.find(x => x.id === att.playerId) : null;
   const weapon=o.weapon||att.weaponName||att.weapon||(({drone:'Pulse stingers',spitter:'Corrosive plasma',brood:'Bio-plasma projector',raider:'Particle repeaters',corsair:'Heavy particle cannons',patrol:'Helix beam array',leviathan:'Void-energy lance',frigate:'Ion cannon battery',missile_frigate:'Guided missile salvo',destroyer:'Heavy railguns',cruiser:'Plasma lance battery',carrier:'Strike-craft wing',battleship:'Heavy spinal cannon',dreadnought:'Siege beam array'})[String(att.type||att.design||'').toLowerCase()]||((att.domain==='ground'||att.unitDesign)?'Kinetic cannon':'Plasma battery'));
-  const roll = rollN(20) + (p ? p.stats.agi : 0) + (o.acc || 0), need = 8 + (tgt.ev || 0);
+  const targetKind = o.targetKind || (tgt.buildings ? 'colony' : tgt.isTurret ? 'turret' : tgt.faction ? 'stronghold' : 'fleet');
+  const strengthTarget = o.strengthTarget || tgt;
+  const preview = Combat.combatPreview(g, att, strengthTarget, targetKind, { flat: o.flat || 0, mult: o.mult || 1, acc: o.acc || 0, agi: p ? p.stats.agi : 0 });
+  const roll = rollN(20) + (p ? p.stats.agi : 0) + (o.acc || 0) + Combat.promotionBonuses(att).acc, need = 8 + (tgt.ev || 0);
   const crit = roll >= 20, hit = crit || roll >= need;
-  if (!hit) { const report={attackerId:att.id,attacker:att.name||att.type||'Unknown attacker',weapon,targetId:tgt.id,target:tgt.name||tgt.type||'Target',targetPlayerId:tgt.playerId||null,damage:0,shieldLost:0,hullLost:0,shieldRemaining:tgt.shield||0,hullRemaining:tgt.hp||0,shieldBefore:tgt.shield||0,hullBefore:tgt.hp||0,critical:false,missed:true,retreatAdvisable:(tgt.hp||0)<(tgt.maxHp||1)*.45||(tgt.shield||0)<(tgt.maxShield||1)*.2};fx(g,'combatReport',report);return {hit:false,dmg:0,report}; }
-  const commandSupport=att.owner==='terran'&&g.fleets.some(x=>x!==att&&x.owner==='terran'&&x.playerId===att.playerId&&x.design==='commander_ship'&&x.hp>0&&dist(x,att)<=2);
-  let dmg = Math.round((att.atk + rollN(6) + (o.flat || 0) + (commandSupport?2:0)) * (o.mult || 1) * (crit ? 1.5 : 1));
+  const reportBase = { attackerId: att.id, attacker: att.name || att.type || 'Unknown attacker', weapon, targetId: tgt.id, target: tgt.name || tgt.type || 'Target', targetPlayerId: tgt.playerId || null, attackStrength: preview.attackStrength, defenseStrength: preview.defenseStrength, attackerClass: preview.attackerClass, defenderClass: preview.defenderClass, flankers: preview.flankers, supporters: preview.supporters, verdict: preview.verdict, shieldBefore: tgt.shield || 0, hullBefore: tgt.hp || 0 };
+  if (!hit) {
+    if (att.id && att.hp > 0) Combat.gainCombatXp(att, 1);
+    const report = { ...reportBase, damage: 0, shieldLost: 0, hullLost: 0, shieldRemaining: tgt.shield || 0, hullRemaining: tgt.hp || 0, critical: false, missed: true, retreatAdvisable: (tgt.hp || 0) < (tgt.maxHp || 1) * .45 || (tgt.shield || 0) < (tgt.maxShield || 1) * .2 };
+    fx(g, 'combatReport', report); return { hit: false, dmg: 0, preview, report };
+  }
+  const mult = Combat.strengthMultiplier(preview.attackStrength, preview.defenseStrength)
+    * (targetKind === 'colony' || targetKind === 'turret' ? Combat.cityDamageMultiplier(att) : 1);
+  let dmg = Math.max(1, Math.round((att.atk + rollN(6) + (o.flat || 0)) * (o.mult || 1) * mult * (crit ? 1.5 : 1)));
   if (att.owner !== 'terran') dmg = Math.round(dmg * (DIFF[g.diff] || 1));
-  if (tgt.fort) dmg = Math.round(dmg * (tgt.fort >= 3 ? .55 : .75));
-  const before={shield:Number(tgt.shield)||0,hp:Number(tgt.hp)||0};
+  const before = { shield: Number(tgt.shield) || 0, hp: Number(tgt.hp) || 0 };
   applyDamage(tgt, dmg, (o.pierce || 0) + (att.owner === 'terran' && hasTech(g, 'sing', att.playerId) ? .5 : 0));
-  const detail=tgt.lastDamage||{};
-  const report={attackerId:att.id,attacker:att.name||att.type||'Unknown attacker',weapon,targetId:tgt.id,target:tgt.name||tgt.type||'Target',targetPlayerId:tgt.playerId||null,damage:dmg,shieldLost:detail.shieldAbsorbed||0,hullLost:detail.amount||0,shieldRemaining:Number(tgt.shield)||0,hullRemaining:Number(tgt.hp)||0,shieldBefore:before.shield,hullBefore:before.hp,critical:crit,commandSupport,retreatAdvisable:(Number(tgt.hp)||0)<(Number(tgt.maxHp)||1)*.45||(Number(tgt.shield)||0)<(Number(tgt.maxShield)||1)*.2};
-  fx(g,'combatReport',report);
-  return { hit: true, crit, dmg, report };
+  const detail = tgt.lastDamage || {};
+  if (att.id && att.hp > 0) Combat.gainCombatXp(att, 2);
+  if (tgt.id && tgt.hp > 0 && targetKind === 'fleet') Combat.gainCombatXp(tgt, 1);
+  const report = { ...reportBase, damage: dmg, shieldLost: detail.shieldAbsorbed || 0, hullLost: detail.amount || 0, shieldRemaining: Number(tgt.shield) || 0, hullRemaining: Number(tgt.hp) || 0, shieldBefore: before.shield, hullBefore: before.hp, critical: crit, commandSupport: preview.supporters > 0, retreatAdvisable: (Number(tgt.hp) || 0) < (Number(tgt.maxHp) || 1) * .45 || (Number(tgt.shield) || 0) < (Number(tgt.maxShield) || 1) * 2 / 10 };
+  fx(g, 'combatReport', report);
+  return { hit: true, crit, dmg, preview, report };
+}
+/* 12.38.0 counterattack, Civ rules: a defender answers only inside its
+   own range — melee cannot answer ranged fire from 2+ hexes, ranged
+   caught in melee answers weakly, cities answer with a turret. */
+function counterAttack(g, defender, attacker, opts = {}) {
+  if (!defender || defender.hp <= 0 || !attacker || attacker.hp <= 0) return null;
+  const d = dist(defender, attacker);
+  if (opts.turret) {
+    const t = opts.turret;
+    if (!t.operational || d > t.range) return null;
+    const dmg = Math.max(1, Math.round(t.atk * .5 * Combat.turretDamageVs(t, attacker)));
+    const before = { shield: attacker.shield || 0, hp: attacker.hp || 0 };
+    applyDamage(attacker, dmg);
+    if (t.site) { const up = Combat.gainCombatXp(t.site, 2); if (up.promoted) log(g, `${t.label} at ${t.colonyName} is promoted (rank ${up.rank}): +1 attack.`, 'combat'); }
+    fx(g, 'attack', { from: { q: t.q, r: t.r }, to: { q: attacker.q, r: attacker.r }, dmg, hit: true, owner: t.ownerFaction || 'terran', kind: 'turret', target: attacker.id });
+    log(g, `${t.colonyName}'s ${t.label} answers: ${dmg} damage to ${attacker.name}.`, 'combat');
+    return { dmg, by: t.label, before };
+  }
+  const rng = defender.range || 1;
+  if (d > rng || !(defender.atk > 0)) return null;
+  const backStr = Combat.attackStrength(g, defender, attacker).strength;
+  const myDef = Combat.defenseStrength(g, attacker, defender).strength;
+  const rangedCaught = Combat.unitClass(defender) === 'ranged' && d <= 1 ? .6 : 1;
+  const back = Math.max(1, Math.round((defender.atk * .5 + rollN(4)) * Combat.strengthMultiplier(backStr, myDef) * rangedCaught * (defender.owner !== 'terran' ? (DIFF[g.diff] || 1) : 1)));
+  const before = { shield: attacker.shield || 0, hp: attacker.hp || 0 };
+  applyDamage(attacker, back); const detail = attacker.lastDamage || {};
+  Combat.gainCombatXp(defender, 2);
+  fx(g, 'combatReport', { attackerId: defender.id, attacker: defender.name || defender.type || 'Hostile vessel', weapon: defender.weaponName || 'Return-fire battery', targetId: attacker.id, target: attacker.name || attacker.type || 'Your ship', damage: back, shieldLost: detail.shieldAbsorbed || 0, hullLost: detail.amount || 0, shieldRemaining: attacker.shield || 0, hullRemaining: attacker.hp || 0, shieldBefore: before.shield, hullBefore: before.hp, counter: true, retreatAdvisable: (attacker.hp || 0) < (attacker.maxHp || 1) * .45 });
+  fx(g, 'attack', { from: { q: defender.q, r: defender.r }, to: { q: attacker.q, r: attacker.r }, dmg: back, hit: true, owner: defender.owner || defender.faction, kind: 'return', target: attacker.id });
+  log(g, `${defender.name} returns fire: ${back} damage to ${attacker.name}.`, 'combat');
+  return { dmg: back, by: defender.name, before };
 }
 const isHostile = (g, fid) => fid === 'choir' || fid === 'leviathan' || (g.factions[fid] && g.factions[fid].stance === 0);
 
@@ -1161,6 +1208,7 @@ function ensureBuildingSites(g, c) {
           !g.strongholds.some(x => x.q === h.q && x.r === h.r); });
     if (!spot) continue;
     const entry = { id, q: spot.q, r: spot.r, level: Math.max(1, Number(c.buildingLevels?.[id]) || 1) };
+    Combat.ensureTurret(entry, entry.level); /* 12.38.0 turret HP/XP pool */
     c.buildingSites.push(entry); taken.add(key(spot.q, spot.r)); have.add(id);
     const t = g.tiles[key(spot.q, spot.r)];
     if (t) t.cityBuilding = { cityId: c.id, buildingId: id, level: entry.level, ownerPid: c.ownerPid || null, ownerFaction: c.ownerFaction || null };
@@ -1438,7 +1486,7 @@ function act(g, p, type, a = {}, opts = {}) { // opts is server-internal only: s
     c.buildingLevels=c.buildingLevels||{}; const level=Math.max(1,Number(c.buildingLevels[id])||1); if(level>=5)throw Error('This building has reached maximum level 5 (four upgrade stages, Stage IV complete).');
     const factor=.65*level, cost={credits:Math.ceil((b.credits||0)*factor),alloys:Math.ceil((b.alloys||0)*factor),crystals:Math.ceil((b.crystals||0)*factor)};
     pay(g,{...cost,_disc:1}); c.buildingLevels[id]=level+1;
-    const site=(c.buildingSites||[]).find(x=>x.id===id); if(site){site.level=level+1;const t=g.tiles[key(site.q,site.r)];if(t?.cityBuilding)t.cityBuilding.level=level+1;}
+    const site=(c.buildingSites||[]).find(x=>x.id===id); if(site){const oldTurretMax=site.maxHp||0;site.level=level+1;const rec=Combat.ensureTurret(site,level+1);if(rec&&site.hp>0)site.hp=Math.min(rec.maxHp,site.hp+Math.max(0,rec.maxHp-oldTurretMax));const t=g.tiles[key(site.q,site.r)];if(t?.cityBuilding)t.cityBuilding.level=level+1;}
     const oldMax=c.maxHp||0;c.maxHp=colonyMaxHp(g,c);c.hp=Math.min(c.maxHp,c.hp+Math.max(0,c.maxHp-oldMax)); computeVisible(g); log(g,`${p.name} upgrades ${b.name} in ${c.name} to level ${level+1}.`,'econ'); fx(g,'build',{q:site?.q??c.q,r:site?.r??c.r,name:`${b.name} · LEVEL ${level+1}`,color:p.color}); return {level:level+1};
   }
   if (type === 'cityUpgrade') {
@@ -1535,6 +1583,7 @@ function act(g, p, type, a = {}, opts = {}) { // opts is server-internal only: s
     const res = SF.dijkstra(moving, costFn(g, moving), moving.mp), path = SF.pathTo(res, moving, goal);
     if (!path) throw Error('Out of range or blocked. Check this unit’s movement points and the terrain.');
     const cost = res.cost.get(key(goal.q, goal.r)); moving.mp -= cost;
+    if (moving.fort || moving.orders?.fortified) { moving.fort = 0; if (moving.orders) { moving.orders.fortified = false; moving.orders.fortifyProgress = 0; if (moving.orders.mode === 'fortify') moving.orders.mode = 'none'; } } /* 12.38.0 fortify holds only while you hold */
     p.activeFleetId = moving.id;
     const from = { q: moving.q, r: moving.r }; moving.q = goal.q; moving.r = goal.r; g.fleets.filter(x=>x.embarkedOn===moving.id).forEach(x=>{x.q=moving.q;x.r=moving.r;});
     path.forEach(s => explore(g, s.q, s.r, moving.vision, p.id));
@@ -1557,21 +1606,98 @@ function act(g, p, type, a = {}, opts = {}) { // opts is server-internal only: s
     if (nt && nt.t === 'beacon') log(g, `${p.name} reaches the Shattered Signal. The wreck hums. Investigate it.`, 'event');
     return { story: null };
   }
+  if (type === 'choosePromotion') {
+    /* 12.38.0 unit XP hook: combat earns XP, the captain chooses. */
+    const u = g.fleets.find(x => x.id === a.unitId && x.owner === 'terran' && x.playerId === p.id && x.hp > 0);
+    if (!u) throw Error('Select one of your operational units.');
+    if (!(u.pendingPromotion > 0)) throw Error(`${u.name} has no promotion ready. Earn XP in combat first.`);
+    const opt = Combat.promotionOptions(u).find(o => o.id === a.promotion);
+    if (!opt) throw Error('That promotion is not available to this unit class.');
+    u.promotions = u.promotions || []; u.promotions.push(opt.id); u.pendingPromotion--;
+    const oldMax = u.maxHp; refreshFleet(g, u);
+    if (opt.id === 'bulwark') u.hp = Math.min(u.maxHp, u.hp + Math.max(0, u.maxHp - oldMax));
+    log(g, `${u.name} is promoted: ${opt.name} — ${opt.desc}.`, 'sys');
+    fx(g, 'levelup', { q: u.q, r: u.r, name: u.name, promotion: opt.id });
+    return { promotion: opt.id, pendingPromotion: u.pendingPromotion };
+  }
+  if (type === 'setTurretTargeting') {
+    const c = g.colonies.find(x => x.id === a.colony && x.ownerPid === p.id);
+    if (!c) throw Error('Select one of your own cities.');
+    if (!Combat.TARGETING_MODES.includes(a.mode)) throw Error('Choose weakest, strongest, nearest or capital targeting.');
+    c.turretTargeting = a.mode;
+    log(g, `${c.name}'s turrets now target: ${a.mode}.`, 'sys');
+    return { colony: c.id, mode: a.mode };
+  }
   if (type === 'attack') {
-    const attacker = a.unitId || a.id ? g.fleets.find(x => x.id === (a.unitId || a.id) && x.owner === 'terran' && x.playerId === p.id && x.hp > 0 && !x.embarkedOn) : f;
+    const attacker = a.unitId ? g.fleets.find(x => x.id === a.unitId && x.owner === 'terran' && x.playerId === p.id && x.hp > 0 && !x.embarkedOn) : f;
     if (!attacker) throw Error('Select an operational ship before attacking.');
     if (attacker.unitDesign === 'settler') throw Error('Settler Convoys cannot attack. Escort them with combat units.');
+    if (!(attacker.atk > 0)) throw Error('This unit has no weapons. Escort it with a combat unit.');
     if (attacker.ap < 1) throw Error('This ship has no action points remaining.');
-    const tgt = a.kind === 'stronghold' ? g.strongholds.find(s => s.id === a.id) : a.kind === 'colony' ? g.colonies.find(c => c.id === a.id) : g.fleets.find(x => x.id === a.id && x.hp > 0 && (x.owner !== 'terran' || x.playerId !== p.id));
-    if (!tgt) throw Error('Target unavailable.'); if(tgt.noncombatant)throw Error('Civilian refugee convoys are noncombatants. Escort or rescue them instead.');
+    /* 12.38.0: a turret building is a unit-like target of its own —
+       kind 'turret', id '<colonyId>:<buildingId>'. */
+    let turretTarget = null, turretColony = null;
+    if (a.kind === 'turret') {
+      const [colonyId, buildingId] = String(a.id || '').split(':');
+      turretColony = g.colonies.find(c => c.id === colonyId);
+      if (turretColony) turretTarget = Combat.colonyTurrets(g, turretColony).find(t => t.id === buildingId) || null;
+      if (!turretTarget) throw Error('That turret is unavailable.');
+      if (turretTarget.hp <= 0) throw Error('That turret is already offline. It will repair if left alone.');
+    }
+    const tgt = turretTarget || (a.kind === 'stronghold' ? g.strongholds.find(s => s.id === a.id) : a.kind === 'colony' ? g.colonies.find(c => c.id === a.id) : g.fleets.find(x => x.id === a.id && x.hp > 0 && (x.owner !== 'terran' || x.playerId !== p.id)));
+    if (!tgt) throw Error('Target unavailable.'); if (tgt.noncombatant) throw Error('Civilian refugee convoys are noncombatants. Escort or rescue them instead.');
     const enemyPlayer = tgt.owner === 'terran' && tgt.playerId && tgt.playerId !== p.id;
-    const enemyColony = a.kind === 'colony'; const fid = tgt.owner || tgt.faction || tgt.ownerFaction;
+    const enemyColony = a.kind === 'colony' || a.kind === 'turret';
+    const colonyOwnerPid = turretColony ? turretColony.ownerPid : tgt.ownerPid;
+    const fid = tgt.owner || tgt.faction || tgt.ownerFaction || (turretColony && turretColony.ownerFaction);
+    if (enemyColony && colonyOwnerPid === p.id) throw Error('That is your own city.');
     const newWorldTarget = NewWorld.NEW_FACTIONS.includes(fid); /* 12.35.0: first strike on a New World power is a declaration — and remembered */
-    if (!newWorldTarget && (enemyPlayer ? playerRelation(g,p.id,tgt.playerId).status !== 'war' : enemyColony ? (tgt.ownerPid ? playerRelation(g,p.id,tgt.ownerPid).status !== 'war' : !isHostile(g,fid)) : !isHostile(g, fid))) throw Error(enemyPlayer || (enemyColony && tgt.ownerPid) ? 'You are not at war with that civilization.' : `That power is not at war with you.`);
-    if (newWorldTarget) NewWorld.onHostileAct(g, NW_HELPERS(), p, tgt);
+    if (!newWorldTarget && (enemyPlayer ? playerRelation(g, p.id, tgt.playerId).status !== 'war' : enemyColony ? (colonyOwnerPid ? playerRelation(g, p.id, colonyOwnerPid).status !== 'war' : !isHostile(g, fid)) : !isHostile(g, fid))) throw Error(enemyPlayer || (enemyColony && colonyOwnerPid) ? 'You are not at war with that civilization.' : `That power is not at war with you.`);
+    if (newWorldTarget) NewWorld.onHostileAct(g, NW_HELPERS(), p, turretColony || tgt);
     if (!vis.has(key(tgt.q, tgt.r))) throw Error('Target is hidden in the fog.');
-    if (dist(attacker, tgt) > attacker.range) throw Error(attacker.range > 1 ? 'Target is out of range (2 hexes).' : 'Target is out of range. Move adjacent first.');
-    attacker.ap--; if (enemyColony) { const hit=strike(g,attacker,tgt,{}); if(hit.hit){p.dmg+=hit.dmg;p.t.dmg+=hit.dmg;} fx(g,'attack',{from:{q:attacker.q,r:attacker.r},to:{q:tgt.q,r:tgt.r},dmg:hit.dmg,hit:hit.hit,crit:hit.crit,owner:'terran',color:p.color,kind:'cannon',target:tgt.id}); log(g,`${p.name} ${hit.hit?'strikes':'misses'} ${tgt.name}${hit.hit?' for '+hit.dmg:''}.`,'combat'); if(tgt.hp<=0)colonyDestroyed(g,tgt); return; } if (enemyPlayer) { const hit=strike(g,attacker,tgt,{}); if(hit.hit){p.dmg+=hit.dmg;p.t.dmg+=hit.dmg;} fx(g,'attack',{from:{q:attacker.q,r:attacker.r},to:{q:tgt.q,r:tgt.r},dmg:hit.dmg,hit:hit.hit,owner:'terran',color:p.color,kind:'laser',target:tgt.id}); log(g,`${p.name} attacks ${tgt.name}.`,'combat'); if(tgt.hp<=0)downFleet(g,tgt); return; } return doAttack(g, p, attacker, tgt, {});
+    if (dist(attacker, tgt) > attacker.range) throw Error(`Target is out of range (${attacker.range} hex${attacker.range > 1 ? 'es' : ''}). ${Combat.unitClass(attacker) === 'melee' ? 'Move adjacent first.' : 'Close to firing range first.'}`);
+    attacker.ap--;
+    if (a.kind === 'turret') {
+      const site = turretTarget.site;
+      const hit = strike(g, attacker, { ...turretTarget, name: `${turretColony.name}'s ${turretTarget.label}`, shield: 0, maxShield: 0, ev: 0 }, { targetKind: 'turret' });
+      if (hit.hit) { p.dmg += hit.dmg; p.t.dmg += hit.dmg; site.hp = Math.max(0, (site.hp ?? turretTarget.maxHp) - hit.dmg); }
+      fx(g, 'attack', { from: { q: attacker.q, r: attacker.r }, to: { q: tgt.q, r: tgt.r }, dmg: hit.dmg, hit: hit.hit, crit: hit.crit, owner: 'terran', color: p.color, kind: 'cannon', target: a.id });
+      log(g, `${attacker.name} ${hit.hit ? 'hits' : 'misses'} ${turretColony.name}'s ${turretTarget.label}${hit.hit ? ` for ${hit.dmg} (${site.hp}/${turretTarget.maxHp} HP)` : ''}.`, 'combat');
+      if (site.hp <= 0) { Combat.gainCombatXp(attacker, 6); log(g, `${turretColony.name}'s ${turretTarget.label} is OFFLINE. It repairs if the city is left alone.`, 'combat'); fx(g, 'destroy', { q: tgt.q, r: tgt.r, what: 'turret', id: a.id }); }
+      else if (hit.hit) { const back = counterAttack(g, turretTarget, attacker, { turret: { ...turretTarget, hp: site.hp } }); if (back && attacker.hp <= 0) downFleet(g, attacker); }
+      return;
+    }
+    if (enemyColony) {
+      const hit = strike(g, attacker, tgt, { targetKind: 'colony' });
+      if (hit.hit) {
+        p.dmg += hit.dmg; p.t.dmg += hit.dmg;
+        /* Walls first: half the damage also chews the strongest
+           operational turret, so besieging a city silences its guns. */
+        const guns = Combat.colonyTurrets(g, tgt).filter(t => t.operational).sort((x, y) => y.atk - x.atk);
+        if (guns.length && guns[0].site) {
+          guns[0].site.hp = Math.max(0, (guns[0].site.hp ?? guns[0].maxHp) - Math.ceil(hit.dmg / 2));
+          if (guns[0].site.hp <= 0) log(g, `${tgt.name}'s ${guns[0].label} is knocked OFFLINE by the bombardment.`, 'combat');
+        }
+      }
+      fx(g, 'attack', { from: { q: attacker.q, r: attacker.r }, to: { q: tgt.q, r: tgt.r }, dmg: hit.dmg, hit: hit.hit, crit: hit.crit, owner: 'terran', color: p.color, kind: 'cannon', target: tgt.id });
+      log(g, `${attacker.name} (${Combat.unitClass(attacker)} ${hit.preview?.attackStrength}) ${hit.hit ? 'strikes' : 'misses'} ${tgt.name} (city defense ${hit.preview?.defenseStrength})${hit.hit ? ' for ' + hit.dmg : ''}.`, 'combat');
+      if (tgt.hp <= 0) { Combat.gainCombatXp(attacker, 6); colonyDestroyed(g, tgt); return; }
+      /* City counter-strike: strongest operational turret in range. */
+      const gun = Combat.colonyTurrets(g, tgt).filter(t => t.operational && dist(attacker, t) <= t.range).sort((x, y) => y.atk - x.atk)[0];
+      if (gun) { const back = counterAttack(g, gun, attacker, { turret: gun }); if (back && attacker.hp <= 0) downFleet(g, attacker); }
+      return;
+    }
+    if (enemyPlayer) {
+      const hit = strike(g, attacker, tgt, {});
+      if (hit.hit) { p.dmg += hit.dmg; p.t.dmg += hit.dmg; }
+      fx(g, 'attack', { from: { q: attacker.q, r: attacker.r }, to: { q: tgt.q, r: tgt.r }, dmg: hit.dmg, hit: hit.hit, owner: 'terran', color: p.color, kind: 'laser', target: tgt.id });
+      log(g, `${attacker.name} attacks ${tgt.name}${hit.hit ? ' for ' + hit.dmg : ' and misses'}.`, 'combat');
+      if (tgt.hp <= 0) { Combat.gainCombatXp(attacker, 6); downFleet(g, tgt); return; }
+      const back = counterAttack(g, tgt, attacker);
+      if (back && attacker.hp <= 0) downFleet(g, attacker);
+      return;
+    }
+    return doAttack(g, p, attacker, tgt, {});
   }
   if (type === 'plantBeacon') {
     needAp(1); if (!['beacon_tender','engineer'].includes(f.unitDesign)) throw Error('A Beacon Tender or Engineer Corps unit is required.');
@@ -1601,7 +1727,7 @@ function act(g, p, type, a = {}, opts = {}) { // opts is server-internal only: s
     if(id==='extractor'&&!target.res)throw Error('Automated extractors must be built directly on a strategic resource node.');
     if(id==='sensorOutpost'&&!hasTech(g,'sensors',p.id))throw Error('Requires Deep Space Sensor Networks.');
     if(id==='antiCloak'&&!hasTech(g,'countercloak',p.id))throw Error('Requires Counter-Stealth Arrays.');
-    pay(g,{credits:def.credits||0,alloys:def.alloys||0,crystals:def.crystals||0,_disc:1}); f.ap--; target.structure={id,ownerPid:p.id,hp:80,level:1,createdTurn:g.turn,...(id==='extractor'?{mineType:({titanium:'Titanium Mine',helium:'Helium Extractor',xenocrystal:'Xenocrystal Mine','rare-earth':'Rare-Earth Mine'})[target.res]||'Resource Mine'}:{})};
+    pay(g,{credits:def.credits||0,alloys:def.alloys||0,crystals:def.crystals||0,_disc:1}); f.ap--; target.structure={id,ownerPid:p.id,hp:(Combat.turretStats(id,1)||{}).maxHp||80,maxHp:(Combat.turretStats(id,1)||{}).maxHp||80,xp:0,kills:0,level:1,createdTurn:g.turn,...(id==='extractor'?{mineType:({titanium:'Titanium Mine',helium:'Helium Extractor',xenocrystal:'Xenocrystal Mine','rare-earth':'Rare-Earth Mine'})[target.res]||'Resource Mine'}:{})};
     log(g,`${p.name} completes ${def.name} at ${target.sys?.n||`hex ${target.q},${target.r}`}.`,'econ'); fx(g,'build',{q:target.q,r:target.r,name:def.name,color:p.color}); computeTerritory(g); return;
   }
   if (type === 'diplomaticAction') {
@@ -1810,17 +1936,12 @@ function act(g, p, type, a = {}, opts = {}) { // opts is server-internal only: s
 function doAttack(g, p, f, tgt, o) {
   const isStrong = !!tgt.faction, name = tgt.name;
   const r = strike(g, f, tgt, o); if (r.hit && p) { p.dmg += r.dmg; p.t.dmg += r.dmg; }
-  fx(g, 'attack', { from: { q: f.q, r: f.r }, to: { q: tgt.q, r: tgt.r }, dmg: r.dmg, hit: r.hit, crit: r.crit, owner: 'terran', color: p.color, kind: o.kind || (f.domain === 'ground' ? 'cannon' : 'laser'), target: tgt.id });
-  log(g, `${p.name} ${r.hit ? (r.crit ? 'CRITS' : 'hits') : 'misses'} ${name}${r.hit ? ' for ' + r.dmg : ''}.`, 'combat');
-  if (tgt.hp <= 0) { if(f.commander){f.commander.commendations=f.commander.commendations||[];f.commander.commendations.push({turn:g.turn,title:isStrong?'Station Breaker':'Combat Victory'});f.commander.legend=(f.commander.legend||0)+5;if(tgt.name){f.commander.rivalries=f.commander.rivalries||[];if(!f.commander.rivalries.some(r=>r.name===tgt.name))f.commander.rivalries.push({name:tgt.name,turn:g.turn});f.commander.rivalries=f.commander.rivalries.slice(-4);}} if (isStrong) killStronghold(g, tgt, p); else killEnemy(g, tgt, p); return { story: `${p.name} destroys ${name}.` }; }
-  const rng = tgt.range || 1;
-  if (!o.noCounter && dist(f, tgt) <= rng) {
-    const back = Math.max(1, Math.round((tgt.atk * .5 + rollN(4)) * (DIFF[g.diff] || 1) * (f.fort ? (f.fort >= 3 ? .55 : .75) : 1)));
-    const before={shield:f.shield||0,hp:f.hp||0};applyDamage(f, back);const detail=f.lastDamage||{};
-    fx(g,'combatReport',{attackerId:tgt.id,attacker:tgt.name||tgt.type||'Hostile vessel',weapon:tgt.weaponName||(({drone:'Pulse stingers',spitter:'Corrosive plasma',brood:'Bio-plasma projector',raider:'Particle repeaters',corsair:'Heavy particle cannons',patrol:'Helix beam array',leviathan:'Void-energy lance',frigate:'Ion cannon battery',missile_frigate:'Guided missile salvo',destroyer:'Heavy railguns',cruiser:'Plasma lance battery',carrier:'Strike-craft wing',battleship:'Heavy spinal cannon',dreadnought:'Siege beam array'})[String(tgt.type||tgt.design||'').toLowerCase()]||'Return-fire battery'),targetId:f.id,target:f.name||f.type||'Your ship',damage:back,shieldLost:detail.shieldAbsorbed||0,hullLost:detail.amount||0,shieldRemaining:f.shield||0,hullRemaining:f.hp||0,shieldBefore:before.shield,hullBefore:before.hp,retreatAdvisable:(f.hp||0)<(f.maxHp||1)*.45||(f.shield||0)<(f.maxShield||1)*.2});
-    fx(g, 'attack', { from: { q: tgt.q, r: tgt.r }, to: { q: f.q, r: f.r }, dmg: back, hit: true, owner: tgt.owner || tgt.faction, kind: 'return', target: f.id });
-    log(g, `${name} returns fire: ${back} damage to ${p.name}.`, 'combat');
-    if (f.hp <= 0) downFleet(g, f);
+  fx(g, 'attack', { from: { q: f.q, r: f.r }, to: { q: tgt.q, r: tgt.r }, dmg: r.dmg, hit: r.hit, crit: r.crit, owner: 'terran', color: p.color, kind: o.kind || (f.domain === 'ground' ? 'cannon' : 'laser'), target: tgt.id, attackStrength: r.preview?.attackStrength, defenseStrength: r.preview?.defenseStrength });
+  log(g, `${f.name} (${Combat.unitClass(f)} ${r.preview?.attackStrength}) ${r.hit ? (r.crit ? 'CRITS' : 'hits') : 'misses'} ${name} (defense ${r.preview?.defenseStrength})${r.hit ? ' for ' + r.dmg : ''}.`, 'combat');
+  if (tgt.hp <= 0) { Combat.gainCombatXp(f, 6); if(f.commander){f.commander.commendations=f.commander.commendations||[];f.commander.commendations.push({turn:g.turn,title:isStrong?'Station Breaker':'Combat Victory'});f.commander.legend=(f.commander.legend||0)+5;if(tgt.name){f.commander.rivalries=f.commander.rivalries||[];if(!f.commander.rivalries.some(r=>r.name===tgt.name))f.commander.rivalries.push({name:tgt.name,turn:g.turn});f.commander.rivalries=f.commander.rivalries.slice(-4);}} if (isStrong) killStronghold(g, tgt, p); else killEnemy(g, tgt, p); return { story: `${p.name} destroys ${name}.` }; }
+  if (!o.noCounter) {
+    const back = counterAttack(g, tgt, f);
+    if (back && f.hp <= 0) downFleet(g, f);
   }
 }
 
@@ -1917,7 +2038,27 @@ function publicState(g, extra = {}) {
   const vis = visSet(g), tiles = {};
   for (const k in g.explored) {
     const t = g.tiles[k]; if (!t) continue;
-    const o = { t: t.t }; if (t.gal != null) o.gal = t.gal; if (t.deepVoid) o.deepVoid = true; if (t.shoal != null) o.shoal = t.shoal; if (t.rim) o.rim = true; if(t.region)o.region=t.region; if (t.sys) o.s = t.sys; if (t.own) o.o = t.own; if (t.a) o.a = t.ak || 1; if (t.rich !== undefined) o.r = t.rich; if (t.res) { o.res = t.res; o.resStock = t.resStock ?? 36; } if(t.buildable===false)o.buildable=false; if(t.rushUntil>=g.turn)o.rush=true; if(t.refugee)o.refugee=true; if (t.hazard) o.h = t.hazard; if(t.mine)o.mine={...t.mine}; if(t.defense)o.defense={...t.defense}; if(t.structure)o.structure={...t.structure}; if(t.cityBuilding)o.cityBuilding={...t.cityBuilding}; if(t.infrastructure)o.infrastructure={...t.infrastructure}; if(t.special&&(t.special.discovered||g.players.some(p=>hasTech(g,'gravmap',p.id)&&vis.has(k))))o.special={kind:t.special.kind,discovered:!!t.special.discovered,detected:!t.special.discovered}; if(t.mystery?.stage>0)o.mystery={...t.mystery}; if(t.bloomed)o.bloomed=true; if(t.slag)o.slag=true; if(t.mycelial)o.mycelial=true; if(t.newWorldMystery)o.newWorldMystery=t.newWorldMystery; tiles[k] = o;
+    const o = { t: t.t }; if (t.gal != null) o.gal = t.gal; if (t.deepVoid) o.deepVoid = true; if (t.shoal != null) o.shoal = t.shoal; if (t.rim) o.rim = true; if(t.region)o.region=t.region; if (t.sys) o.s = t.sys; if (t.own) o.o = t.own; if (t.a) o.a = t.ak || 1; if (t.rich !== undefined) o.r = t.rich; if (t.res) { o.res = t.res; o.resStock = t.resStock ?? 36; } if(t.buildable===false)o.buildable=false; if(t.rushUntil>=g.turn)o.rush=true; if(t.refugee)o.refugee=true; if (t.hazard) o.h = t.hazard; if(t.mine)o.mine={...t.mine}; if(t.defense)o.defense={...t.defense}; if(t.structure)o.structure={...t.structure}; if(t.cityBuilding){o.cityBuilding={...t.cityBuilding};const _tc=g.colonies.find(c=>c.id===t.cityBuilding.cityId);const _ts=_tc&&( _tc.buildingSites||[]).find(x=>x.id===t.cityBuilding.buildingId);const _tr=_ts&&Combat.ensureTurret(_ts,_ts.level);if(_tr)o.cityBuilding.turret={..._tr,site:undefined,targeting:_tc.turretTargeting||'weakest'};} if(t.infrastructure)o.infrastructure={...t.infrastructure}; if(t.special&&(t.special.discovered||g.players.some(p=>hasTech(g,'gravmap',p.id)&&vis.has(k))))o.special={kind:t.special.kind,discovered:!!t.special.discovered,detected:!t.special.discovered}; if(t.mystery?.stage>0)o.mystery={...t.mystery}; if(t.bloomed)o.bloomed=true; if(t.slag)o.slag=true; if(t.mycelial)o.mycelial=true; if(t.newWorldMystery)o.newWorldMystery=t.newWorldMystery; tiles[k] = o;
+  }
+  /* 12.38.0 server-computed combat previews: the phone shows exactly
+     the strength/odds the server will resolve with. */
+  const combatPreviews = [];
+  for (const att of g.fleets.filter(f => f.owner === 'terran' && f.hp > 0 && !f.embarkedOn && (f.atk || 0) > 0)) {
+    const owner = g.players.find(x => x.id === att.playerId);
+    const agi = owner ? owner.stats.agi : 0;
+    const push = (tgt, kind) => { if (combatPreviews.length < 240 && dist(att, tgt) <= (att.range || 1) && vis.has(key(tgt.q, tgt.r))) combatPreviews.push(Combat.combatPreview(g, att, tgt, kind, { agi })); };
+    for (const foe of g.fleets) {
+      if (foe.hp <= 0 || foe.embarkedOn || foe.noncombatant) continue;
+      const hostileFoe = foe.owner !== 'terran' ? isHostile(g, foe.owner) : (foe.playerId !== att.playerId && playerRelation(g, att.playerId, foe.playerId).status === 'war');
+      if (hostileFoe) push(foe, 'fleet');
+    }
+    for (const sh of g.strongholds) if (isHostile(g, sh.faction)) push(sh, 'stronghold');
+    for (const c of g.colonies) {
+      const hostileCity = c.ownerPid ? (c.ownerPid !== att.playerId && playerRelation(g, att.playerId, c.ownerPid).status === 'war') : isHostile(g, c.ownerFaction);
+      if (!hostileCity) continue;
+      push(c, 'colony');
+      for (const t of Combat.colonyTurrets(g, c)) if (t.hp > 0) push({ ...t, name: `${c.name}'s ${t.label}`, shield: 0 }, 'turret');
+    }
   }
   const inc = g.empire.income || {};
   const totals = { ...g.empire }; if(g.players.length){ for(const k of ['credits','alloys','crystals','food','influence']) totals[k]=g.players.reduce((n,p)=>n+((p.civ&&p.civ.resources&&p.civ.resources[k])||0),0); totals.research=g.players.reduce((n,p)=>n+(p.research||0),0); }
@@ -1926,7 +2067,7 @@ function publicState(g, extra = {}) {
     scene: g.scene, story: g.story, objective: g.objective, headline: g.headline,
     doom: { turn: g.doom.turn, left: Math.max(0, g.doom.turn - g.turn), spawned: g.doom.spawned, defeated: g.doom.defeated },
     empire: { ...totals, income: inc }, techs: Object.fromEntries(Object.entries(TECHS).map(([id, t]) => [id, { ...t, cost: techCost(g, id), desc: t.final ? t.desc.replace('9', String(finalReq(g))) : t.desc, owned: hasTech(g,id) || g.players.some(p=>hasTech(g,id,p.id)), available: techAvailable(g,id) || g.players.some(p=>techAvailable(g,id,p.id)) }])),
-    builds: BUILD, buildingRules: BUILDING_RULES, unitRoster: Object.fromEntries(Object.entries(UNIT_PRODUCTION).filter(([id])=>id!=='miner')), commanderSkills: COMMANDER_SKILLS, beacons: (g.beacons||[]).map(b=>({...b,connected:g.colonies.some(c=>c.ownerPid===b.ownerPid&&dist(c,b)<=4)||(g.beacons||[]).some(x=>x!==b&&x.ownerPid===b.ownerPid&&dist(x,b)<=6)})), citySpecialties: CITY_SPECIALTIES, civEdicts: CIV_EDICTS, wonderDefs: WONDERS, refits: REFIT, shipDesigns: SHIP_DESIGNS, groundUnits: GROUND_UNITS, wonders: g.wonders, ach: g.ach, achDefs: ACH, kinds: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.name])),
+    builds: BUILD, buildingRules: BUILDING_RULES, turretDefs: Combat.TURRETS, promotionDefs: Combat.PROMOTIONS, targetingModes: Combat.TARGETING_MODES, combatPreviews, unitRoster: Object.fromEntries(Object.entries(UNIT_PRODUCTION).filter(([id])=>id!=='miner')), commanderSkills: COMMANDER_SKILLS, beacons: (g.beacons||[]).map(b=>({...b,connected:g.colonies.some(c=>c.ownerPid===b.ownerPid&&dist(c,b)<=4)||(g.beacons||[]).some(x=>x!==b&&x.ownerPid===b.ownerPid&&dist(x,b)<=6)})), citySpecialties: CITY_SPECIALTIES, civEdicts: CIV_EDICTS, wonderDefs: WONDERS, refits: REFIT, shipDesigns: SHIP_DESIGNS, groundUnits: GROUND_UNITS, wonders: g.wonders, ach: g.ach, achDefs: ACH, kinds: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.name])),
     classes: Object.fromEntries(Object.entries(CLASSES).map(([k, v]) => [k, { role: v.role, ship: v.ship, ability: v.ability, hp: v.hp, shield: v.shield, atk: v.atk, move: v.move }])),
     factions: Object.values(g.factions).filter(f => !FACTIONS[f.id].hidden && (!FACTIONS[f.id].gal || f.met)).map(f => { /* 12.35.0: New World powers hidden until contact */
       const fl = g.fleets.filter(x => x.owner === f.id && x.hp > 0).length, bs = g.strongholds.filter(s => s.faction === f.id).length;
@@ -1935,8 +2076,8 @@ function publicState(g, extra = {}) {
     relicDefs: RELICS,
     rivals: ['choir','syndicate','helix'].map(fid=>{const cities=g.colonies.filter(c=>c.ownerFaction===fid),ai=g.factions[fid].aiCiv||{techs:[]},tiles=Object.values(g.tiles).filter(t=>t.own===fid).length;return{id:fid,name:g.factions[fid].name,color:g.factions[fid].color,cities:cities.length,tiles,techs:(ai.techs||[]).length,score:cities.reduce((n,c)=>n+(c.pop||1)*10+(c.buildings||[]).length*15+(c.capital?50:0),0)+(ai.techs||[]).length*25+tiles*2+g.fleets.filter(f=>f.owner===fid&&f.hp>0).length*10,stance:STANCE[g.factions[fid].stance]};}),
     players: g.players.map(p => { const f = fleetOf(g, p), ownCities=g.colonies.filter(c=>c.ownerPid===p.id), settler=g.fleets.find(x=>x.owner==='terran'&&x.playerId===p.id&&x.unitDesign==='settler'&&x.hp>0), candidates=!ownCities.length&&settler?Object.values(g.tiles).filter(t=>t.t==='system'&&g.explored[key(t.q,t.r)]&&!g.colonies.some(c=>c.q===t.q&&c.r===t.r)&&(!t.own||t.own==='terran'||t.own===`player:${p.id}`)&&!g.strongholds.some(x=>x.q===t.q&&x.r===t.r)&&!g.fleets.some(x=>x!==settler&&x.hp>0&&x.q===t.q&&x.r===t.r)&&dist(settler,t)<=7):[], settlementHint=candidates.map(t=>{const nodes=Object.values(g.tiles).filter(x=>x.res&&['system','asteroid'].includes(x.t)&&dist(x,t)<=3);return{tile:t,nodes,score:nodes.length*10+new Set(nodes.map(x=>x.res)).size*7-dist(settler,t)};}).sort((a,b)=>b.score-a.score)[0], tree = Object.fromEntries(Object.entries(TECHS).map(([id, t]) => [id, { ...t, cost: techCost(g, id), desc: t.final ? t.desc.replace('9', String(finalReq(g))) : t.desc, owned: hasTech(g, id, p.id), available: techAvailable(g, id, p.id) }])); return { settlementHint:settlementHint?{name:settlementHint.tile.sys?.n||'Unknown System',q:settlementHint.tile.q,r:settlementHint.tile.r,nearbyNodes:settlementHint.nodes.length,resources:[...new Set(settlementHint.nodes.map(x=>x.res))]}:null, civ: { ...p.civ, resources: Object.fromEntries(Object.entries(p.civ.resources||{}).map(([k,v])=>[k,Math.round(Number(v)||0)])), fleetUpkeep: p.fleetUpkeep ? { ...p.fleetUpkeep } : { warships:0, allowance:0, excess:0, credits:0, alloys:0, crystals:0 }, stockpiles: { ...p.civ.stockpiles }, cities: g.colonies.filter(c => c.ownerPid === p.id).length, population: g.colonies.filter(c => c.ownerPid === p.id).reduce((n,c)=>n+(c.pop||1),0), territory:Object.values(g.tiles).filter(t=>t.own===`player:${p.id}`).length, score: civilizationScore(g,p.id), era: civilizationEra(g,p.id), edict: p.civ.edict && p.civ.edict.expires >= g.turn ? { ...p.civ.edict, name: CIV_EDICTS[p.civ.edict.id]?.name || p.civ.edict.id, desc: CIV_EDICTS[p.civ.edict.id]?.desc || '' } : null, nextEdictTurn: Math.max(g.turn, (p.civ.lastEdictTurn || 0) + 2) }, relations: g.players.filter(x => x.id !== p.id).map(x => ({ id:x.id, name:x.name, status:playerRelation(g,p.id,x.id).status, proposer:playerRelation(g,p.id,x.id).proposer || null })), captain: Progression.publicCaptain(p), loot: p.loot || [], heroCreated: !!p.heroCreated, techs: p.techs, researching: p.researching, research: p.research, researchIncome: p.researchIncome || 0, fleetUpkeep: p.fleetUpkeep ? { ...p.fleetUpkeep } : { warships:0, allowance:0, excess:0, credits:0, alloys:0, crystals:0 }, diplomacyAP:p.civ.diplomacyAP||0, diplomacyIncome:p.civ.diplomacyIncome||0, discoveries:(g.discoveries||[]).filter(d=>d.pid===p.id), mysteries:(g.mysteries||[]).filter(m=>m.discovered), techTree: tree, advisor: Advisor.recommend(g,p), settleSites: settlementSites(g,p), directives: Directives.view(g,p), crew: Crew.view(g,p), training: Training.view(g,p), pacing: Pacing.view(g,p,paceX), personality: Personality.view(g,p), readiness: Advisor.readiness(g,p), researchQueue: (p.researchQueue||[]).slice(), unitAvailability:Object.fromEntries(Object.keys(UNIT_PRODUCTION).map(id=>[id,unitAvailability(g,p,id)])), home: (g.colonies.find(c => c.ownerPid === p.id) || {}).id || null, mods: p.mods, founded: p.founded, dmg: p.dmg, score: p.kills * 10 + p.founded * 30 + Math.round(p.dmg / 5) + p.level * 20 + (p.bonus || 0), id: p.id, name: p.name, class: p.class, role: p.role, level: p.level, xp: p.xp, xpNext: p.level * 100, color: p.color, ready: p.ready, energy: p.energy, maxEnergy: p.maxEnergy, fleetId: f ? f.id : null, exploration: p.exploration || {surveys:0,discoveries:0}, galacticStats:p.galacticStats||{}, contract:p.contract?{...p.contract,optional:{...p.contract.optional}}:null, unlocks:p.unlocks||[], kills: p.kills, down: !f || f.hp <= 0, stats: p.stats, ability: CLASSES[p.class].ability }; }),
-    fleets: g.fleets.filter(f => !f.embarkedOn).filter(f => f.hp > 0 || f.owner === 'terran').filter(f => f.owner === 'terran' || f.owner === 'leviathan' || (vis.has(key(f.q, f.r)) && (!f.cloak || g.players.some(p=>hasTech(g,'countercloak',p.id)&&dist(p,f)<=4)))).map(f => {const sensorTier=g.players.reduce((n,p)=>Math.max(n,hasTech(g,'countercloak',p.id)?4:hasTech(g,'gravmap',p.id)?3:hasTech(g,'sensors',p.id)?2:1),0),identified=f.owner==='terran'||f.owner==='leviathan'||sensorTier>=2,classified=f.owner==='terran'||f.owner==='leviathan'||sensorTier>=3;return ({ id: f.id, owner: identified?f.owner:'unknown', type: classified?f.type:'unknown', unitType: classified?(f.type && UNITS[f.type] ? f.type : null):null, contactLevel:identified?(classified?3:2):1, design: classified?(f.design || (!f.unitDesign && f.owner === 'terran' && f.id === `f${f.playerId}` ? `flagship_${String(f.cls || 'vanguard').toLowerCase()}` : null)):null, unitDesign: classified?(f.unitDesign||null):null, domain: classified?(f.domain||'space'):'unknown', name: identified?f.name:'Unidentified Contact', q: f.q, r: f.r, hp: identified?f.hp:null, maxHp: identified?f.maxHp:null, shield: identified?f.shield:null, maxShield: identified?f.maxShield:null, atk: classified?f.atk:null, move: classified?f.move:null, mp: f.owner==='terran'?f.mp:null, ap: f.owner==='terran'?f.ap:null, vision: null, range: classified?f.range:null, phase:f.phase||1, playerId: f.playerId, selected: !!(f.playerId && g.players.some(p => p.id === f.playerId && (p.activeFleetId || p.fleetId) === f.id)), cls: f.cls, cloak: f.cloak, stun: f.stun, fort: f.fort, noncombatant:!!f.noncombatant,cargoCapacity:f.cargoCapacity||0,shipUpgrades:f.shipUpgrades||{},cargo:(f.cargo||[]).slice(),cargoCount:(f.cargo||[]).length,cargoManifest:(f.cargo||[]).map(id=>g.fleets.find(u=>u.id===id)).filter(Boolean).map(u=>({id:u.id,name:u.name,unitDesign:u.unitDesign,hp:u.hp,maxHp:u.maxHp})), infected:!!f.infected, gal:f.gal ?? (g.tiles[key(f.q,f.r)]?.gal ?? 0), dormant:!!f.dormant, monster:!!f.monster, orders:f.owner==='terran'&&f.playerId?{mode:f.orders?.mode||'none',target:f.orders?.target||null,engage:!!f.orders?.engage,targetId:f.orders?.targetId||null,fortifyProgress:f.orders?.fortifyProgress||0,fortified:!!f.orders?.fortified,route:(f.orders?.route||[]).map(t=>({q:t.q,r:t.r}))}:null, relics: f.relics || [], nem: f.nem ? { rank: f.nem.rank, grudge: f.nem.grudgeName } : null, title: f.title, commander: f.commander ? {...f.commander,skills:{...(f.commander.skills||{})},scars:(f.commander.scars||[]).slice(-4),commendations:(f.commander.commendations||[]).slice(-5),rivalries:(f.commander.rivalries||[]).slice(-4)} : null });}),
-    colonies: g.colonies.map(c => { const growthRequired = 4 + Math.floor(Math.max(0, (c.pop || 1) - 1) / 3) * 2; const tier=Math.max(1,Math.min(6,Number(c.tier)||1)), territoryRadius=Math.min(3,(c.capital?2:1)+Math.floor((tier-1)/2)); const populationCap=5+(c.capital?2:0)+((c.buildings||[]).includes('housing')?3+Math.max(0,(c.buildingLevels?.housing||1)-1):0)+((c.buildings||[]).includes('biosphere')?2+Math.max(0,(c.buildingLevels?.biosphere||1)-1):0)+(tier-1)*2; return { id: c.id, name: c.name, q: c.q, r: c.r, kind: c.kind, planetPerk:c.planetPerk||null, pop: c.pop, tier, tierName:['','Orbital Space Station','Planetary Colony','Planetary City','Metropolis','Megalopolis','Planetopia'][tier], developmentStage:['','space_station','colony','city','metropolis','megalopolis','planetopia'][tier], stageDescription:['','Orbital infrastructure and a protected landing platform.','Permanent planetary settlement and habitat network.','A growing planetary city with civic districts.','A major metropolitan world with advanced infrastructure.','A planet-spanning megalopolis.','Planetopia: a fully integrated ecumenopolis world.'][tier], growth: c.growth || 0, growthRequired, populationCap, territoryRadius, districtSlots: Math.min(16,(c.capital?7:6)+Math.floor((c.pop||1)/3)+(tier-1)*2), nextTierPop: tier<6 ? [0,1,3,5,7,9,10][tier+1] : null, hp: c.hp, maxHp: c.maxHp, relics: c.relics || [], buildings: c.buildings, buildingLevels:c.buildingLevels||{}, buildingSites:(c.buildingSites||[]).map(site=>({...site,role:BUILDING_RULES[site.id]?.role||'civic',upgradeStage:Math.max(0,(site.level||1)-1)})), production:c.lastProduction||{credits:0,alloys:0,crystals:0,food:0,research:0,influence:0,deposits:{}}, wonders: c.wonders || [], capital: c.capital, founder: c.founder, ownerPid: c.ownerPid || null, ownerFaction: c.ownerFaction || null, specialty: c.specialty || 'balanced', specialtyChangedTurn: c.specialtyChangedTurn || 0, queue: c.queue || [] }; }),
+    fleets: g.fleets.filter(f => !f.embarkedOn).filter(f => f.hp > 0 || f.owner === 'terran').filter(f => f.owner === 'terran' || f.owner === 'leviathan' || (vis.has(key(f.q, f.r)) && (!f.cloak || g.players.some(p=>hasTech(g,'countercloak',p.id)&&dist(p,f)<=4)))).map(f => {const sensorTier=g.players.reduce((n,p)=>Math.max(n,hasTech(g,'countercloak',p.id)?4:hasTech(g,'gravmap',p.id)?3:hasTech(g,'sensors',p.id)?2:1),0),identified=f.owner==='terran'||f.owner==='leviathan'||sensorTier>=2,classified=f.owner==='terran'||f.owner==='leviathan'||sensorTier>=3;return ({ id: f.id, owner: identified?f.owner:'unknown', type: classified?f.type:'unknown', unitType: classified?(f.type && UNITS[f.type] ? f.type : null):null, contactLevel:identified?(classified?3:2):1, design: classified?(f.design || (!f.unitDesign && f.owner === 'terran' && f.id === `f${f.playerId}` ? `flagship_${String(f.cls || 'vanguard').toLowerCase()}` : null)):null, unitDesign: classified?(f.unitDesign||null):null, domain: classified?(f.domain||'space'):'unknown', name: identified?f.name:'Unidentified Contact', q: f.q, r: f.r, hp: identified?f.hp:null, maxHp: identified?f.maxHp:null, shield: identified?f.shield:null, maxShield: identified?f.maxShield:null, atk: classified?f.atk:null, move: classified?f.move:null, mp: f.owner==='terran'?f.mp:null, ap: f.owner==='terran'?f.ap:null, vision: null, range: classified?f.range:null, phase:f.phase||1, playerId: f.playerId, selected: !!(f.playerId && g.players.some(p => p.id === f.playerId && (p.activeFleetId || p.fleetId) === f.id)), cls: f.cls, cloak: f.cloak, stun: f.stun, fort: f.fort, noncombatant:!!f.noncombatant,cargoCapacity:f.cargoCapacity||0,shipUpgrades:f.shipUpgrades||{},cargo:(f.cargo||[]).slice(),cargoCount:(f.cargo||[]).length,cargoManifest:(f.cargo||[]).map(id=>g.fleets.find(u=>u.id===id)).filter(Boolean).map(u=>({id:u.id,name:u.name,unitDesign:u.unitDesign,hp:u.hp,maxHp:u.maxHp})), infected:!!f.infected, combatClass:Combat.unitClass(f), xp:Math.max(0,Number(f.xp)||0), combatRank:Combat.promotionRank(f.xp), xpNext:Combat.xpForNextRank(f.xp), pendingPromotion:f.pendingPromotion||0, promotions:(f.promotions||[]).slice(), promotionOptions:(f.pendingPromotion>0&&f.owner==='terran')?Combat.promotionOptions(f):[], gal:f.gal ?? (g.tiles[key(f.q,f.r)]?.gal ?? 0), dormant:!!f.dormant, monster:!!f.monster, orders:f.owner==='terran'&&f.playerId?{mode:f.orders?.mode||'none',target:f.orders?.target||null,engage:!!f.orders?.engage,targetId:f.orders?.targetId||null,fortifyProgress:f.orders?.fortifyProgress||0,fortified:!!f.orders?.fortified,route:(f.orders?.route||[]).map(t=>({q:t.q,r:t.r}))}:null, relics: f.relics || [], nem: f.nem ? { rank: f.nem.rank, grudge: f.nem.grudgeName } : null, title: f.title, commander: f.commander ? {...f.commander,skills:{...(f.commander.skills||{})},scars:(f.commander.scars||[]).slice(-4),commendations:(f.commander.commendations||[]).slice(-5),rivalries:(f.commander.rivalries||[]).slice(-4)} : null });}),
+    colonies: g.colonies.map(c => { const growthRequired = 4 + Math.floor(Math.max(0, (c.pop || 1) - 1) / 3) * 2; const tier=Math.max(1,Math.min(6,Number(c.tier)||1)), territoryRadius=Math.min(3,(c.capital?2:1)+Math.floor((tier-1)/2)); const populationCap=5+(c.capital?2:0)+((c.buildings||[]).includes('housing')?3+Math.max(0,(c.buildingLevels?.housing||1)-1):0)+((c.buildings||[]).includes('biosphere')?2+Math.max(0,(c.buildingLevels?.biosphere||1)-1):0)+(tier-1)*2; return { id: c.id, name: c.name, q: c.q, r: c.r, kind: c.kind, planetPerk:c.planetPerk||null, pop: c.pop, tier, tierName:['','Orbital Space Station','Planetary Colony','Planetary City','Metropolis','Megalopolis','Planetopia'][tier], developmentStage:['','space_station','colony','city','metropolis','megalopolis','planetopia'][tier], stageDescription:['','Orbital infrastructure and a protected landing platform.','Permanent planetary settlement and habitat network.','A growing planetary city with civic districts.','A major metropolitan world with advanced infrastructure.','A planet-spanning megalopolis.','Planetopia: a fully integrated ecumenopolis world.'][tier], growth: c.growth || 0, growthRequired, populationCap, territoryRadius, districtSlots: Math.min(16,(c.capital?7:6)+Math.floor((c.pop||1)/3)+(tier-1)*2), nextTierPop: tier<6 ? [0,1,3,5,7,9,10][tier+1] : null, hp: c.hp, maxHp: c.maxHp, relics: c.relics || [], buildings: c.buildings, buildingLevels:c.buildingLevels||{}, buildingSites:(c.buildingSites||[]).map(site=>({...site,role:BUILDING_RULES[site.id]?.role||'civic',upgradeStage:Math.max(0,(site.level||1)-1)})), production:c.lastProduction||{credits:0,alloys:0,crystals:0,food:0,research:0,influence:0,deposits:{}}, wonders: c.wonders || [], capital: c.capital, founder: c.founder, ownerPid: c.ownerPid || null, ownerFaction: c.ownerFaction || null, specialty: c.specialty || 'balanced', specialtyChangedTurn: c.specialtyChangedTurn || 0, queue: c.queue || [], turretTargeting: c.turretTargeting || 'weakest', defenseStrength: Combat.cityDefenseStrength(g, c).strength, turrets: Combat.colonyTurrets(g, c).map(t => ({ id: t.id, label: t.label, q: t.q, r: t.r, range: t.range, atk: t.atk, hp: t.hp, maxHp: t.maxHp, level: t.level, rank: t.rank, xp: t.xp, kills: t.kills, operational: t.operational, disabled: t.disabled, vs: t.vs })) }; }),
     strongholds: g.strongholds.filter(s => g.explored[key(s.q, s.r)]).map(s => { const v = vis.has(key(s.q, s.r)); return { id: s.id, faction: s.faction, kind: s.kind, name: s.name, q: s.q, r: s.r, hp: v ? s.hp : null, maxHp: s.maxHp, seen: v, gal: s.gal ?? 0, dormant: !!s.dormant }; }),
     tiles, vis: [...vis], beacon: g.beaconPos, narr: g.narr.slice(0, 6), narrSeq: g.narrSeq, council: councilPublic(g), log: g.log.slice(0, 40), comms: g.comms.slice(0, 8), worldEvents: g.worldEvents.slice(0, 6), discoveries:(g.discoveries||[]).slice(0,30), mysteries:(g.mysteries||[]).filter(m=>m.discovered).map(m=>({...m,discovered:true})), galacticHistory:(g.galacticHistory||[]).slice(0,20),
     mode: g.mode, universeMap: GalaxyLayout.publicUniverse(g), newWorld: NewWorld.publicState(g), galaxy: g.galaxy ? {id:g.galaxy.id,name:g.galaxy.name,config:g.galaxy.config,systems:g.galaxy.systems,travel:g.galaxy.travel,victories:g.galaxy.victories,sandbox:g.galaxy.sandbox,events:g.galaxy.events,uniqueRegistry:g.galaxy.uniqueRegistry,discoveryCatalog:g.galaxy.discoveryCatalog,exchange:g.galaxy.exchange,aiEmpires:g.galaxy.aiEmpires,threats:Galaxy.threatPublic(g),endgame:g.galaxy.endgame,chronicle:(g.galaxy.chronicle||[]).slice(0,12)} : null, forceAttunements: Galaxy.FORCES, tradeRoutes: (g.tradeRoutes || []).map(r => { const a = g.colonies.find(c => c.id === r.a), b = g.colonies.find(c => c.id === r.b); const allied = a && b && (a.ownerPid === b.ownerPid || (a.ownerPid && b.ownerPid && playerRelation(g,a.ownerPid,b.ownerPid).status === 'allied') || (a.ownerFaction && g.factions[a.ownerFaction]?.stance >= 4) || (b.ownerFaction && g.factions[b.ownerFaction]?.stance >= 4)); return a && b ? { a: { q: a.q, r: a.r }, b: { q: b.q, r: b.r }, ownerPid: r.ownerPid, active:!!allied } : null; }).filter(Boolean), recap: g.recap, surge: surgePublic(g),
@@ -1947,4 +2088,4 @@ function publicState(g, extra = {}) {
   };
 }
 
-module.exports = { NewWorld, NW_HELPERS, COMMANDER_SKILLS, CIV_GOVERNMENTS, CIV_POLICIES, CITY_SPECIALTIES, CIV_EDICTS, CIV_AGES, civilizationEra, playerRelation, civilizationScore,  nemesisTaunt, MISSIONS, checkMissions, assignTraitor, makeNemesis, techCost, finalReq, surgePublic, beat, say, award, upgrade, WONDERS, REFIT, RELICS, GROUND_UNITS, UNIT_PRODUCTION, makePlayerUnit, SHIP_DESIGNS, ACH, SF, CLASSES, TECHS, BUILD, BUILDING_RULES, KINDS, FACTIONS, STANCE, UNITS, DIFF, rollN, pick, clamp, createGame, addPlayer, refreshFleet, refreshAll, explore, computeVisible, computeTerritory, costFn, applyDamage, strike, isHostile, gainXp, rewardAll, killEnemy, killStronghold, downFleet, colonyDestroyed, colonyMaxHp, colonyRelicBonus, techAvailable, checkTech, autoResearch, addResearch, act, triggerSpecialTile, publicState, fx, log, comms, makeUnit, makeStronghold, hasTech, unitAvailability, nid, fleetOf, occupied, ensureBuildingSites, firstColonyCost };
+module.exports = { NewWorld, NW_HELPERS, COMMANDER_SKILLS, CIV_GOVERNMENTS, CIV_POLICIES, CITY_SPECIALTIES, CIV_EDICTS, CIV_AGES, civilizationEra, playerRelation, civilizationScore,  nemesisTaunt, MISSIONS, checkMissions, assignTraitor, makeNemesis, techCost, finalReq, surgePublic, beat, say, award, upgrade, WONDERS, REFIT, RELICS, GROUND_UNITS, UNIT_PRODUCTION, makePlayerUnit, SHIP_DESIGNS, ACH, SF, CLASSES, TECHS, BUILD, BUILDING_RULES, KINDS, FACTIONS, STANCE, UNITS, DIFF, rollN, pick, clamp, createGame, addPlayer, refreshFleet, refreshAll, explore, computeVisible, computeTerritory, costFn, applyDamage, strike, isHostile, gainXp, rewardAll, killEnemy, killStronghold, downFleet, colonyDestroyed, colonyMaxHp, colonyRelicBonus, techAvailable, checkTech, autoResearch, addResearch, act, triggerSpecialTile, publicState, fx, log, comms, makeUnit, makeStronghold, hasTech, unitAvailability, nid, fleetOf, occupied, ensureBuildingSites, firstColonyCost, Combat, counterAttack };

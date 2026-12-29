@@ -273,7 +273,8 @@
     refinery: '⛏', dataCenter: '⌘', academy: '♜', biosphere: '♧',
     tradeHub: '⇄', orbitalWorks: '⚒', embassy: '⚖', intelligence: '◈',
     shieldDome: '⬡', shieldGenerator: '⬡', bunker: '▦',
-    commandFortress: '♜', precursor_archive: '⌘'
+    commandFortress: '♜', precursor_archive: '⌘', battery: '▦', heavyTurret: '⬢',
+    flakBattery: '✥', antiCapital: '◎', antiCloak: '◉', bastion: '▤'
   };
   function districtArt(id) {
     const kind = DISTRICT_KIND[id] || 'civic';
@@ -423,9 +424,26 @@
       g.beginPath(); g.moveTo(-u * .68, base - h); g.lineTo(u * .68, base); g.moveTo(u * .68, base - h); g.lineTo(-u * .68, base); g.stroke();
       g.fillStyle = col; g.beginPath(); g.moveTo(-u * .42, base - h * .42); g.lineTo(u * .5, base - h * .55); g.lineTo(u * .34, base - h * .3); g.lineTo(-u * .3, base - h * .22); g.closePath(); g.fill();
     } else if (d.kind === 'turret') {
-      g.beginPath(); g.moveTo(-u * .62, base); g.lineTo(-u * .4, base - h * .62); g.lineTo(u * .4, base - h * .62); g.lineTo(u * .62, base); g.closePath(); g.fill(); g.stroke();
-      g.fillRect(-u * .2, base - h * .95, u * .4, h * .36); g.strokeRect(-u * .2, base - h * .95, u * .4, h * .36);
-      g.lineWidth = Math.max(1.6, s * .07); g.beginPath(); g.moveTo(u * .1, base - h * .82); g.lineTo(u * .78, base - h * 1.12); g.stroke();
+      /* 12.38.0 each turret type reads by silhouette alone: flak twin
+         sky barrels, anti-capital one long barrel, bunker/bastion low
+         wall with no barrel, fortress tall keep, grid dome + stub. */
+      const id = d.id;
+      const wallH = (id === 'bunker' || id === 'bastion') ? .42 : id === 'commandFortress' ? .85 : .62;
+      g.beginPath(); g.moveTo(-u * .62, base); g.lineTo(-u * .4, base - h * wallH); g.lineTo(u * .4, base - h * wallH); g.lineTo(u * .62, base); g.closePath(); g.fill(); g.stroke();
+      if (id === 'bunker' || id === 'bastion' || id === 'barracks') {
+        g.fillStyle = col; g.fillRect(-u * .34, base - h * wallH - u * .07, u * .68, u * .07);
+      } else if (id === 'defense' || id === 'citadel') {
+        g.beginPath(); g.arc(0, base - h * wallH, u * .3, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
+        g.lineWidth = Math.max(1.6, s * .07); g.beginPath(); g.moveTo(u * .08, base - h * wallH - u * .18); g.lineTo(u * .52, base - h * wallH - u * .42); g.stroke();
+      } else {
+        g.fillRect(-u * .2, base - h * .95, u * .4, h * .36); g.strokeRect(-u * .2, base - h * .95, u * .4, h * .36);
+        g.lineWidth = Math.max(1.6, s * .07); g.beginPath();
+        if (id === 'flakBattery') { g.moveTo(-u * .08, base - h * .9); g.lineTo(-u * .34, base - h * 1.34); g.moveTo(u * .08, base - h * .9); g.lineTo(u * .34, base - h * 1.34); }
+        else if (id === 'antiCapital') { g.moveTo(u * .05, base - h * .86); g.lineTo(u * 1.05, base - h * 1.02); }
+        else if (id === 'battery' || id === 'heavyTurret') { g.moveTo(u * .02, base - h * .88); g.lineTo(u * .66, base - h * 1.14); g.moveTo(u * .14, base - h * .78); g.lineTo(u * .78, base - h * 1.0); }
+        else { g.moveTo(u * .1, base - h * .82); g.lineTo(u * .78, base - h * 1.12); }
+        g.stroke();
+      }
     } else if (d.kind === 'ring') {
       g.beginPath(); g.ellipse(0, base - h * .55, u * .8, u * .3, -.22, 0, 7); g.stroke();
       g.fillStyle = col; g.beginPath(); g.arc(0, base - h * .55, u * .2, 0, 7); g.fill();
