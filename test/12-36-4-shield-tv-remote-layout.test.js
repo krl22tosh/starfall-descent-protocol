@@ -4,11 +4,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
-test('12.37.1 version everywhere', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.37.1');
+test('12.38.0 version everywhere', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '12.38.0');
   for (const g of ['android/app/build.gradle', 'androidtv/app/build.gradle']) {
-    assert.match(read(g), /versionCode 12371/);
-    assert.match(read(g), /versionName '12\.37\.1'/);
+    assert.match(read(g), /versionCode 12380/);
+    assert.match(read(g), /versionName '12\.38\.0'/);
   }
 });
 

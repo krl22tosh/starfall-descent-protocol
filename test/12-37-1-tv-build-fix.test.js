@@ -15,11 +15,11 @@ const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const TV_JAVA = 'androidtv/app/src/main/java/com/starfalldescent/tv/MainActivity.java';
 const PHONE_JAVA = 'android/app/src/main/java/com/starfalldescent/app/MainActivity.java';
 
-test('12.37.1 version everywhere', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.37.1');
+test('12.38.0 version everywhere (12.37.1 TV fix carried forward)', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '12.38.0');
   for (const g of ['android/app/build.gradle', 'androidtv/app/build.gradle']) {
-    assert.match(read(g), /versionCode 12371/);
-    assert.match(read(g), /versionName '12\.37\.1'/);
+    assert.match(read(g), /versionCode 12380/);
+    assert.match(read(g), /versionName '12\.38\.0'/);
   }
 });
 
