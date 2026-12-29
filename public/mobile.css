@@ -56,3 +56,5 @@ html[data-surface="mobile"] #sheet{align-items:flex-end}
 html[data-surface="mobile"] .sheetbox{width:100%;max-height:82dvh;border-radius:20px 20px 0 0;overflow:auto}
 html[data-surface="mobile"] #resStrip{display:flex;overflow-x:auto;scrollbar-width:none}
 @media(min-width:900px){#commandDeck{max-width:860px;margin:0 auto;width:100%}}
+/* 12.36.3: same drawer-exit fix for the mobile surface (tablet widths). */
+html[data-surface="mobile"] .rail-heading .rail-close{display:flex;align-items:center;justify-content:center;min-width:44px;width:44px;height:44px;min-height:44px;padding:0;font-size:18px;flex:none}

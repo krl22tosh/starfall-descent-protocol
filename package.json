@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.36.2",
+  "version": "12.36.3",
   "private": true,
-  "description": "STARFALL 12.36.2 \u2014 legendary salvage cache telemetry double-count fix (rarity total counted once, same as unique fix); main validation green again.",
+  "description": "STARFALL 12.36.3 \u2014 Command & Orders drawer exit X restored on tablet/app widths; advisor ENGAGE only for enemies actually visible to the player (fog/hostility/cloak aware) with direction, distance and hex.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

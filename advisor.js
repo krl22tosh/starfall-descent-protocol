@@ -85,11 +85,31 @@ function recommend(g, p) {
   const inbound = (g.galactic?.incoming || []).filter(i => i.ownerPid === p.id);
   if (inbound.length) { const inc = inbound[0], left = Math.max(0, inc.arriveTurn - g.turn);
     add('inbound-warning', 98, `Sensors: hostiles inbound to ${inc.targetName}`, `${inc.kind === 'first-battle' ? 'Frontier raiders are' : 'A hostile probe is'} expected to warp in at the territory edge in ${left} cycle${left === 1 ? '' : 's'}. Keep a warship near ${inc.targetName}; when they arrive, tap ENGAGE and your ship will close and attack on its own. Your Defense Grid helps too — this is a fight you can win.`, 'map'); }
-  const enemies = g.fleets.filter(f => f.hp > 0 && f.owner !== 'terran' && (f.owner === 'leviathan' || f.owner === 'choir' || f.owner === 'syndicate' || f.owner === 'helix') && (units.some(u=>hexDist(u,f)<=3) || own.some(c=>hexDist(c,f)<=4)));
-  if (enemies.length) { const foe = enemies.slice().sort((a,b)=>Math.min(...own.map(c=>hexDist(c,a)),99)-Math.min(...own.map(c=>hexDist(c,b)),99))[0];
+  // 12.36.3 (Karl, tablet): never ask ENGAGE for an enemy the player
+  // cannot see. Trigger range (3 from a unit / 4 from a colony) exceeded
+  // typical vision (2), so publicState withheld the foe in fog while the
+  // advisor still demanded engagement — and quoted colony distance even
+  // when a distant unit triggered it. Require actual visibility to this
+  // player (mirrors engine computeVisible), real hostility (choir /
+  // leviathan always; syndicate / helix only at stance 0, as engine
+  // isHostile), and no cloaked/dormant/noncombatant contacts.
+  const colonyVision = c => { const tier = Math.max(1, Number(c.tier) || 1), territory = Math.min(3, (c.capital ? 2 : 1) + Math.floor((tier - 1) / 2));
+    const vision = 2 + (has('carto') ? 1 : 0) + ((c.buildings || []).includes('sensorArray') ? 2 + Math.floor(((c.buildingLevels?.sensorArray || 1) - 1) / 2) : 0) + ((c.buildings || []).includes('sensorOutpost') ? 3 : 0);
+    return Math.max(territory, vision); };
+  const visibleToMe = f => units.some(u => !u.embarkedOn && hexDist(u, f) <= (u.vision || 2))
+    || own.some(c => hexDist(c, f) <= colonyVision(c))
+    || Object.values(g.tiles || {}).some(t => t.structure && t.structure.ownerPid === p.id && ['sensorOutpost','commsRelay','antiCloak'].includes(t.structure.id) && hexDist(t, f) <= (t.structure.id === 'antiCloak' ? 4 : 3));
+  const hostile = f => f.owner === 'leviathan' || f.owner === 'choir' || ((f.owner === 'syndicate' || f.owner === 'helix') && g.factions?.[f.owner]?.stance === 0);
+  const enemies = g.fleets.filter(f => f.hp > 0 && !f.embarkedOn && !f.dormant && !f.noncombatant && (!f.cloak || f.detected) && hostile(f) && visibleToMe(f) && (units.some(u=>hexDist(u,f)<=3) || own.some(c=>hexDist(c,f)<=4)));
+  if (enemies.length) { const nearest = f => Math.min(...units.map(u=>hexDist(u,f)), ...own.map(c=>hexDist(c,f)), 99);
+    const foe = enemies.slice().sort((a,b)=>nearest(a)-nearest(b))[0];
     const warship = units.filter(u => (u.atk || 0) > 0 && u.domain !== 'ground').sort((a,b)=>hexDist(a,foe)-hexDist(b,foe))[0];
     const first = foe.firstBattle;
-    add('threat', 99, first ? 'Raiders approaching — your first battle' : 'Hostile contact — ENGAGE', `${foe.name || 'A hostile ship'} is ${own.length ? Math.min(...own.map(c=>hexDist(c,foe))) : '?'} sectors from your colony and closing. ${warship ? `Tap ENGAGE and ${warship.name} will close with it and attack every cycle without pausing — no need to steer.` : 'Commission or move a warship to intercept.'} ${first ? 'These raiders are weaker than your Defense Grid plus one warship. Win this and your civilization has proven it can defend itself.' : ''}`, 'map', warship ? warship.id : null, warship ? { action: 'engage', targetId: foe.id } : null); }
+    const anchor = warship || own.slice().sort((a,b)=>hexDist(a,foe)-hexDist(b,foe))[0] || units[0];
+    const dq = foe.q - anchor.q, dr = foe.r - anchor.r;
+    const dir = (dq === 0 && dr === 0) ? 'on top of' : `${Math.abs(dr) >= Math.abs(dq) ? (dr < 0 ? 'north' : 'south') : (dq < 0 ? 'west' : 'east')}${Math.abs(dr) >= Math.abs(dq) && dq ? (dq < 0 ? 'west' : 'east') : Math.abs(dq) > Math.abs(dr) && dr ? (dr < 0 ? 'north' : 'south') : ''} of`;
+    const where = `${foe.name || 'A hostile ship'} is ${hexDist(anchor, foe)} sector${hexDist(anchor, foe) === 1 ? '' : 's'} ${dir} ${anchor.name || 'your colony'} (hex ${foe.q},${foe.r}) and closing.`;
+    add('threat', 99, first ? 'Raiders approaching — your first battle' : 'Hostile contact — ENGAGE', `${where} ${warship ? `Tap ENGAGE and ${warship.name} will close with it and attack every cycle without pausing — no need to steer.` : 'Commission or move a warship to intercept.'} ${first ? 'These raiders are weaker than your Defense Grid plus one warship. Win this and your civilization has proven it can defend itself.' : ''}`, 'map', warship ? warship.id : null, warship ? { action: 'engage', targetId: foe.id } : null); }
   const uncontacted = Object.values(g.factions || {}).filter(f => !f.met && f.id !== 'leviathan' && !f.gal && !['mycelial','forge','spore','claimjumpers'].includes(f.id));
   if (uncontacted.length && units.some(u=>u.unitDesign==='scout'||u.unitDesign==='explorer')) add('contact', 45, 'Seek new diplomatic contacts', 'A dedicated scout or explorer can uncover independent powers and open new communication and trade opportunities.', 'diplomacy');
   // 12.22 city expansion legibility: say why a city is not growing.
