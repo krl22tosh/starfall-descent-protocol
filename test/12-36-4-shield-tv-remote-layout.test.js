@@ -4,11 +4,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
-test('12.36.4 version everywhere', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.36.4');
+test('12.37.0 version everywhere', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '12.37.0');
   for (const g of ['android/app/build.gradle', 'androidtv/app/build.gradle']) {
-    assert.match(read(g), /versionCode 12364/);
-    assert.match(read(g), /versionName '12\.36\.4'/);
+    assert.match(read(g), /versionCode 12370/);
+    assert.match(read(g), /versionName '12\.37\.0'/);
   }
 });
 
@@ -29,8 +29,8 @@ test('native bar reachable without a MENU key', () => {
 test('remote focus: rail focused on load, arrows walk menus, panel closes', () => {
   const tv = read('public/tv.js');
   assert.match(tv, /focusId\('railView'\)/);
-  assert.match(tv, /railIds = \['railView', 'railDeck', 'dispBtn', 'railJoin', 'railLegend'\]/);
-  assert.match(tv, /panelIds = \['dispGfx', 'dispPal', 'dispTxt', 'dispView'\]/);
+  assert.match(tv, /railIds = \['railView', 'railDeck', 'dispBtn', 'railJoin', 'railLegend', 'railHud'\]/);
+  assert.match(tv, /panelIds = \['dispGfx', 'dispPal', 'dispTxt', 'dispView', 'dispDetail', 'dispClose'\]/);
   assert.match(tv, /first remote press lands on the menu/);
   assert.match(tv, /key === 'Escape'/);
 });

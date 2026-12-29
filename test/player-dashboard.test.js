@@ -17,10 +17,11 @@ test('5.6 player dashboard is separate from the admin-only GM dashboard', () => 
   assert.match(server, /app\.get\('\/player'/);
 });
 
-test('5.7 city tap opens a standalone production queue with unit controls', () => {
+test('5.7 city tap opens city slide-in; production queue reachable from it (12.37.0)', () => {
   const play = fs.readFileSync(path.join(root, 'public/play.js'), 'utf8');
-  assert.match(play, /tappedCity[\s\S]*openCityProduction\(tappedCity\.id\)/);
-  assert.match(play, /CITY · TRAIN UNITS/);
+  assert.match(play, /tappedCity[\s\S]*openCityDrawer\(tappedCity\.id\)/);
+  assert.match(play, /cityDrawerTrain[\s\S]*openCityProduction\(col\.id\)/);
+  assert.match(play, /TRAIN \/ BUILD UNITS/);
   assert.match(play, /data-city-unit/);
   assert.match(play, /send\('cityQueue',[\s\S]*item:`unit:/);
   assert.match(play, /TRAIN TROOPS & BUILD UNITS/);
@@ -69,10 +70,14 @@ test('6.3 player bridge is map-first with side command rails and narrow-screen d
   assert.match(html, /id="map"/);
   assert.match(html, /id="openLeftRail"/);
   assert.match(html, /id="openRightRail"/);
-  assert.match(html, /classList\.toggle\('mobile-open'\)/);
-  assert.match(css, /grid-template-columns:minmax\(220px[\s\S]*minmax\(0,1fr\)[\s\S]*minmax\(250px/);
+  /* 12.37.0: drawers slide in/out collapsed by default at every width;
+     map is hero (no permanent side columns). */
+  assert.match(html, /window\.__sfDrawers=\{open,close,toggle\}/);
+  const ui = fs.readFileSync(path.join(root, 'public/play-ui.css'), 'utf8');
+  assert.match(ui, /#leftRail\{[^}]*transform:translateX\(-110%\)/);
+  assert.match(ui, /#rightRail\{[^}]*transform:translateX\(110%\)/);
+  assert.match(ui, /\.command-rail\.mobile-open\{transform:translateX\(0\)/);
   assert.match(css, /\.mapwrap\{position:absolute;inset:0/);
-  assert.match(css, /\.command-rail\.mobile-open\{display:flex/);
   assert.doesNotMatch(panel, /<iframe/i);
   assert.match(panel, /target=\"_blank\"/);
 });

@@ -120,3 +120,17 @@ body.join-open #joinPanel.min,body.join-open #appPanel.min{opacity:1;transform:n
 @media(max-width:1100px){#galaxyBox{display:none}}
 @media(max-height:620px){#brCluster{width:170px}#edgeRail button{width:38px;height:38px}}
 @media(prefers-reduced-motion:reduce){#edgeRail .rail-lbl{transition:none}}
+
+/* 12.37.0 declutter: no persistent join banners (JOIN button opens the
+   overlay on demand), deck collapsed until DECK is pressed, every menu
+   hideable, HIDE HUD gives the whole screen to the map. */
+#tvViewDeck{pointer-events:auto}
+#tvViewDeck .deck-head{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+#tvViewDeck .deck-close{min-width:44px;min-height:44px;border-radius:.6rem;border:1px solid #75dfff66;background:#0c2236;color:#dff3ff;font-size:1rem;cursor:pointer}
+#tvViewDeck .deck-close:focus-visible,#tvViewDeck .deck-close:focus{outline:3px solid #ffd166;outline-offset:2px}
+#lobbyClose{position:absolute;top:.8rem;right:.8rem;min-width:44px;min-height:44px;border-radius:.6rem;border:1px solid #75dfff66;background:#0c2236;color:#dff3ff;font-size:1rem;cursor:pointer}
+.lobbybox{position:relative}
+#slots{display:block;margin-top:.5rem;color:#b9d4e8;letter-spacing:.14em;font-style:normal}
+body.hud-hidden #topbar,body.hud-hidden #bottom,body.hud-hidden #brCluster,body.hud-hidden #unitLegend,body.hud-hidden #badges,body.hud-hidden #dispPanel,body.hud-hidden #tvViewDeck{display:none!important}
+#council{top:5.4rem}
+#lobby:not(.manual) #lobbyClose{display:none}

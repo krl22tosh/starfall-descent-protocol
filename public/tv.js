@@ -231,21 +231,23 @@
       const k = SFx.key(tl.q, tl.r), t = S.tiles[k], p = P(tl.q, tl.r), seen = vis.has(k);
       if (offscreen(p)) continue;
       hexPath(g, p.x, p.y, size * .985);
-      if (!t) {
-        /* Unexplored: home/discovered continent silhouette stays readable,
-         * everything else is deep-void ocean — no board grid in the void.
-         * Fog edge softens beside seen space (12.31.0). */
-        const gal = maskGalaxyAt(tl.q, tl.r), edge = seenFrac(tl.q, tl.r);
-        if (gal) {
-          g.fillStyle = `hsla(${gal.hue},70%,32%,${.34 - edge * .1})`; g.fill();
-          if (hexAlpha > 0) { g.strokeStyle = `rgba(30,70,100,${hexAlpha * .7})`; g.lineWidth = 1; g.stroke(); }
-        } else {
-          g.fillStyle = `rgba(1,3,9,${.92 - edge * .18})`; g.fill();
-          const vs = ART.voidStar(tl.q, tl.r);
-          if (vs) { g.fillStyle = `rgba(190,220,255,${vs.alpha})`; g.fillRect(p.x + vs.dx * size, p.y + vs.dy * size, Math.max(1, vs.rad * size * 2), Math.max(1, vs.rad * size * 2)); }
+      /* 12.37.0 fog (Karl): black space with stars. Anything not
+         currently visible — unexplored or explored-but-dark — bakes as
+         opaque black with deterministic stars: no galaxy silhouette,
+         no grey/green wash, no terrain or territory through fog. */
+      if (!seen) {
+        g.fillStyle = '#000308'; g.fill();
+        for (let i = 0; i < 3; i++) {
+          const a = hash(tl.q + i * 7, tl.r - i * 3) * 6.28, d = size * .62 * hash(tl.r + i, tl.q - i);
+          g.globalAlpha = .35 + .6 * hash(tl.q - i, tl.r + i * 5);
+          g.fillStyle = i ? '#dcecff' : '#9deaff';
+          const z = Math.max(1, size * .045);
+          g.fillRect(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, z, z);
         }
+        g.globalAlpha = 1;
         continue;
       }
+      if (!t) continue;
       if (t.deepVoid) {
         /* Deep void treatment: near-black, sparse cold stars, no hex line;
            rim shoals lift slightly so a crossing can stage (plan §8). */
@@ -355,19 +357,6 @@
         }
       }
       if(t.refugee){g.fillStyle='#ffd166';g.font=`900 ${Math.max(8,size*.48)}px sans-serif`;g.textAlign='center';g.fillText('⚑',p.x,p.y-size*.48)}if(t.rush){g.strokeStyle='#ffd166';g.lineWidth=1.5;g.beginPath();g.arc(p.x,p.y,size*.36,0,7);g.stroke()}if(t.mine){g.fillStyle='#ffd166';g.font=`900 ${Math.max(8,size*.42)}px sans-serif`;g.textAlign='center';g.fillText('⛏',p.x+size*.28,p.y-size*.28)}if(t.defense){g.fillStyle='#8df5b7';g.font=`900 ${Math.max(8,size*.44)}px sans-serif`;g.textAlign='center';g.fillText('▦',p.x-size*.28,p.y-size*.28)}
-      if (!seen) {
-        /* Fog edge softening: feathered radial falloff beside seen space,
-           flat dim deep in the fog. */
-        const edge = seenFrac(tl.q, tl.r);
-        hexPath(g, p.x, p.y, size * .99);
-        if (edge > 0 && Q().fancy) {
-          const fg = g.createRadialGradient(p.x, p.y, size * .2, p.x, p.y, size * 1.05);
-          fg.addColorStop(0, `rgba(2,6,14,${ART.fogAlpha(edge)})`);
-          fg.addColorStop(1, 'rgba(2,6,14,.52)');
-          g.fillStyle = fg;
-        } else g.fillStyle = edge > 0 ? `rgba(2,6,14,${ART.fogAlpha(edge)})` : 'rgba(2,6,14,.4)';
-        g.fill();
-      }
     }
     /* 12.32.0 Phase 4 city sprawl bake: seeded filler districts + static
        light field spreading to neighbouring hexes as tier rises, from real
@@ -407,7 +396,7 @@
        pass (baked shadowBlur) + bright core, rounded joins; contested
        edges get a clash tint. Breathing is draw-time alpha only. */
     for (const k in S.tiles) {
-      const t = S.tiles[k]; if (!t.o) continue; const { q, r } = SFx.parse(k), p = P(q, r), col = territoryColor(t.o) || '#fff';
+      const t = S.tiles[k]; if (!t.o || !vis.has(k)) continue; const { q, r } = SFx.parse(k), p = P(q, r), col = territoryColor(t.o) || '#fff';
       if (offscreen(p)) continue;
       for (let i = 0; i < 6; i++) {
         const d = SFx.DIRS[i], nt = S.tiles[SFx.key(q + d[0], r + d[1])]; if (nt && nt.o === t.o) continue;
@@ -569,7 +558,7 @@
        baked orbit rings, slight parallax against terrain during camera
        drift; reduced motion freezes the orbit, LOW keeps one moon. */
     const mc = mapCenter(), tt = REDUCED ? 0 : T;
-    sysTiles.forEach(t => {
+    sysTiles.filter(t => vis.has(SFx.key(t.q, t.r))).forEach(t => {
       if (S.colonies.some(c => c.q === t.q && c.r === t.r) || S.strongholds.some(z => z.q === t.q && z.r === t.r)) return;
       const p = P(t.q, t.r), depth = ART.systemDepth(t.q, t.r, t.rich, t.kind);
       const px = Q().fancy ? Math.max(-6, Math.min(6, -(cam.x - mc.x) * depth.parallax)) / cam.z : 0;
@@ -707,7 +696,7 @@
 
   function drawSpecials() {
     for (const k in S.tiles) {
-      const t = S.tiles[k]; if (t.t !== 'hole' && t.t !== 'beacon' && !t.a && !t.res && !t.h && !t.special) continue;
+      const t = S.tiles[k]; if (!vis.has(k)) continue; if (t.t !== 'hole' && t.t !== 'beacon' && !t.a && !t.res && !t.h && !t.special) continue;
       const { q, r } = SFx.parse(k), p = P(q, r), x = p.x, y = p.y;
       if (t.res && vis.has(k)) { const rc = { titanium: '#9ee7ff', helium: '#ffe08a', xenocrystal: '#d5a2ff', 'rare-earth': '#8fffd1' }[t.res] || '#fff'; const pulse = .7 + .3 * Math.sin(T * 3 + q); glowDot(x + size * .58, y - size * .48, size * .38, rc, pulse); ctx.fillStyle = rc; ctx.font = `900 ${Math.max(8, size * .34)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('◆', x + size * .58, y - size * .43);label(({titanium:'TI',helium:'HE',xenocrystal:'XE','rare-earth':'RE'})[t.res]||'ORE', x + size * .58, y - size * .08, { px: 9, off: 0, pri: 1, minEff: 22, color: rc, weight: 900 }); }
       if(t.special){const sc={ancient_knowledge:'#d7b7ff',quantum_spring:'#63eaff',exotic_matter:'#ffd166',gravity_well:'#a78bfa',precursor_beacon:'#9bf6ff',temporal_rift:'#ff8fb1',nanite_cloud:'#8df5b7',energy_nexus:'#ffe08a',forgotten_arsenal:'#ff9b73',bio_sanctuary:'#91e6a2',lost_colony:'#f6d6a8',dark_matter:'#c6a7ff',wormhole:'#7beaff'}[t.special.kind]||'#fff';glowDot(x-size*.48,y-size*.48,size*.26,sc,.8+.2*Math.sin(T*2+q));ctx.save();ctx.fillStyle=sc;ctx.font=`900 ${Math.max(9,size*.28)}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('✦',x-size*.48,y-size*.48);ctx.restore()}
@@ -844,7 +833,7 @@
   }
   function queueSystemLabels() {
     if (size * cam.z < 17) return;
-    const sig = S.turn + '|' + vis.size; if (!sysList || sig !== sysSig) { sysSig = sig; sysList = []; for (const k in S.tiles) { const t = S.tiles[k]; if (!t.s || t.s.k === 'beacon' || !t.s.n) continue; const { q, r } = SFx.parse(k); sysList.push({ q, r, name: String(t.s.n).toUpperCase(), seen: vis.has(k) }); } }
+    const sig = S.turn + '|' + vis.size; if (!sysList || sig !== sysSig) { sysSig = sig; sysList = []; for (const k in S.tiles) { const t = S.tiles[k]; if (!t.s || t.s.k === 'beacon' || !t.s.n) continue; const { q, r } = SFx.parse(k); if (vis.has(k)) sysList.push({ q, r, name: String(t.s.n).toUpperCase(), seen: true }); } }
     for (const e of sysList) { const p = P(e.q, e.r), sx = lmMc.x + (p.x - cam.x) * cam.z, sy = lmMc.y + (p.y - cam.y) * cam.z; if (sx < -60 || sx > W + 60 || sy < -20 || sy > H + 20) continue; label(e.name, p.x, p.y, { px: 10, off: Math.max(12, size * cam.z * .78 + 3), pri: 2, minEff: 17, color: e.seen ? 'rgba(225,242,255,.95)' : 'rgba(185,212,232,.75)', weight: 600 }); }
   }
   /* Settlement hints for the shared screen: each captain's closest founding site pulses in their own colour. */
@@ -1182,15 +1171,15 @@
     drawRadar(); drawMoons();
     drawSpecials(); drawSettleSites(); queueSystemLabels();
     (S.fleets||[]).filter(u=>u.owner==='terran'&&u.orders?.mode==='patrol'&&(u.orders.route||[]).length>=2).forEach(u=>{const route=u.orders.route;ctx.save();ctx.strokeStyle='#65eaff88';ctx.lineWidth=Math.max(2,size*.05);ctx.setLineDash([size*.18,size*.12]);ctx.beginPath();route.forEach((pt,i)=>{const p=P(pt.q,pt.r);if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});ctx.stroke();ctx.setLineDash([]);ctx.restore();});
-    (S.tradeRoutes || []).filter(r=>r.active!==false).forEach(r => { const a = P(r.a.q, r.a.r), b = P(r.b.q, r.b.r); ctx.save(); ctx.strokeStyle = 'rgba(255,209,102,.48)'; ctx.lineWidth = Math.max(2, size * .055); ctx.setLineDash([size * .18, size * .14]); ctx.lineDashOffset = -T * size * .32; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]); ctx.restore(); });
+    (S.tradeRoutes || []).filter(r=>r.active!==false&&vis.has(SFx.key(r.a.q,r.a.r))&&vis.has(SFx.key(r.b.q,r.b.r))).forEach(r => { const a = P(r.a.q, r.a.r), b = P(r.b.q, r.b.r); ctx.save(); ctx.strokeStyle = 'rgba(255,209,102,.48)'; ctx.lineWidth = Math.max(2, size * .055); ctx.setLineDash([size * .18, size * .14]); ctx.lineDashOffset = -T * size * .32; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]); ctx.restore(); });
     ART.drawCrossingArcs(ctx, (S.newWorld || {}).crossings, (q, r) => P(q, r), size, T, REDUCED); /* 12.35.0 Phase 7 expedition arcs */
     Object.values(ghosts).forEach(gh => { if (gh.kind === 'colony') drawColony(gh.e, .85); else if (gh.kind === 'stronghold') drawStronghold(gh.e, .85); });
-    S.strongholds.forEach(s => { if (!ghosts[s.id]) drawStronghold(s); });
-    S.colonies.forEach(c => { if (!ghosts[c.id]) drawColony(c); });
+    S.strongholds.forEach(s => { if (!ghosts[s.id] && s.seen !== false && vis.has(SFx.key(s.q, s.r))) drawStronghold(s); });
+    S.colonies.forEach(c => { if (!ghosts[c.id] && vis.has(SFx.key(c.q, c.r))) drawColony(c); });
     /* 12.32.0: district silhouettes are baked; live overlay is only a small
        glyph badge at action zoom + turret tracking/targeting line. */
     if (size * cam.z >= 14) Object.entries(S.tiles || {}).forEach(([k, t]) => {
-      if (!t.cityBuilding) return;
+      if (!t.cityBuilding || !vis.has(k)) return;
       const { q, r } = SFx.parse(k), p = P(q, r), id = t.cityBuilding.buildingId;
       const d = ART.districtArt(id), turret = d.kind === 'turret';
       ctx.save(); ctx.translate(p.x, p.y);
@@ -1209,7 +1198,7 @@
       }
       ctx.restore();
     });
-    (S.beacons||[]).forEach(b=>{const p=P(b.q,b.r),owner=S.players.find(x=>x.id===b.ownerPid),col=owner?PCOL[owner.color]:'#63eaff';ctx.save();ctx.strokeStyle=col;ctx.shadowColor=col;ctx.shadowBlur=14;ctx.lineWidth=2.4;ctx.beginPath();ctx.arc(p.x,p.y,size*.52,0,7);ctx.stroke();ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(p.x,p.y-size*.48);ctx.lineTo(p.x+size*.22,p.y);ctx.lineTo(p.x,p.y+size*.2);ctx.lineTo(p.x-size*.22,p.y);ctx.closePath();ctx.fill();ctx.restore();});
+    (S.beacons||[]).filter(b=>vis.has(SFx.key(b.q,b.r))).forEach(b=>{const p=P(b.q,b.r),owner=S.players.find(x=>x.id===b.ownerPid),col=owner?PCOL[owner.color]:'#63eaff';ctx.save();ctx.strokeStyle=col;ctx.shadowColor=col;ctx.shadowBlur=14;ctx.lineWidth=2.4;ctx.beginPath();ctx.arc(p.x,p.y,size*.52,0,7);ctx.stroke();ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(p.x,p.y-size*.48);ctx.lineTo(p.x+size*.22,p.y);ctx.lineTo(p.x,p.y+size*.2);ctx.lineTo(p.x-size*.22,p.y);ctx.closePath();ctx.fill();ctx.restore();});
     const cursorTime = Date.now();
     for (const pid in cursors) { const c = cursors[pid]; if (cursorTime - c.t > 7000) { delete cursors[pid]; continue; } const p = P(c.q, c.r), col = PCOL[c.color]; ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.shadowColor = col; ctx.shadowBlur = 10; ctx.globalAlpha = .6 + .4 * Math.sin(T * 6); hexPath(ctx, p.x, p.y, size * (.95 + .06 * Math.sin(T * 6))); ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.font = `800 ${Math.max(9, size * .3)}px "Segoe UI",sans-serif`; ctx.textAlign = 'center'; ctx.fillText('◂ ' + c.name.toUpperCase(), p.x + size * 1.6, p.y - size * .9); }
     drawPings();
@@ -1282,10 +1271,10 @@
     statDirty = true; scheduleHud();
   }
 
-  const TV_VIEWS=['GALAXY','EMPIRE','CITIES','CONSTRUCTION','RESEARCH','FLEETS','EXPLORATION','DIPLOMACY','LIVING COSMOS','CHRONICLE'];let tvView=0;
+  const TV_VIEWS=['GALAXY','EMPIRE','CITIES','CONSTRUCTION','RESEARCH','FLEETS','EXPLORATION','DIPLOMACY','LIVING COSMOS','CHRONICLE'];let tvView=0, deckOpen=false, joinManual=false;
   const safe=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   // 12.28.0: broadcast picture is galaxy+HUD+narration, no deck.
-  function renderViewDeck(){const root=$('tvViewDeck');if(!root)return;if(BROADCAST||!S){setHTML('tvViewDeck','');return;} if(tvView===8)updateCosmosTV(); const me=S.players[0],cities=(S.colonies||[]).filter(c=>c.ownerPid),player=me||{},tech=player.researching&&player.techTree?.[player.researching],techPct=tech?Math.min(100,Math.round((player.research||0)/Math.max(1,tech.cost)*100)):0;let title=TV_VIEWS[tvView],body='';const row=(label,value,detail='')=>`<article class="tv-vrow"><b>${safe(label)}</b><strong>${safe(value)}</strong><small>${safe(detail)}</small></article>`,bar=(label,pct,detail)=>`<div class="tv-vbar"><div><b>${safe(label)}</b><strong>${Math.round(pct)}%</strong></div><i><em style="width:${Math.max(0,Math.min(100,pct))}%"></em></i><small>${safe(detail||'')}</small></div>`;
+  function renderViewDeck(){const root=$('tvViewDeck');if(!root)return;if(BROADCAST||!S||!deckOpen){setHTML('tvViewDeck','');return;} if(tvView===8)updateCosmosTV(); const me=S.players[0],cities=(S.colonies||[]).filter(c=>c.ownerPid),player=me||{},tech=player.researching&&player.techTree?.[player.researching],techPct=tech?Math.min(100,Math.round((player.research||0)/Math.max(1,tech.cost)*100)):0;let title=TV_VIEWS[tvView],body='';const row=(label,value,detail='')=>`<article class="tv-vrow"><b>${safe(label)}</b><strong>${safe(value)}</strong><small>${safe(detail)}</small></article>`,bar=(label,pct,detail)=>`<div class="tv-vbar"><div><b>${safe(label)}</b><strong>${Math.round(pct)}%</strong></div><i><em style="width:${Math.max(0,Math.min(100,pct))}%"></em></i><small>${safe(detail||'')}</small></div>`;
     if(tvView===0){const beast=(S.fleets||[]).find(f=>f.owner==='leviathan'&&f.hp>0),hostile=(S.fleets||[]).filter(f=>f.owner!=='terran'&&f.hp>0).length,gal=S.galactic||{};
       /* 12.34.0: former side-column intelligence (strategic pulse +
          operations ticker + Leviathan position) lives here now. */
@@ -1299,8 +1288,8 @@
     if(tvView===7){body=`<div class="tv-vgrid">${(S.players||[]).map(p=>row(p.name,p.id===me?.id?'YOUR CIVILIZATION':`SCORE ${p.score||0}`,`CITIES ${p.civ?.cities||0} · ${p.ready?'CYCLE SUBMITTED':'COMMANDING'}`)).join('')}${(S.factions||[]).map(f=>row(f.name||f.id,`STANCE ${f.stance??'UNKNOWN'}`,f.say||'No current transmission')).join('')}</div>`;}
     if(tvView===8){const u=cosmosTvData||{};body=`<div class="tv-vgrid">${row('STARS',(u.stars||[]).length)}${row('LEVIATHANS',(u.leviathans||[]).length)}${row('DEVOURING',`${u.forces?.devouring||0}%`)}${row('RADIANCE',`${u.forces?.radiance||0}%`)}${row('UMBRAL',u.umbral?.unlocked?'GATEWAY ACTIVE':'UNLOCKED BY DISCOVERY')}</div>`;}
     if(tvView===9){body=`<div class="tv-vgrid">${(S.chronicle?.entries||[]).slice(0,8).map(e=>row(`CYCLE ${e.turn}`,e.text,e.kind||'GALACTIC CHRONICLE')).join('')|| (S.log||[]).slice(0,8).map(e=>row(`CYCLE ${e.turn}`,e.text,e.kind||'EVENT')).join('')||row('CHRONICLE','Awaiting discoveries')}</div>`;}
-    setHTML('tvViewDeck',`<div class="tv-vdeck-head"><span>${String(tvView+1).padStart(2,'0')} / 10</span><b>${title}</b><small>◀ PREVIOUS · NEXT ▶</small></div><div class="tv-vdeck-content">${body}</div><div class="tv-vdeck-foot">REMOTE ← → CHANGE VIEW <span>${TV_VIEWS.map((v,i)=>i===tvView?'●':'○').join(' ')}</span></div>`);}
-  addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)||e.target?.matches?.('input,textarea,select,[contenteditable=true]'))return;if(mmFocused||(document.activeElement&&['minimapBtn','railView','railDeck','railJoin','railLegend','dispBtn'].includes(document.activeElement.id)))return;e.preventDefault();if(e.key==='ArrowLeft'||e.key==='ArrowUp')tvView=(tvView+9)%10;else tvView=(tvView+1)%10;renderViewDeck();});
+    setHTML('tvViewDeck',`<div class="tv-vdeck-head deck-head"><span>${String(tvView+1).padStart(2,'0')} / 10</span><b>${title}</b><small>◀ PREVIOUS · NEXT ▶</small><button type="button" class="deck-close" id="deckClose" aria-label="Close information deck">✕</button></div><div class="tv-vdeck-content">${body}</div><div class="tv-vdeck-foot">REMOTE ← → CHANGE VIEW · BACK CLOSES <span>${TV_VIEWS.map((v,i)=>i===tvView?'●':'○').join(' ')}</span></div>`);const dc=$('deckClose');if(dc)dc.onclick=()=>{deckOpen=false;document.getElementById('railDeck')?.setAttribute('aria-expanded','false');renderViewDeck();};}
+  addEventListener('keydown',e=>{if(!deckOpen)return;if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)||e.target?.matches?.('input,textarea,select,[contenteditable=true]'))return;if(mmFocused||(document.activeElement&&['minimapBtn','railView','railDeck','railJoin','railLegend','railHud','dispBtn'].includes(document.activeElement.id)))return;e.preventDefault();if(e.key==='ArrowLeft'||e.key==='ArrowUp')tvView=(tvView+9)%10;else tvView=(tvView+1)%10;renderViewDeck();});
 
   socket.on('state', onState);
 
@@ -1331,12 +1320,21 @@
   socket.on('connect_error', err => console.warn('STARFALL TV socket unavailable; REST state fallback active.', err));
 
   { const db = document.getElementById('dispBtn'), dp = document.getElementById('dispPanel');
-    if (db && dp) { db.addEventListener('click', () => { clearTimeout(dispFlashT); dp.classList.toggle('open'); updateDispChip(); }); document.getElementById('dispGfx').addEventListener('click', cycleGfx); document.getElementById('dispPal').addEventListener('click', cyclePal); document.getElementById('dispTxt').addEventListener('click', cycleText); const dv = document.getElementById('dispView'); if (dv) dv.addEventListener('click', cycleView); }
+    if (db && dp) { db.addEventListener('click', () => { clearTimeout(dispFlashT); dp.classList.toggle('open'); updateDispChip(); }); document.getElementById('dispGfx').addEventListener('click', cycleGfx); document.getElementById('dispPal').addEventListener('click', cyclePal); document.getElementById('dispTxt').addEventListener('click', cycleText); const dv = document.getElementById('dispView'); if (dv) dv.addEventListener('click', cycleView);
+      const dd = document.getElementById('dispDetail');
+      const syncDetail = () => { if (dd) { const on = !!(window.STARFALL_3D && window.STARFALL_3D.effective); dd.textContent = 'DETAIL: ' + (on ? 'DIORAMA' : 'FLAT'); dd.setAttribute('aria-pressed', String(on)); } };
+      if (dd) dd.addEventListener('click', () => { const d3 = window.STARFALL_3D; if (!d3) return; if (!d3.available) d3.init('stage3d', 'stage', document.body); d3.setDetail(d3.detail === 'diorama' ? 'flat' : 'diorama'); syncDetail(); updateDispChip(); });
+      syncDetail();
+      const dcx = document.getElementById('dispClose'); if (dcx) dcx.addEventListener('click', () => { dp.classList.remove('open'); document.getElementById('dispBtn')?.focus(); }); }
     /* 12.34.0 edge rails: icon buttons, labels on focus/hover, D-pad
        focusable. Broadcast hides the rail entirely (broadcast.css). */
     const rv = document.getElementById('railView'); if (rv) rv.addEventListener('click', cycleView);
-    const rd = document.getElementById('railDeck'); if (rd) rd.addEventListener('click', () => { tvView = (tvView + 1) % 10; renderViewDeck(); });
-    const rj = document.getElementById('railJoin'); if (rj) rj.addEventListener('click', () => { document.body.classList.toggle('join-open'); });
+    const rd = document.getElementById('railDeck'); if (rd) rd.addEventListener('click', () => { if (!deckOpen) deckOpen = true; else tvView = (tvView + 1) % 10; rd.setAttribute('aria-expanded', String(deckOpen)); renderViewDeck(); });
+    const rj = document.getElementById('railJoin');
+    const syncJoin = () => { const lb = $('lobby'); if (lb) { lb.classList.toggle('manual', joinManual); if (joinManual) lb.classList.add('on'); else if (S && S.players.length) lb.classList.remove('on'); } if (rj) rj.setAttribute('aria-pressed', String(joinManual)); };
+    if (rj) rj.addEventListener('click', () => { joinManual = !joinManual; syncJoin(); });
+    const lc = document.getElementById('lobbyClose'); if (lc) lc.addEventListener('click', () => { joinManual = false; syncJoin(); });
+    const rh = document.getElementById('railHud'); if (rh) rh.addEventListener('click', () => { const hidden = document.body.classList.toggle('hud-hidden'); rh.setAttribute('aria-pressed', String(hidden)); const lbl = rh.querySelector('.rail-lbl'); if (lbl) lbl.textContent = hidden ? 'SHOW HUD' : 'HIDE HUD'; });
     const rl = document.getElementById('railLegend'); if (rl) rl.addEventListener('click', () => { const lg = document.getElementById('unitLegend'); if (lg) lg.classList.toggle('rail-hidden'); });
     const mmBtn = document.getElementById('minimapBtn');
     if (mmBtn && mmBtn.addEventListener) {
@@ -1366,8 +1364,8 @@
        nothing visible and settings were unreachable (Karl). Deterministic
        focus: rail on load, arrows walk rail -> minimap -> display panel,
        OK clicks (native button), Escape/Back closes the panel. */
-    const railIds = ['railView', 'railDeck', 'dispBtn', 'railJoin', 'railLegend'];
-    const panelIds = ['dispGfx', 'dispPal', 'dispTxt', 'dispView'];
+    const railIds = ['railView', 'railDeck', 'dispBtn', 'railJoin', 'railLegend', 'railHud'];
+    const panelIds = ['dispGfx', 'dispPal', 'dispTxt', 'dispView', 'dispDetail', 'dispClose'];
     const focusId = id => { const el = document.getElementById(id); if (el && el.focus) { el.focus(); return true; } return false; };
     const activeId = () => document.activeElement && document.activeElement.id;
     setTimeout(() => { if (typeof document === 'undefined') return; if (!railIds.includes(activeId()) && activeId() !== 'minimapBtn') focusId('railView'); }, 400);
@@ -1375,7 +1373,10 @@
       if (BROADCAST || !e || (e.target && e.target.matches && e.target.matches('input,textarea,select'))) return;
       const key = e.key, cur = activeId(), panelOpen = dp && dp.classList && dp.classList.contains('open');
       if (key === 'Escape' || key === 'Backspace' || key === 'GoBack') {
-        if (panelOpen) { e.preventDefault(); dp.classList.remove('open'); focusId('dispBtn'); } else if (cur === 'minimapBtn') { e.preventDefault(); focusId('railView'); }
+        if (panelOpen) { e.preventDefault(); dp.classList.remove('open'); focusId('dispBtn'); }
+        else if (deckOpen) { e.preventDefault(); deckOpen = false; document.getElementById('railDeck')?.setAttribute('aria-expanded', 'false'); renderViewDeck(); focusId('railDeck'); }
+        else if (joinManual) { e.preventDefault(); joinManual = false; const lb = $('lobby'); if (lb) { lb.classList.remove('manual'); if (S && S.players.length) lb.classList.remove('on'); } document.getElementById('railJoin')?.setAttribute('aria-pressed', 'false'); focusId('railJoin'); }
+        else if (cur === 'minimapBtn') { e.preventDefault(); focusId('railView'); }
         return;
       }
       if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(key)) return;
@@ -1487,13 +1488,13 @@
     fresh.forEach(l => { const id = l.t + l.text; if (shownLog.has(id)) return; shownLog.add(id); const d = document.createElement('div'); d.className = 'tk ' + l.kind; d.textContent = l.text; tk.appendChild(d); setTimeout(() => d.classList.add('tk-old'), 11000); setTimeout(() => d.remove(), 14000); });
     while (tk.children.length > 5) tk.removeChild(tk.firstChild); if (shownLog.size > 200) shownLog = new Set([...shownLog].slice(-50));
     // overlays
-    const lobby = !S.players.length; $('lobby').classList.toggle('on', lobby);
-    /* QR join: full card in lobby overlay; corner chip once a captain
-       has joined; gone when full. Rail JOIN re-opens it any time. */
-    $('joinPanel').classList.toggle('min', lobby || S.players.length >= 6);
-    $('joinPanel').classList.toggle('chip', S.players.length >= 1 && S.players.length < 6);
-    $('appPanel').classList.toggle('min', !lobby); setText('slots', `${S.players.length} / 6 CAPTAINS`);
-    document.body.classList.toggle('nojoin', lobby || S.players.length >= 6);
+    const lobby = !S.players.length;
+    /* 12.37.0: join QR banners removed. The join overlay shows only
+       before anyone has joined, or when JOIN is pressed (click-button
+       join); it never persists over the map during play. */
+    $('lobby').classList.toggle('on', lobby || joinManual);
+    $('lobby').classList.toggle('manual', joinManual);
+    setText('slots', `${S.players.length} / 6 CAPTAINS`);
     const setTag = (id, on, txt, err) => { const el = $(id); el.classList.toggle('on', !!on); el.classList.toggle('err', !!err); if (on) el.textContent = txt; };
     setTag('quickTag', S.mode === 'quick', '⚡ QUICK PLAY');
     setTag('traitorTag', S.traitorMode && S.traitorMode.on, S.traitorMode && S.traitorMode.exposed ? `🕵 TRAITOR EXPOSED: ${S.traitorMode.who}` : S.traitorMode && S.traitorMode.assigned ? '🕵 A TRAITOR HIDES AMONG YOU' : '🕵 TRAITOR HUNT');
@@ -1514,7 +1515,7 @@
      era/goal/race live on phones + view deck. */
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  fetch('/api/join-url').then(r => r.json()).then(d => { $('joinUrl').textContent = d.url.replace(/^https?:\/\//, ''); $('lobbyUrl').textContent = d.url.replace(/^https?:\/\//, ''); }).catch(() => { });
+  fetch('/api/join-url').then(r => r.json()).then(d => { $('lobbyUrl').textContent = d.url.replace(/^https?:\/\//, ''); }).catch(() => { });
   // Initialize the canvas and lobby before the first socket/REST state arrives.
   layout();
   $('lobby')?.classList.add('on');

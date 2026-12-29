@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.36.4",
+  "version": "12.37.0",
   "private": true,
-  "description": "STARFALL 12.36.4 \u2014 Command & Orders drawer exit X restored on tablet/app widths; advisor ENGAGE only for enemies actually visible to the player (fog/hostility/cloak aware) with direction, distance and hex.",
+  "description": "STARFALL 12.37.0 \u2014 declutter: slide-in drawers collapsed by default, compact top-right advisor, Unit Command under Guide, black-space star fog, join banners removed, DECK/DETAIL fixed, multi-unit group move/plot (server-validated formation). Every menu hideable; map maximal.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

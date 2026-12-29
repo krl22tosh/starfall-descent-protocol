@@ -109,7 +109,7 @@ test('12.31.0 void, black hole, hazard, fog shape language', () => {
   assert.match(tv, /Deep void treatment: near-black, sparse cold stars, no hex line/);
   assert.match(tv, /lensing ring/, 'black-hole base baked');
   assert.match(tv, /Hazard storm band baked/);
-  assert.match(tv, /Fog edge softening: feathered radial falloff/);
+  assert.match(tv, /12\.37\.0 fog \(Karl\): black space with stars/);
   assert.match(tv, /REDUCED \? 0 : T \* \.8/, 'disc rotation respects reduced motion');
 });
 
@@ -173,10 +173,10 @@ test('12.31.0 TV renders diorama + universe view intact (harness)', () => {
 });
 
 test('12.31.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.36.4');
+  assert.equal(JSON.parse(read('package.json')).version, '12.37.0');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionCode 12364/, mod);
-    assert.match(gradle, /versionName '12\.36\.4'/, mod);
+    assert.match(gradle, /versionCode 12370/, mod);
+    assert.match(gradle, /versionName '12\.37\.0'/, mod);
   }
 });

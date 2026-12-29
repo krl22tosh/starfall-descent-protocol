@@ -28,10 +28,26 @@
   }, true);
   const view = { size: 40, ox: 0, oy: 0, centered: false, sized: false };
   let patrolTargetMode=false;
+  /* 12.37.0 declutter + multi-select state. */
+  let selectedUnitIds=new Set(), multiSelectMode=false, advisorHidden=false;
+  const openDrawer=(side,focusId)=>{window.__sfDrawers?.open(side);if(focusId)requestAnimationFrame(()=>$(focusId)?.scrollIntoView({block:'start',behavior:'smooth'}));};
+  const ownUnits=()=>S&&me?(S.fleets||[]).filter(u=>u.owner==='terran'&&u.playerId===me.id&&u.hp>0&&!u.embarkedOn):[];
+  const groupUnits=()=>ownUnits().filter(u=>selectedUnitIds.has(u.id));
+  const pruneGroup=()=>{const ids=new Set(ownUnits().map(u=>u.id));selectedUnitIds=new Set([...selectedUnitIds].filter(id=>ids.has(id)));if(!selectedUnitIds.size&&fleet)selectedUnitIds.add(fleet.id);};
+  async function groupOrder(mode,dest){
+    const units=groupUnits();
+    if(units.length<2)return toast('Select at least two units first: UNIT CMD → MULTI-SELECT, then tap your units.',true);
+    if(!dest)return toast('Tap a destination hex on the map first.',true);
+    const r=await send('groupMove',{ids:units.map(u=>u.id),q:dest.q,r:dest.r,mode});
+    if(r?.ok){const n=r.group?.assignments?.length||units.length;toast(mode==='plot'?`🧭 Group course plotted: ${n} units to formation around ${dest.q},${dest.r}.`:`➤ Group moving: ${n} units toward ${dest.q},${dest.r} in formation.`);multiSelectMode=false;window.__sfDrawers?.close();render();}
+    return r;
+  }
   const cv = $('map'), cx = cv.getContext('2d'); let CW = 300, CH = 300, dpr = 1;
   let mapFxEnabled = localStorage.getItem('sfMapFx') !== '0' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fxToggle = $('fxToggle');
   function paintFxToggle(){ if(!fxToggle)return; fxToggle.classList.toggle('fx-off',!mapFxEnabled); fxToggle.setAttribute('aria-pressed',String(mapFxEnabled)); const label=fxToggle.querySelector('span'); if(label)label.textContent=mapFxEnabled?'FX ON':'FX OFF'; fxToggle.title=mapFxEnabled?'Animated map effects are enabled':'Animated map effects are disabled'; }
+  $('unitCommandBtn')?.addEventListener('click',()=>openDrawer('right','unitCommandDock'));
+  $('hudToggle')?.addEventListener('click',()=>{const hidden=document.body.classList.toggle('hud-hidden');const b=$('hudToggle');b.setAttribute('aria-pressed',String(hidden));const lbl=b.querySelector('span');if(lbl)lbl.textContent=hidden?'SHOW HUD':'HIDE HUD';toast(hidden?'Menus hidden — map maximal. Tap SHOW HUD to bring them back.':'Menus shown.');});
   fxToggle?.addEventListener('click',()=>{mapFxEnabled=!mapFxEnabled;localStorage.setItem('sfMapFx',mapFxEnabled?'1':'0');paintFxToggle();}); paintFxToggle();
   // 12.28.1 (Karl): engaging showed on the shared TV but nothing happened in
   // the phone personal view. Server attack/destroy fx now render here too:
@@ -449,10 +465,17 @@
     for (const tl of SFx.allTiles()) {
       const p = P(tl.q, tl.r); if (p.x < -s * 2 || p.y < -s * 2 || p.x > CW + s * 2 || p.y > CH + s * 2) continue;
       const k = key(tl.q, tl.r), t = S.tiles[k]; hexPath(g, p.x, p.y, s * .97);
-      if (!t) { g.fillStyle = '#050b16'; g.fill(); g.strokeStyle = '#0d2236'; g.lineWidth = 1; g.stroke(); continue; }
+      /* 12.37.0 fog (Karl): black space with stars — no grey/green wash,
+         no terrain, galaxy tint or territory showing through. Explored
+         but not currently visible reads exactly like unexplored. */
+      if (!t || !vis.has(k)) { g.fillStyle = '#000308'; g.fill();
+        for (let i = 0; i < 3; i++) { const a = tileHash(tl.q + i * 7, tl.r - i * 3) * 6.28, d = s * .62 * tileHash(tl.r + i, tl.q - i);
+          g.globalAlpha = .35 + .6 * tileHash(tl.q - i, tl.r + i * 5); g.fillStyle = i ? '#dcecff' : '#9deaff';
+          const z = Math.max(.8, s * .035); g.fillRect(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, z, z); }
+        g.globalAlpha = 1; continue; }
       /* 12.30.0 Phase 2: deep void is ocean (near-black, no board feel),
        * rim shoals read as shallows, galaxy hue tints its continent. */
-      if (t.deepVoid) { g.fillStyle = t.shoal != null ? '#0a1a2e' : '#010309'; g.fill(); if (t.t !== 'nebula' && t.t !== 'asteroid') { if (!vis.has(k)) { hexPath(g, p.x, p.y, s * .97); g.fillStyle = '#02060ecc'; g.fill(); } continue; } }
+      if (t.deepVoid) { g.fillStyle = t.shoal != null ? '#0a1a2e' : '#010309'; g.fill(); if (t.t !== 'nebula' && t.t !== 'asteroid') continue; }
       const palette=terrainColor[t.t]||terrainColor.void,shade=g.createLinearGradient(p.x-s*.8,p.y-s,p.x+s*.75,p.y+s);shade.addColorStop(0,palette[0]);shade.addColorStop(1,palette[1]);g.fillStyle=shade;g.fill();
       const galTint = t.gal != null && t.gal >= 0 && S.universeMap ? (S.universeMap.galaxies || []).find(x => x.id === t.gal) : null;
       if (galTint) { g.fillStyle = `hsla(${galTint.hue},80%,55%,.08)`; g.fill(); }
@@ -471,22 +494,21 @@
       if(t.region){const rg={nebula:['☁','#a78bfa'],deadzone:['◉','#ff8fb1'],graveyard:['✧','#ffd166'],ancient:['⌘','#d7b7ff'],stellar_nursery:['✹','#ff9b73'],living:['♧','#91e6a2'],industrial:['⚙','#8df5b7']}[t.region];if(rg){g.fillStyle=rg[1];g.font=`900 ${s*.25}px sans-serif`;g.textAlign='center';g.fillText(rg[0],p.x+s*.48,p.y+s*.42);}}
       if(t.structure){g.fillStyle='#8df5b7';g.font=`900 ${s*.34}px sans-serif`;g.textAlign='center';g.fillText(t.structure.id==='extractor'?'⛏':'⬡',p.x+s*.48,p.y-s*.4);}if(t.infrastructure){g.strokeStyle='#ffd166';g.lineWidth=Math.max(1.5,s*.07);g.beginPath();g.moveTo(p.x-s*.45,p.y+s*.42);g.lineTo(p.x+s*.45,p.y+s*.42);g.stroke();}
       if(t.mine){g.fillStyle='#ffd166';g.font=`900 ${Math.max(8,s*.48)}px sans-serif`;g.textAlign='center';g.fillText('⛏',p.x+s*.28,p.y-s*.28)}if(t.defense){g.fillStyle='#8df5b7';g.font=`900 ${Math.max(8,s*.5)}px sans-serif`;g.textAlign='center';g.fillText('▦',p.x-s*.28,p.y-s*.28)}
-      if (!vis.has(k)) { hexPath(g, p.x, p.y, s * .97); g.fillStyle = '#02060ecc'; g.fill(); }
     }
-    for (const k in S.tiles) { const t = S.tiles[k]; if (!t.o) continue; const { q, r } = SFx.parse(k), p = P(q, r); if (p.x < -s * 2 || p.x > CW + s * 2 || p.y < -s * 2 || p.y > CH + s * 2) continue; g.strokeStyle = territoryColor(t.o); g.lineWidth = 2; for (let i = 0; i < 6; i++) { const d = SFx.DIRS[i], nt = S.tiles[key(q + d[0], r + d[1])]; if (nt && nt.o === t.o) continue; const [a, b] = EDGE[i], A = Math.PI / 180 * (60 * a - 30), B = Math.PI / 180 * (60 * b - 30); g.beginPath(); g.moveTo(p.x + s * .97 * Math.cos(A), p.y + s * .97 * Math.sin(A)); g.lineTo(p.x + s * .97 * Math.cos(B), p.y + s * .97 * Math.sin(B)); g.stroke(); } }
+    for (const k in S.tiles) { const t = S.tiles[k]; if (!t.o || !vis.has(k)) continue; const { q, r } = SFx.parse(k), p = P(q, r); if (p.x < -s * 2 || p.x > CW + s * 2 || p.y < -s * 2 || p.y > CH + s * 2) continue; g.strokeStyle = territoryColor(t.o); g.lineWidth = 2; for (let i = 0; i < 6; i++) { const d = SFx.DIRS[i], nt = S.tiles[key(q + d[0], r + d[1])]; if (nt && nt.o === t.o) continue; const [a, b] = EDGE[i], A = Math.PI / 180 * (60 * a - 30), B = Math.PI / 180 * (60 * b - 30); g.beginPath(); g.moveTo(p.x + s * .97 * Math.cos(A), p.y + s * .97 * Math.sin(A)); g.lineTo(p.x + s * .97 * Math.cos(B), p.y + s * .97 * Math.sin(B)); g.stroke(); } }
     if (reach) { for (const [k, c] of reach.cost) { if (!c) continue; const { q, r } = SFx.parse(k), p = P(q, r); hexPath(g, p.x, p.y, s * .9); g.fillStyle = 'rgba(99,234,255,.12)'; g.fill(); g.strokeStyle = 'rgba(99,234,255,.55)'; g.lineWidth = 1; g.stroke(); if (s >= 42) { g.fillStyle = 'rgba(190,240,255,.7)'; g.font = `${s * .3}px sans-serif`; g.textAlign = 'center'; g.fillText(c, p.x, p.y + s * .1); } } }
     if (sel && reach && reach.cost.has(key(sel.q, sel.r)) && fleet) { const path = SFx.pathTo(reach, fleet, sel); if (path) { g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.setLineDash([6, 5]); g.beginPath(); const a = P(fleet.q, fleet.r); g.moveTo(a.x, a.y); path.forEach(st => { const p = P(st.q, st.r); g.lineTo(p.x, p.y); }); g.stroke(); g.setLineDash([]); } }
     (S.fleets||[]).filter(u=>u.owner==='terran'&&u.orders?.mode==='patrol'&&(u.orders.route||[]).length>=2).forEach(u=>{const route=u.orders.route;g.save();g.strokeStyle='#65eaffaa';g.lineWidth=Math.max(2,s*.045);g.setLineDash([s*.18,s*.12]);g.beginPath();route.forEach((pt,i)=>{const p=P(pt.q,pt.r);if(i)g.lineTo(p.x,p.y);else g.moveTo(p.x,p.y);});g.stroke();g.setLineDash([]);g.fillStyle='#a8f4ff';route.forEach(pt=>{const p=P(pt.q,pt.r);g.beginPath();g.arc(p.x,p.y,s*.09,0,Math.PI*2);g.fill();});g.restore();});
     ART.drawCrossingArcs(g, (S.newWorld || {}).crossings, (q, r) => P(q, r), s, T, !mapFxEnabled); /* 12.35.0 Phase 7 expedition arcs (phone) */
     // Trade routes are visible strategic infrastructure, not just a number in the empire panel.
     (S.tradeRoutes||[]).forEach(route=>{
-      if(!route||!route.a||!route.b)return;
+      if(!route||!route.a||!route.b||!vis.has(key(route.a.q,route.a.r))||!vis.has(key(route.b.q,route.b.r)))return;
       const a=P(route.a.q,route.a.r),b=P(route.b.q,route.b.r),col=PCOL[(S.players.find(x=>x.id===route.ownerPid)||{color:0}).color]||'#63eaff';
       g.save();g.lineCap='round';g.strokeStyle=route.active?col+'aa':'#8296ad55';g.lineWidth=route.active?Math.max(1.5,s*.075):Math.max(1,s*.035);g.setLineDash(route.active?[]:[s*.16,s*.14]);g.shadowColor=route.active?col:'transparent';g.shadowBlur=route.active&&mapFxEnabled?s*.32:0;g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke();g.setLineDash([]);g.shadowBlur=0;
       if(route.active&&mapFxEnabled){const phase=(T*.18)%1,dx=b.x-a.x,dy=b.y-a.y;for(let n=0;n<3;n++){const u=(phase+n/3)%1;g.globalAlpha=.8;g.fillStyle=col;g.beginPath();g.arc(a.x+dx*u,a.y+dy*u,Math.max(1.4,s*.075),0,Math.PI*2);g.fill();}}
       g.restore();
     });
-    S.strongholds.forEach(sh=>{const p=P(sh.q,sh.r),col=FC[sh.faction]||'#ff647f';g.save();g.globalAlpha=sh.seen?1:.6;g.translate(p.x,p.y);g.shadowColor=col;g.shadowBlur=10;g.fillStyle='#101621';g.strokeStyle=col;g.lineWidth=1.5;g.beginPath();g.moveTo(-s*.52,-s*.28);g.lineTo(-s*.38,-s*.52);g.lineTo(-s*.18,-s*.36);g.lineTo(0,-s*.56);g.lineTo(s*.18,-s*.36);g.lineTo(s*.4,-s*.52);g.lineTo(s*.52,-s*.28);g.lineTo(s*.45,s*.38);g.lineTo(-s*.45,s*.38);g.closePath();g.fill();g.stroke();g.shadowBlur=0;g.fillStyle=col;g.fillRect(-s*.42,-s*.27,s*.84,s*.1);g.fillRect(-s*.1,-s*.15,s*.2,s*.53);g.fillStyle='#eaf8ff';g.fillRect(-s*.045,-s*.31,s*.09,s*.1);g.restore();if(s>=42){g.fillStyle=col;g.font=`700 ${Math.max(8,s*.27)}px sans-serif`;g.textAlign='center';g.fillText(sh.name,p.x,p.y+s*1.05)}});
+    S.strongholds.filter(sh=>sh.seen&&vis.has(key(sh.q,sh.r))).forEach(sh=>{const p=P(sh.q,sh.r),col=FC[sh.faction]||'#ff647f';g.save();g.globalAlpha=1;g.translate(p.x,p.y);g.shadowColor=col;g.shadowBlur=10;g.fillStyle='#101621';g.strokeStyle=col;g.lineWidth=1.5;g.beginPath();g.moveTo(-s*.52,-s*.28);g.lineTo(-s*.38,-s*.52);g.lineTo(-s*.18,-s*.36);g.lineTo(0,-s*.56);g.lineTo(s*.18,-s*.36);g.lineTo(s*.4,-s*.52);g.lineTo(s*.52,-s*.28);g.lineTo(s*.45,s*.38);g.lineTo(-s*.45,s*.38);g.closePath();g.fill();g.stroke();g.shadowBlur=0;g.fillStyle=col;g.fillRect(-s*.42,-s*.27,s*.84,s*.1);g.fillRect(-s*.1,-s*.15,s*.2,s*.53);g.fillStyle='#eaf8ff';g.fillRect(-s*.045,-s*.31,s*.09,s*.1);g.restore();if(s>=42){g.fillStyle=col;g.font=`700 ${Math.max(8,s*.27)}px sans-serif`;g.textAlign='center';g.fillText(sh.name,p.x,p.y+s*1.05)}});
     if(me?.settlementHint){const h=me.settlementHint,p=P(h.q,h.r);g.save();g.strokeStyle='#ffd166';g.fillStyle='#ffd166';g.shadowColor='#ffd166';g.shadowBlur=14;g.lineWidth=3;g.setLineDash([s*.22,s*.12]);g.beginPath();g.arc(p.x,p.y,s*(.88+.08*Math.sin(T*3)),0,Math.PI*2);g.stroke();g.setLineDash([]);g.font=`900 ${Math.max(8,s*.28)}px sans-serif`;g.textAlign='center';g.fillText('SETTLE',p.x,p.y-s*1.02);g.restore();}
     if(fleet?.unitDesign==='settler'&&fleet.hp>0){const sites=(me.settleSites&&me.settleSites[fleet.id])||[];const pulse=.5+.5*Math.sin(performance.now()/380);
       sites.forEach((st,i)=>{const pt=P(st.q,st.r),near=i===0;g.save();
@@ -495,7 +517,7 @@
         g.fillStyle='#03150d';g.beginPath();g.arc(pt.x+s*.5,pt.y-s*.5,s*.3,0,7);g.fill();g.fillStyle='#b9ffd9';g.font=`900 ${Math.max(9,s*.34)}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(String(i+1),pt.x+s*.5,pt.y-s*.49);
         g.restore();});}
     /* 12.32.0: district silhouettes per building type, same art as TV bake */
-    Object.entries(S.tiles).forEach(([tk, t]) => { if (!t.cityBuilding) return; const pos = SFx.parse(tk), p = P(pos.q, pos.r), id = t.cityBuilding.buildingId;
+    Object.entries(S.tiles).forEach(([tk, t]) => { if (!t.cityBuilding || !vis.has(tk)) return; const pos = SFx.parse(tk), p = P(pos.q, pos.r), id = t.cityBuilding.buildingId;
       if (p.x < -s * 2 || p.y < -s * 2 || p.x > CW + s * 2 || p.y > CH + s * 2) return;
       const d = ART.districtArt(id);
       g.save(); hexPath(g, p.x, p.y, s * .94); g.fillStyle = d.color + '30'; g.fill();
@@ -506,7 +528,7 @@
 
     /* 12.32.0 cities sprawl (phone parity): seeded filler districts +
        light field on neighbouring hexes, tier core, banner name+pips+prod */
-    S.colonies.forEach(c => { const p = P(c.q, c.r), owner = (S.players.find(x => x.id === c.ownerPid) || {}).color, col = c.ownerPid ? PCOL[owner || 0] : (FC[c.ownerFaction] || '#63eaff');
+    S.colonies.filter(c => vis.has(key(c.q, c.r)) || c.ownerPid === me?.id).forEach(c => { const p = P(c.q, c.r), owner = (S.players.find(x => x.id === c.ownerPid) || {}).color, col = c.ownerPid ? PCOL[owner || 0] : (FC[c.ownerFaction] || '#63eaff');
       if (p.x < -s * 5 || p.y < -s * 5 || p.x > CW + s * 5 || p.y > CH + s * 5) return;
       const sp = ART.sprawlCells(c);
       for (const cell of sp.filler) { const fp = P(cell.q, cell.r);
@@ -530,7 +552,7 @@
         g.fillStyle = '#e9fbff'; g.shadowColor = '#000'; g.shadowBlur = 5;
         g.fillText(banner.text, p.x, p.y + s * 1.02); g.shadowBlur = 0; }
     });
-    (S.beacons||[]).forEach(b=>{const p=P(b.q,b.r),owner=S.players.find(x=>x.id===b.ownerPid),col=owner?PCOL[owner.color]:'#63eaff';g.save();g.strokeStyle=col;g.shadowColor=col;g.shadowBlur=8;g.lineWidth=2;g.beginPath();g.arc(p.x,p.y,s*.48,0,7);g.stroke();g.fillStyle=col;g.beginPath();g.moveTo(p.x,p.y-s*.45);g.lineTo(p.x+s*.22,p.y);g.lineTo(p.x,p.y+s*.2);g.lineTo(p.x-s*.22,p.y);g.closePath();g.fill();g.restore()});
+    (S.beacons||[]).filter(b=>vis.has(key(b.q,b.r))||b.ownerPid===me?.id).forEach(b=>{const p=P(b.q,b.r),owner=S.players.find(x=>x.id===b.ownerPid),col=owner?PCOL[owner.color]:'#63eaff';g.save();g.strokeStyle=col;g.shadowColor=col;g.shadowBlur=8;g.lineWidth=2;g.beginPath();g.arc(p.x,p.y,s*.48,0,7);g.stroke();g.fillStyle=col;g.beginPath();g.moveTo(p.x,p.y-s*.45);g.lineTo(p.x+s*.22,p.y);g.lineTo(p.x,p.y+s*.2);g.lineTo(p.x-s*.22,p.y);g.closePath();g.fill();g.restore()});
     // threat rings
     // Owned colonies receive a restrained orbital halo so industrial and trade hubs read at a glance.
     S.colonies.filter(c=>c.ownerPid===me?.id).forEach(c=>{const p=P(c.q,c.r);if(p.x < -s*2||p.y < -s*2||p.x>CW+s*2||p.y>CH+s*2)return;g.save();g.strokeStyle='#63eaff66';g.lineWidth=Math.max(1,s*.035);g.setLineDash([s*.12,s*.1]);g.beginPath();g.arc(p.x,p.y,s*(.78+(mapFxEnabled ? .035*Math.sin(T*2+c.q) : 0)),0,Math.PI*2);g.stroke();g.restore();});
@@ -568,6 +590,12 @@
       g.fillStyle = '#cfeaff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(label, 17, CH - 21); g.restore();
     }
     drawPhoneMinimap();
+    { const grp = groupUnits(); if (grp.length > 1) { g.save();
+      if (sel) { g.strokeStyle = 'rgba(255,209,102,.55)'; g.lineWidth = 2; g.setLineDash([5, 6]);
+        grp.forEach(u => { const a = P(u.q, u.r), b = P(sel.q, sel.r); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }); g.setLineDash([]); }
+      grp.forEach(u => { const p = P(u.q, u.r); g.strokeStyle = '#ffd166'; g.lineWidth = Math.max(2, s * .06); g.shadowColor = '#ffd166'; g.shadowBlur = 8;
+        g.beginPath(); g.arc(p.x, p.y, s * .92, 0, 7); g.stroke(); });
+      g.restore(); } }
     if (sel) { const p = P(sel.q, sel.r); g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.shadowColor = '#ffd166'; g.shadowBlur = 10; hexPath(g, p.x, p.y, s * .98); g.stroke(); g.shadowBlur = 0; }
     if (window.STARFALL_3D) { if (!window.STARFALL_3D.available) window.STARFALL_3D.init('map3d','map','mapwrap'); if (window.STARFALL_3D.available) window.STARFALL_3D.render(S,(q,r)=>P(q,r),{time:T,tileSize:s}); }
   }
@@ -580,7 +608,7 @@
     if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ns = Math.max(universeFitSize(), Math.min(ART.PHONE_MAX_HEX, pinch.size * d / pinch.d)), cxp = (a.x + b.x) / 2, cyp = (a.y + b.y) / 2, k = ns / view.size; view.ox = cxp - (cxp - view.ox) * k; view.oy = cyp - (cyp - view.oy) * k; view.size = ns; }
     else if (drag) { const dx = pt.x - drag.sx, dy = pt.y - drag.sy; if (Math.hypot(dx, dy) > 7) drag.moved = true; if (drag.moved) { view.ox = drag.ox + dx; view.oy = drag.oy + dy; if (menu) { menu = null; renderRadial(); } } }
   });
-  const up = e => { const wasDrag = drag, pt=localPoint(e); pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (wasDrag && !wasDrag.moved && pts.size === 0) tap(pt.x, pt.y); if (pts.size === 0) drag = null; };
+  const up = e => { const wasDrag = drag, pt=localPoint(e); pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (wasDrag && !wasDrag.moved && pts.size === 0) tap(pt.x, pt.y, e.shiftKey); if (pts.size === 0) drag = null; };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { pts.delete(e.pointerId); drag = null; pinch = null; });
   // Trackpad/mouse-wheel zoom is anchored to the cursor; touch devices continue to use pinch.
   cv.addEventListener('wheel', e => {
@@ -588,7 +616,7 @@
     const ns=Math.max(universeFitSize(),Math.min(ART.PHONE_MAX_HEX,view.size*factor)), k=ns/view.size;
     view.ox=pt.x-(pt.x-view.ox)*k; view.oy=pt.y-(pt.y-view.oy)*k; view.size=ns;
   }, {passive:false});
-  function tap(x, y) {
+  function tap(x, y, shiftKey) {
     if (!S) return; const h = SFx.fromPixel(x - view.ox, y - view.oy, view.size); if (!SFx.inMap(h.q, h.r)) return;
     if(patrolTargetMode){patrolTargetMode=false;const unit=fleet;if(!unit){toast('Select a unit first.',true);return;}if(h.q===unit.q&&h.r===unit.r){toast('Choose a different hex for the patrol destination.',true);return;}send('unitOrder',{id:unit.id,order:'patrol',route:[{q:unit.q,r:unit.r},{q:h.q,r:h.r}]}).then(r=>{if(r&&r.ok)toast(`PATROL ROUTE SET · ${unit.q},${unit.r} ↔ ${h.q},${h.r}`);renderUnitCommandDock();});return;}
     if(placementMode){const mode=placementMode,city=S.colonies.find(c=>c.id===mode.cityId),tile=tileAt(h.q,h.r);if(!city){placementMode=null;toast('Selected city is no longer available.',true);resize();return;}if(!validBuildingHex(city,mode,h,tile)){toast('Choose a green highlighted hex that meets this building’s placement requirements.',true);return;}send('cityConstruct',{colony:city.id,building:mode.buildingId,q:h.q,r:h.r}).then(r=>{if(r&&r.ok){placementMode=null;$('cancelPlacement')?.classList.add('hidden');toast(`${(S.builds[mode.buildingId]||S.wonderDefs?.[mode.buildingId]||{name:mode.buildingId}).name} constructed in ${city.name}.`);resize();renderInspector();}});return;}
@@ -597,6 +625,14 @@
     const unitOnHex = (S.fleets || []).find(u => u.owner === 'terran' && u.playerId === me?.id && u.hp > 0 && !u.embarkedOn && u.q === h.q && u.r === h.r && u.id !== fleet?.id)
       || (S.fleets || []).find(u => u.owner === 'terran' && u.playerId === me?.id && u.hp > 0 && !u.embarkedOn && u.q === h.q && u.r === h.r);
     if (unitOnHex) {
+      /* 12.37.0: multi-select mode (or shift-click) toggles group
+         membership; a plain tap selects one unit. Either way the
+         selected-unit slide-in opens with its orders. */
+      const grouping = multiSelectMode || shiftKey;
+      if (grouping) {
+        if (selectedUnitIds.has(unitOnHex.id) && selectedUnitIds.size > 1) selectedUnitIds.delete(unitOnHex.id);
+        else selectedUnitIds.add(unitOnHex.id);
+      } else { selectedUnitIds = new Set([unitOnHex.id]); multiSelectMode = false; }
       send('selectFleet', { id: unitOnHex.id }).then(r => {
         if (!r || !r.ok) return;
         const selectedUnit = (S.fleets || []).find(u => u.id === unitOnHex.id) || unitOnHex;
@@ -605,13 +641,14 @@
         sel = { q: selectedUnit.q, r: selectedUnit.r };
         menu = { q: selectedUnit.q, r: selectedUnit.r };
         render();
+        openDrawer('right', 'unitCommandDock');
         navigator.vibrate && navigator.vibrate(12);
       });
       return;
     }
     const same = menu && menu.q === h.q && menu.r === h.r; sel = h; renderInspector(); socket.emit('cursor', { q: h.q, r: h.r }); navigator.vibrate && navigator.vibrate(8);
     menu = same ? null : { q: h.q, r: h.r }; renderRadial(); renderActions(); renderUnitCommandDock();
-    const tappedCity = colonyAt(h.q, h.r); if (tappedCity && tappedCity.ownerPid === me?.id) openCityProduction(tappedCity.id);
+    const tappedCity = colonyAt(h.q, h.r); if (tappedCity && tappedCity.ownerPid === me?.id) openCityDrawer(tappedCity.id);
   }
   addEventListener('keydown',e=>{if(e.key==='Escape'&&placementMode){placementMode=null;$('cancelPlacement')?.classList.add('hidden');resize();toast('Building placement cancelled.');}});
   const zoom = k => { if (menu) { menu = null; renderRadial(); } const ns = Math.max(universeFitSize(), Math.min(ART.PHONE_MAX_HEX, view.size * k)), c = { x: CW / 2, y: CH / 2 }, kk = ns / view.size; view.ox = c.x - (c.x - view.ox) * kk; view.oy = c.y - (c.y - view.oy) * kk; view.size = ns; };
@@ -632,7 +669,7 @@
         if (r.width && e.clientX != null) minimapJumpPhone((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
       });
     } }
-  $('tileGuide').onclick = () => openSheet('GALAXY MAP · HEX & ICON GUIDE', `<div class="tile-guide"><h3>SPACE & TERRAIN</h3><div><b>✦ Star System</b><span>Contains a star and a planetary system. Survey, colonize, investigate or exploit it when available.</span></div><div><b>◌ Open Space</b><span>Normal travel space. Usually the lowest movement cost.</span></div><div><b>☁ Nebula</b><span>Clouds of gas and dust. May increase movement cost and interfere with sensors.</span></div><div><b>▧ Asteroid Field</b><span>Rocky debris. Usually costs extra movement and may conceal resources or hazards.</span></div><div><b>◉ Singularity / Black Hole</b><span>Impassable on ordinary routes. Advanced discoveries or special technology may alter access.</span></div><div><b>⌁ Beacon / Derelict</b><span>A signal or abandoned structure. Investigate to reveal its story, reward or danger.</span></div><h3>MAP OVERLAYS & MARKERS</h3><div><b>Blue outline / number</b><span>Reachable movement hex and movement cost for the selected unit.</span></div><div><b>Gold outline</b><span>Your currently selected hex.</span></div><div><b>Red outline</b><span>Hostile contact or attackable threat.</span></div><div><b>Colored border</b><span>Territory ownership. The color identifies the controlling civilization.</span></div><div><b>Green square / building marker</b><span>A placed city district or wonder. Select the hex to inspect its building and level.</span></div><div><b>Green placement outlines</b><span>Open hexes where the selected city can place a new district. Only that city’s territorial radius is valid.</span></div><div><b>⚠ Hazard</b><span>Environmental danger such as ion storms, debris, radiation or gravity shear.</span></div><div><b>✧ Special tile</b><span>Rare hidden perk, anomaly, precursor site or other one-time discovery. Entering it can trigger its effect.</span></div><h3>UNIT & COMMAND ICONS</h3><div><b>➤ Move</b><span>Move to a reachable hex using the unit’s remaining movement points.</span></div><div><b>🧭 Plot Long Course</b><span>Path to a distant hex: travel automatically and pause only for an enemy or special discovery.</span></div><div><b>⚔ Attack</b><span>Attack a hostile target within weapon range; consumes an action point.</span></div><div><b>⌖ Scan / Survey</b><span>Reveal nearby space or conduct a specialist frontier survey.</span></div><div><b>✚ Repair</b><span>Restore hull or shields when the unit and current rules permit.</span></div><div><b>▦ Fortify</b><span>Standing order: spend two turns building a fortified camp, then hold position for extra defense when attacked.</span><div><b>🧭 Auto Explore</b><span>Standing order: explore automatically until a special discovery or hostile contact is found, then pause for your command.</span></div><div><b>↔ Patrol</b><span>Standing order: patrol between the unit’s current hex and a destination you tap on the map.</span></div><div><b>⚠ Alert</b><span>Standing order: hold this hex; only request your attention when an enemy enters detection range.</span></div><div><b>ⓘ Info</b><span>Open the selected hex’s detailed inspector.</span></div><div><b>📍 Ping</b><span>Mark a location for the shared TV map and other players.</span></div><p class="guide-note">One unit occupies one hex: units cannot stack, and embarked cargo travels inside its carrier without occupying a separate map hex. One building or installation occupies one hex; no duplicate structures can be placed on the same hex. Tap any hex anywhere on the galaxy map to inspect it, even when it is outside current movement range. Drag to pan, pinch or use the zoom buttons to change scale. Larger hexes reveal more labels and details.</p></div>`);
+  $('tileGuide').onclick = () => openSheet('GALAXY MAP · HEX & ICON GUIDE', `<div class="tile-guide"><h3>SPACE & TERRAIN</h3><div><b>✦ Star System</b><span>Contains a star and a planetary system. Survey, colonize, investigate or exploit it when available.</span></div><div><b>◌ Open Space</b><span>Normal travel space. Usually the lowest movement cost.</span></div><div><b>☁ Nebula</b><span>Clouds of gas and dust. May increase movement cost and interfere with sensors.</span></div><div><b>▧ Asteroid Field</b><span>Rocky debris. Usually costs extra movement and may conceal resources or hazards.</span></div><div><b>◉ Singularity / Black Hole</b><span>Impassable on ordinary routes. Advanced discoveries or special technology may alter access.</span></div><div><b>⌁ Beacon / Derelict</b><span>A signal or abandoned structure. Investigate to reveal its story, reward or danger.</span></div><h3>MAP OVERLAYS & MARKERS</h3><div><b>Blue outline / number</b><span>Reachable movement hex and movement cost for the selected unit.</span></div><div><b>Gold outline</b><span>Your currently selected hex.</span></div><div><b>Red outline</b><span>Hostile contact or attackable threat.</span></div><div><b>Colored border</b><span>Territory ownership. The color identifies the controlling civilization.</span></div><div><b>Green square / building marker</b><span>A placed city district or wonder. Select the hex to inspect its building and level.</span></div><div><b>Green placement outlines</b><span>Open hexes where the selected city can place a new district. Only that city’s territorial radius is valid.</span></div><div><b>⚠ Hazard</b><span>Environmental danger such as ion storms, debris, radiation or gravity shear.</span></div><div><b>✧ Special tile</b><span>Rare hidden perk, anomaly, precursor site or other one-time discovery. Entering it can trigger its effect.</span></div><h3>UNIT & COMMAND ICONS</h3><div><b>➤ Move</b><span>Move to a reachable hex using the unit’s remaining movement points.</span></div><div><b>🧭 Plot Long Course</b><span>Path to a distant hex: travel automatically and pause only for an enemy or special discovery.</span></div><div><b>⚔ Attack</b><span>Attack a hostile target within weapon range; consumes an action point.</span></div><div><b>⌖ Scan / Survey</b><span>Reveal nearby space or conduct a specialist frontier survey.</span></div><div><b>✚ Repair</b><span>Restore hull or shields when the unit and current rules permit.</span></div><div><b>▦ Fortify</b><span>Standing order: spend two turns building a fortified camp, then hold position for extra defense when attacked.</span><div><b>🧭 Auto Explore</b><span>Standing order: explore automatically until a special discovery or hostile contact is found, then pause for your command.</span></div><div><b>↔ Patrol</b><span>Standing order: patrol between the unit’s current hex and a destination you tap on the map.</span></div><div><b>⚠ Alert</b><span>Standing order: hold this hex; only request your attention when an enemy enters detection range.</span></div><div><b>ⓘ Info</b><span>Open the selected hex’s detailed inspector.</span></div><div><b>📍 Ping</b><span>Mark a location for the shared TV map and other players.</span></div><p class="guide-note">Fog is black space with stars: hexes you cannot currently see show nothing. Multi-select: UNIT CMD (under GUIDE) → MULTI-SELECT, tap your units, then tap a destination and MOVE GROUP / PLOT GROUP — the group forms around that hex. One unit occupies one hex: units cannot stack, and embarked cargo travels inside its carrier without occupying a separate map hex. One building or installation occupies one hex; no duplicate structures can be placed on the same hex. Tap any hex anywhere on the galaxy map to inspect it, even when it is outside current movement range. Drag to pan, pinch or use the zoom buttons to change scale. Larger hexes reveal more labels and details.</p></div>`);
   new ResizeObserver(resize).observe(cv); addEventListener('resize', resize);
 
   /* ───────── inspector + actions ───────── */
@@ -663,11 +700,15 @@
     const k = key(h.q, h.r), t = tileAt(h.q, h.r) || null, col = colonyAt(h.q, h.r), ap = fleet.ap, ab = me.ability;
     const locked = me.ready || fleet.hp <= 0 || S.resolving || S.phase !== 'play', here = fleet.q === h.q && fleet.r === h.r;
     if (!locked) {
+      if (groupUnits().length > 1 && !here) {
+        out.push({ icon: '➤', label: 'MOVE GROUP HERE', primary: true, run: () => groupOrder('move', h) });
+        out.push({ icon: '🧭', label: 'PLOT GROUP HERE', primary: true, run: () => groupOrder('plot', h) });
+      }
       if(S.fleets.some(x=>x.hp>0&&x.owner!=='terran'&&dist(x,fleet)<=2)) out.push({icon:'⚔',label:'TACTICAL ENGAGEMENT',primary:true,danger:true,run:()=>socket.emit('battle:request',{fleetId:fleet.id},r=>{if(!r||!r.ok)toast(r&&r.error||'Tactical engagement unavailable.',true);else toast('Tactical encounter deployed to the TV command display.');})});
       S.fleets.filter(x => x.owner === 'terran' && x.playerId === me.id && x.hp > 0 && x.id !== fleet.id && x.q === h.q && x.r === h.r).forEach(x => out.push({ icon: '◈', label: 'SELECT ' + x.type.toUpperCase(), primary: true, run: () => send('selectFleet', { id: x.id }) }));
       if (reach && reach.cost.has(k) && reach.cost.get(k) > 0) out.push({ icon: '➤', label: 'MOVE ' + reach.cost.get(k), primary: true, run: () => send('move', { q: h.q, r: h.r, unitId: fleet.id }) });
       if (!here && !reach?.cost.has(k) && t && fleet.mp > 0) out.push({ icon: '🧭', label: 'PLOT LONG COURSE', primary: true, run: () => plotLongCourse(h) });
-      if (col && col.ownerPid === me.id) out.push({ icon: '🏙', label: 'CITY · TRAIN UNITS', primary: true, run: () => openCityProduction(col.id) });
+      if (col && col.ownerPid === me.id) out.push({ icon: '🏙', label: 'CITY · OPEN', primary: true, run: () => openCityDrawer(col.id) });
       (fleet.unitDesign === 'settler' ? [] : foesAt(h.q, h.r).filter(f => hostileId(f.fid))).forEach(f => {
         const d = dist(fleet, f.e);
         if (d <= fleet.range) out.push({ icon: '⚔', label: 'ATTACK', danger: true, primary: true, disabled: ap < 1, run: () => send('attack', { kind: f.kind, id: f.id, unitId: fleet.id }) });
@@ -724,14 +765,24 @@
     const cargo=current.cargoManifest||[];
     const adjacent=sel&&dist(current,sel)===1&&S.tiles[key(sel.q,sel.r)]?.t!=='hole'&&!units.some(u=>u.id!==current.id&&u.q===sel.q&&u.r===sel.r);
     const roleOf=u=>u.unitDesign==='settler'?'\u2302 SETTLER':u.id===me.fleetId?'★ CAPTAIN':/commander/i.test(u.name||'')?'\u25c6 COMMANDER':String(u.unitDesign||u.name||'UNIT').replace(/_/g,' ').toUpperCase().slice(0,18);
-    const chipBar=units.length>1?`<div class="ucd-chips" role="tablist" aria-label="Your units">${units.map(u=>`<button type="button" role="tab" class="ucd-chip ${u.id===current.id?'on':''}" data-unit-chip="${esc(u.id)}" aria-selected="${u.id===current.id}"><b>${roleOf(u)}</b><i>${u.mp||0}/${u.move||0}</i></button>`).join('')}</div>`:'';
+    pruneGroup();
+    const grp=groupUnits();
+    const groupBlock=units.length>1?`<div class="ucd-group"><b>GROUP · ${grp.length} SELECTED</b><span>${multiSelectMode?'Tap your units on the map (or chips below) to add/remove them, then tap a destination hex.':'Gold rings mark the group. Units form around the destination hex — one unit per hex, no stacking.'}${sel?` Destination: ${sel.q},${sel.r}.`:''}</span><div class="ucd-group-btns"><button type="button" id="ucdMulti" class="${multiSelectMode?'active':''}" aria-pressed="${multiSelectMode}">${multiSelectMode?'✓ MULTI-SELECT ON':'＋ MULTI-SELECT'}</button><button type="button" id="ucdGroupMove" ${grp.length<2||!sel?'disabled':''}>➤ MOVE GROUP TO ${sel?sel.q+','+sel.r:'HEX'}</button><button type="button" id="ucdGroupPlot" ${grp.length<2||!sel?'disabled':''}>🧭 PLOT GROUP TO ${sel?sel.q+','+sel.r:'HEX'}</button><button type="button" id="ucdGroupClear" ${grp.length<2?'disabled':''}>✕ CLEAR GROUP</button></div></div>`:'';
+    const chipBar=units.length>1?`<div class="ucd-chips" role="tablist" aria-label="Your units">${units.map(u=>`<button type="button" role="tab" class="ucd-chip ${u.id===current.id?'on':''} ${selectedUnitIds.has(u.id)?'in-group':''}" data-unit-chip="${esc(u.id)}" aria-selected="${u.id===current.id}"><b>${selectedUnitIds.has(u.id)?'✓ ':''}${roleOf(u)}</b><i>${u.mp||0}/${u.move||0}</i></button>`).join('')}</div>`:'';
     const nearSites=current.unitDesign==='settler'?((me.settleSites&&me.settleSites[current.id])||[]):[];
     const siteBlock=current.unitDesign==='settler'?`<div class="ucd-sites"><small>${nearSites.length?'NEAREST PLACES TO FOUND A SETTLEMENT':'NO CHARTED SETTLEMENT SITE IN REACH \u00b7 EXPLORE FURTHER'}</small>${nearSites.slice(0,3).map((st,i)=>`<button type="button" data-site="${st.q},${st.r}" class="${i===0?'near':''}"><b>${i+1}</b><span>${esc(st.name)}</span><em>${st.here?'YOU ARE HERE':st.turns+(st.turns===1?' cycle':' cycles')}</em></button>`).join('')}</div>`:'';
-    el.innerHTML=`<div class="ucd-head"><b>UNIT COMMAND</b><span>${esc(current.unitDesign==='settler'?'SETTLER CONVOY · FOUND YOUR HOME':current.name)} · ${current.mp||0}/${current.move||0} MOVE · ${esc(order.replace('_',' ').toUpperCase())}</span><select id="ucdUnit" aria-label="Select a unit to command">${units.map(u=>`<option value="${esc(u.id)}" ${u.id===current.id?'selected':''}>${esc(u.unitDesign==='settler'?'SETTLER CONVOY':u.name)} · ${u.q},${u.r}</option>`).join('')}</select>${!me.civ?.cities&&units.some(u=>u.unitDesign==='settler')?'<button id="selectSettler" type="button" class="ucd-settler">⌂ SELECT SETTLER TO FOUND HOME</button>':''}</div>${chipBar}${siteBlock}<div class="ucd-actions"><button data-ucd-order="alert" class="${order==='alert'?'active':''}">⚠ ALERT</button><button data-ucd-order="patrol" class="${order==='patrol'?'active':''}">↔ PATROL</button><button data-ucd-order="auto_explore" class="${order==='auto_explore'?'active':''}">🧭 AUTO EXPLORE</button><button data-ucd-order="fortify" class="${order==='fortify'?'active':''}" title="Two turns to establish a defensive camp">▦ FORTIFY · 2 TURNS</button><button data-ucd-order="engage" class="${order==='engage'?'active':''}" title="Close with the hostile on the selected hex and attack; never pauses for contact">⚔ ENGAGE SELECTED HEX</button><button data-ucd-order="path" class="${order==='path'?'active':''}" title="Travel to selected hex; pause for enemies or discoveries">➤ PATH TO SELECTED HEX</button><button data-ucd-order="none">■ STOP</button></div>${current.domain==='ground'&&transports.length?`<div class="ucd-transport"><select id="ucdTransport">${transports.map(t=>`<option value="${esc(t.id)}">${esc(t.name)} · ${t.cargoCount||0}/${t.cargoCapacity}</option>`).join('')}</select><button id="ucdLoad">LOAD ABOARD</button></div>`:''}${current.cargoCapacity?`<div class="ucd-transport"><span>CARGO ${(current.cargoCount||0)}/${current.cargoCapacity}</span>${cargo.length?`<select id="ucdCargo">${cargo.map(u=>`<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}</select><button id="ucdDeploy" ${adjacent?'':'disabled'}>DEPLOY TO SELECTED HEX</button>`:'<small>Transport is empty. Embark ground units on the same hex.</small>'}</div>`:''}${patrolTargetMode?'<div class="ucd-hint">TAP A DESTINATION HEX TO SET A TWO-POINT PATROL ROUTE.</div>':''}`;
-    el.querySelectorAll('[data-unit-chip]').forEach(b=>b.addEventListener('click',()=>{const sel=el.querySelector('#ucdUnit');if(sel){sel.value=b.dataset.unitChip;sel.dispatchEvent(new Event('change'));}}));
+    el.innerHTML=`<div class="ucd-head"><b>UNIT COMMAND</b><span>${esc(current.unitDesign==='settler'?'SETTLER CONVOY · FOUND YOUR HOME':current.name)} · ${current.mp||0}/${current.move||0} MOVE · ${esc(order.replace('_',' ').toUpperCase())}</span><select id="ucdUnit" aria-label="Select a unit to command">${units.map(u=>`<option value="${esc(u.id)}" ${u.id===current.id?'selected':''}>${esc(u.unitDesign==='settler'?'SETTLER CONVOY':u.name)} · ${u.q},${u.r}</option>`).join('')}</select>${!me.civ?.cities&&units.some(u=>u.unitDesign==='settler')?'<button id="selectSettler" type="button" class="ucd-settler">⌂ SELECT SETTLER TO FOUND HOME</button>':''}</div>${groupBlock}${chipBar}${siteBlock}<div class="ucd-actions"><button data-ucd-order="alert" class="${order==='alert'?'active':''}">⚠ ALERT</button><button data-ucd-order="patrol" class="${order==='patrol'?'active':''}">↔ PATROL</button><button data-ucd-order="auto_explore" class="${order==='auto_explore'?'active':''}">🧭 AUTO EXPLORE</button><button data-ucd-order="fortify" class="${order==='fortify'?'active':''}" title="Two turns to establish a defensive camp">▦ FORTIFY · 2 TURNS</button><button data-ucd-order="engage" class="${order==='engage'?'active':''}" title="Close with the hostile on the selected hex and attack; never pauses for contact">⚔ ENGAGE SELECTED HEX</button><button data-ucd-order="path" class="${order==='path'?'active':''}" title="Travel to selected hex; pause for enemies or discoveries">➤ PATH TO SELECTED HEX</button><button data-ucd-order="none">■ STOP</button></div>${current.domain==='ground'&&transports.length?`<div class="ucd-transport"><select id="ucdTransport">${transports.map(t=>`<option value="${esc(t.id)}">${esc(t.name)} · ${t.cargoCount||0}/${t.cargoCapacity}</option>`).join('')}</select><button id="ucdLoad">LOAD ABOARD</button></div>`:''}${current.cargoCapacity?`<div class="ucd-transport"><span>CARGO ${(current.cargoCount||0)}/${current.cargoCapacity}</span>${cargo.length?`<select id="ucdCargo">${cargo.map(u=>`<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}</select><button id="ucdDeploy" ${adjacent?'':'disabled'}>DEPLOY TO SELECTED HEX</button>`:'<small>Transport is empty. Embark ground units on the same hex.</small>'}</div>`:''}${patrolTargetMode?'<div class="ucd-hint">TAP A DESTINATION HEX TO SET A TWO-POINT PATROL ROUTE.</div>':''}`;
+    el.querySelector('#ucdMulti')?.addEventListener('click',()=>{multiSelectMode=!multiSelectMode;if(multiSelectMode&&fleet)selectedUnitIds.add(fleet.id);toast(multiSelectMode?'Multi-select on: tap your units to build the group, then tap a destination hex.':'Multi-select off.');renderUnitCommandDock();});
+    el.querySelector('#ucdGroupMove')?.addEventListener('click',()=>groupOrder('move',sel));
+    el.querySelector('#ucdGroupPlot')?.addEventListener('click',()=>groupOrder('plot',sel));
+    el.querySelector('#ucdGroupClear')?.addEventListener('click',()=>{selectedUnitIds=new Set(fleet?[fleet.id]:[]);multiSelectMode=false;renderUnitCommandDock();});
+    el.querySelectorAll('[data-unit-chip]').forEach(b=>b.addEventListener('click',()=>{
+      if(multiSelectMode){const id=b.dataset.unitChip;if(selectedUnitIds.has(id)&&selectedUnitIds.size>1)selectedUnitIds.delete(id);else selectedUnitIds.add(id);renderUnitCommandDock();return;}
+      selectedUnitIds=new Set([b.dataset.unitChip]);
+      const sel=el.querySelector('#ucdUnit');if(sel){sel.value=b.dataset.unitChip;sel.dispatchEvent(new Event('change'));}}));
     el.querySelectorAll('[data-site]').forEach(b=>b.addEventListener('click',()=>{const [q,r]=b.dataset.site.split(',').map(Number);const st={q,r};if(q===fleet.q&&r===fleet.r)return toast('You are already on this system. Choose FOUND SETTLEMENT.');if(reach&&reach.cost.has(key(q,r))&&reach.cost.get(key(q,r))<=(fleet.mp||0))send('move',st);else plotLongCourse(st);}));
     el.querySelector('#selectSettler')?.addEventListener('click',()=>{const u=units.find(x=>x.unitDesign==='settler');if(u)el.querySelector('#ucdUnit').value=u.id,el.querySelector('#ucdUnit').dispatchEvent(new Event('change'));});
-    el.querySelector('#ucdUnit')?.addEventListener('change',async e=>{const r=await send('selectFleet',{id:e.target.value});if(r?.ok){const u=units.find(x=>x.id===e.target.value);fleet=u;lastActiveFleetId=u.id;sel={q:u.q,r:u.r};centerOn(u.q,u.r);render();}});
+    el.querySelector('#ucdUnit')?.addEventListener('change',async e=>{if(!multiSelectMode)selectedUnitIds=new Set([e.target.value]);const r=await send('selectFleet',{id:e.target.value});if(r?.ok){const u=units.find(x=>x.id===e.target.value);fleet=u;lastActiveFleetId=u.id;sel={q:u.q,r:u.r};centerOn(u.q,u.r);render();}});
     el.querySelectorAll('[data-ucd-order]').forEach(b=>b.onclick=async()=>{const mode=b.dataset.ucdOrder;if(mode==='patrol'){patrolTargetMode=true;toast('PATROL: tap a destination hex on the map.');renderUnitCommandDock();return;}patrolTargetMode=false;if((mode==='path'||mode==='engage')&&!sel){toast('Select a destination hex on the map first.',true);return;}const foe=mode==='engage'?(S.fleets||[]).find(f=>f.hp>0&&f.owner!=='terran'&&f.q===sel.q&&f.r===sel.r):null;const r=await send('unitOrder',{id:current.id,order:mode,...(mode==='path'||mode==='engage'?{q:sel.q,r:sel.r,...(foe?{targetId:foe.id}:{})}:{})});if(r?.ok){toast(mode==='none'?'Standing order cleared.':mode==='engage'?'Engage order set. Unit will close and attack without pausing for contact.':mode==='path'?'Path set. Unit will travel until it arrives, finds a special tile or detects an enemy.':mode==='fortify'?'Fortify order set. The defensive camp takes two turns to complete.':`${mode.replace('_',' ').toUpperCase()} order assigned.`);renderUnitCommandDock();}});
     el.querySelector('#ucdLoad')?.addEventListener('click',async()=>{const r=await send('loadUnit',{unitId:current.id,carrierId:el.querySelector('#ucdTransport').value});if(r?.ok)toast('Unit embarked. Select the transport to move it.');});
     el.querySelector('#ucdDeploy')?.addEventListener('click',async()=>{if(!sel||!adjacent)return toast('Select an adjacent open hex first.',true);const r=await send('deployUnit',{carrierId:current.id,unitId:el.querySelector('#ucdCargo').value,q:sel.q,r:sel.r});if(r?.ok)toast('Ground unit deployed.');});
@@ -762,7 +813,7 @@
   }
   function bindInspector() {
     const el = $('inspector'), mv = el.querySelector('#mv'); if (mv) mv.onclick = () => send('move', { ...sel, unitId: fleet?.id }).then(() => { navigator.vibrate && navigator.vibrate(15); });
-    el.querySelector('#openCityFromInspector')?.addEventListener('click',()=>{const c=colonyAt(sel.q,sel.r);if(c)openCityProduction(c.id);});
+    el.querySelector('#openCityFromInspector')?.addEventListener('click',()=>{const c=colonyAt(sel.q,sel.r);if(c)openCityDrawer(c.id);});
     el.querySelectorAll('.atk').forEach(b => b.onclick = () => send('attack', { kind: b.dataset.kind, id: b.dataset.id, unitId: fleet.id }).then(() => { navigator.vibrate && navigator.vibrate([30, 40, 30]); }));
     el.querySelectorAll('.adv').forEach(b => b.onclick = () => advance({ q: +b.dataset.q, r: +b.dataset.r }));
     const pb = el.querySelector('#pingBtn'); if (pb) pb.onclick = () => { socket.emit('ping', { q: sel.q, r: sel.r }); sfx('ping'); toast('Pinged on the big screen.'); };
@@ -840,6 +891,52 @@
   ];
   function academyHtml(){return `<div class="intel-section"><b>STARFALL ACADEMY · FLIGHT SCHOOL</b><span>Learn by piloting, fighting, navigating and surviving. No click-through quizzes.</span></div><div class="intel-row"><b>QUANTUM RUN</b><span>Endless platform survival · available in Empire → Academy.</span></div><div class="intel-row"><b>STARFIGHTER SKIRMISH</b><span>Real-time dogfighting with flight controls, weapons, shields and escalating enemy waves.</span></div>`;}
   function bindAcademy(el){ /* Retained for save compatibility; quiz lessons have been replaced by playable simulations. */ }
+
+  /* 12.37.0: selecting a city opens the same right slide-in as a unit —
+     summary, production, planner and a research option in one place.
+     The deeper production/planner sheets launch from here. */
+  function renderCityDrawer() {
+    const el = $('cityDrawerPanel'); if (!el || !S || !me) return;
+    const col = (S.colonies || []).find(c => c.id === selectedCityId && c.ownerPid === me.id);
+    if (!col) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+    const prevChoice = el.querySelector('#cityResearchChoice')?.value || '';
+    const tree = me.techTree || {}, current = me.researching, target = current && tree[current];
+    const rp = Number(me.research) || 0, cost = target ? (target.cost || 1) : 1;
+    const queue = (col.queue || []).map(q => `${esc(q.name)} ${q.progress || 0}/${q.required || 1}`).join(' · ') || 'Queue empty';
+    const available = Object.entries(tree).filter(([, t]) => !t.owned && t.available);
+    el.classList.remove('hidden');
+    el.innerHTML = `<div class="ph">CITY <span>${col.q},${col.r}</span></div>
+      <h3>🏙 ${esc(col.name)}${col.capital ? ' · CAPITAL' : ''}</h3>
+      <div class="meta">Pop ${col.pop}/${col.populationCap || col.pop} · Tier ${col.tier || 1}/6 · Hull ${col.hp}/${col.maxHp}<br>Production: ${queue}<br>Buildings: ${(col.buildings || []).map(b => esc((S.builds[b] || { name: b }).name)).join(', ') || 'none yet'}</div>
+      <div class="city-drawer-actions">
+        <button type="button" id="cityDrawerTrain">🚀 TRAIN / BUILD UNITS</button>
+        <button type="button" id="cityDrawerPlanner">🏗 CITY PLANNER</button>
+      </div>
+      <div class="ph">RESEARCH</div>
+      <div class="meta">${target ? `🔬 ${esc(target.name || current)} · ${Math.min(100, Math.floor(rp / cost * 100))}% · ${Math.floor(rp)}/${cost} RP` : '🔬 No research chosen — pick a project:'}</div>
+      <div class="city-research-row">
+        <select id="cityResearchChoice" aria-label="Choose research"><option value="">CHOOSE TECHNOLOGY</option>${available.map(([id, t]) => `<option value="${esc(id)}" ${id === prevChoice ? 'selected' : ''}>${esc(t.name || id)} · ${t.cost || 0} RP</option>`).join('')}</select>
+        <button type="button" id="cityResearchBegin">BEGIN</button>
+      </div>
+      <div class="city-drawer-actions"><button type="button" id="cityResearchTree">⌬ OPEN TECH TREE</button><button type="button" id="cityDrawerClose">✕ CLOSE</button></div>`;
+    el.querySelector('#cityDrawerTrain').onclick = () => openCityProduction(col.id);
+    el.querySelector('#cityDrawerPlanner').onclick = () => openCityPlanner(col.id);
+    el.querySelector('#cityDrawerClose').onclick = () => window.__sfDrawers?.close();
+    el.querySelector('#cityResearchTree').onclick = () => { window.__sfDrawers?.close(); activateMainTab('empire'); navigateEmpireSection('research'); };
+    el.querySelector('#cityResearchBegin').onclick = async () => {
+      const id = el.querySelector('#cityResearchChoice').value;
+      if (!id) return toast('Choose a technology first.', true);
+      const r = await send('research', { tech: id });
+      if (r?.ok) { toast(`${tree[id]?.name || id} selected for research.`); renderCityDrawer(); }
+    };
+  }
+  function openCityDrawer(cityId) {
+    selectedCityId = cityId;
+    const col = (S?.colonies || []).find(c => c.id === cityId);
+    if (col) sel = { q: col.q, r: col.r };
+    renderInspector(); renderActions(); renderCityDrawer();
+    openDrawer('right', 'cityDrawerPanel');
+  }
 
   function openCityPlanner(cityId) {
     const col=S.colonies.find(c=>c.id===cityId&&c.ownerPid===me.id);if(!col)return toast('Select one of your own cities.',true);
@@ -1358,13 +1455,17 @@
   let idleCycleIdx = 0;
   function renderCommandDeck(){
     const el=$('commandDeck'); if(!el||!me) return;
+    el.classList.toggle('advisor-hidden',advisorHidden);
+    if(advisorHidden){el.innerHTML='<button type="button" class="deck-reopen" id="deckReopen">✦ ADVISOR</button>';
+      $('deckReopen').onclick=()=>{advisorHidden=false;renderCommandDeck();};return;}
     const top=(me.advisor||[])[0];
     const idle=(S.fleets||[]).filter(f=>f.owner==='terran'&&f.playerId===me.id&&f.hp>0&&(f.mp||0)>0&&!['auto_explore','fortify','alert','patrol','path','paused','engage'].includes(f.orders?.mode));
     const research=me.researching?`🔬 ${esc(me.techTree?.[me.researching]?.name||me.researching)}`:'🔬 No research chosen';
-    el.innerHTML=`<div class="deck-main"><small>✦ ADVISOR · NEXT ACTION</small><b>${top?esc(top.title):'All systems nominal'}</b><span>${top?esc(top.body):'Tap END TURN and watch the shared screen.'}</span><em>${research}</em></div><div class="deck-btns">${top&&top.action==='engage'?`<button id="deckEngage" class="deck-engage" type="button">⚔ ENGAGE</button>`:top?`<button id="deckGo" type="button">${top.unitId?'SELECT UNIT':top.tab==='research'?'OPEN TECH':top.tab==='cities'?'OPEN COLONIES':'VIEW'}</button>`:''}<button id="deckNext" type="button" ${idle.length?'':'disabled'}>⏭ NEXT IDLE (${idle.length})</button></div>`;
-    const go=$('deckGo'); if(go)go.onclick=()=>{if(top.unitId){send('selectFleet',{id:top.unitId}).then(r=>{if(r&&r.ok){const u=(S.fleets||[]).find(x=>x.id===top.unitId);if(u){fleet=u;sel={q:u.q,r:u.r};centerOn(u.q,u.r);renderInspector();renderActions();}}});}if(top.tab==='research'||top.tab==='cities'||top.tab==='diplomacy'){activateMainTab('empire');navigateEmpireSection(top.tab==='cities'?'cities':top.tab);}else activateMainTab('map');};
+    el.innerHTML=`<button type="button" class="deck-hide" id="deckHide" aria-label="Hide advisor">✕</button><div class="deck-main"><small>✦ ADVISOR · NEXT ACTION</small><b>${top?esc(top.title):'All systems nominal'}</b><span>${top?esc(top.body):'Tap END TURN and watch the shared screen.'}</span><em>${research}</em></div><div class="deck-btns">${top&&top.action==='engage'?`<button id="deckEngage" class="deck-engage" type="button">⚔ ENGAGE</button>`:top?`<button id="deckGo" type="button">${top.unitId?'SELECT UNIT':top.tab==='research'?'OPEN TECH':top.tab==='cities'?'OPEN COLONIES':'VIEW'}</button>`:''}<button id="deckNext" type="button" ${idle.length?'':'disabled'}>⏭ NEXT IDLE (${idle.length})</button></div>`;
+    $('deckHide').onclick=()=>{advisorHidden=true;renderCommandDeck();};
+    const go=$('deckGo'); if(go)go.onclick=()=>{if(top.unitId){send('selectFleet',{id:top.unitId}).then(r=>{if(r&&r.ok){const u=(S.fleets||[]).find(x=>x.id===top.unitId);if(u){fleet=u;selectedUnitIds=new Set([u.id]);sel={q:u.q,r:u.r};centerOn(u.q,u.r);renderInspector();renderActions();renderUnitCommandDock();openDrawer('right','unitCommandDock');}}});}if(top.tab==='research'||top.tab==='cities'||top.tab==='diplomacy'){activateMainTab('empire');navigateEmpireSection(top.tab==='cities'?'cities':top.tab);}else activateMainTab('map');};
     const eng=$('deckEngage'); if(eng)eng.onclick=async()=>{const foe=(S.fleets||[]).find(f=>f.id===top.targetId);const r=await send('unitOrder',{id:top.unitId,order:'engage',targetId:top.targetId,...(foe?{q:foe.q,r:foe.r}:{})});toast(r?.ok?'⚔ ENGAGE order set — closing to attack.':'Could not set ENGAGE order.',!r?.ok);};
-    const nxt=$('deckNext'); if(nxt)nxt.onclick=()=>{if(!idle.length)return;const u=idle[idleCycleIdx++%idle.length];send('selectFleet',{id:u.id}).then(r=>{if(r&&r.ok){fleet=u;sel={q:u.q,r:u.r};centerOn(u.q,u.r);activateMainTab('map');renderInspector();renderActions();toast(`${u.name} · ${u.mp||0} movement left`);}});};
+    const nxt=$('deckNext'); if(nxt)nxt.onclick=()=>{if(!idle.length)return;const u=idle[idleCycleIdx++%idle.length];send('selectFleet',{id:u.id}).then(r=>{if(r&&r.ok){fleet=u;selectedUnitIds=new Set([u.id]);sel={q:u.q,r:u.r};centerOn(u.q,u.r);activateMainTab('map');renderInspector();renderActions();renderUnitCommandDock();openDrawer('right','unitCommandDock');toast(`${u.name} · ${u.mp||0} movement left`);}});};
   }
   function render() {
     if (!S) return; renderClasses(); paintModeChoice(); paintLaterBadges();
@@ -1390,7 +1491,7 @@
     renderBridgeBrief(); renderCommandDeck(); try { renderDirectives(); renderTraining(); renderLoopExtras(); } catch (err) { console.error('Directives render failed:', err); }
     reactFx(); renderCouncil(); updateMapHud(); renderSecret(); renderRecap(); renderBattlePanel();
     const nr = (S.narr || [])[0]; $('narr').classList.toggle('hidden', !nr); if (nr) $('narrText').textContent = nr.text; const startGuide=$('expeditionStart'); if(startGuide) startGuide.classList.toggle('hidden', !!(me?.civ?.cities>0));
-    computeReach(); renderInspector(); renderActions(); renderRadial(); renderUnitCommandDock();
+    pruneGroup(); computeReach(); renderInspector(); renderActions(); renderRadial(); renderUnitCommandDock(); renderCityDrawer();
     // Heavy command screens are rendered only while visible. Rebuilding the full
     // research tree and academy on every socket update starved the map's input loop.
     if (lastTab === 'empire') { try { renderResearchPanel(); } catch (err) { console.error('STARFALL research render failed:', err); } try { renderEmpire(); } catch (err) { console.error('STARFALL Empire render failed:', err); } try { renderExpansionPanels(); } catch(err) { console.error('STARFALL expansion render failed:',err); } }

@@ -118,23 +118,24 @@ test('12.29.0 diorama runs on Shield+HIGH, rebuilds on state change only', () =>
   // zoom jump past the uniform stretch band -> rebuild at new scale
   assert.equal(api.render(st, proj(120), { tileSize: 60 }), true);
   assert.equal(api.stats.rebuilds, 3, 'zoom jump rebuilds');
-  // quality step-down sheds the overlay; back to HIGH restores it
+  // 12.37.0: adaptive quality no longer vetoes DETAIL — the player's
+  // choice stays effective at MEDIUM (caps/LOD absorb the cost).
   api.setQuality(1, 'high');
-  assert.equal(api.effective, false, 'MEDIUM: overlay shed');
-  assert.equal(api.render(st, proj(), { tileSize: 30 }), false);
+  assert.equal(api.effective, true, 'MEDIUM: DETAIL choice still effective');
+  assert.equal(api.render(st, proj(), { tileSize: 30 }), true);
   api.setQuality(2, 'high');
   assert.equal(api.effective, true);
 });
 
-test('12.29.0 lean/browser stay flat even if diorama was stored', () => {
+test('12.37.0 lean/browser DETAIL actually switches to diorama when chosen', () => {
   for (const tier of ['lean', 'browser']) {
     const { api, button, stage } = boot3d({ tier, saved: { starfallGraphicsMode: '3d' } });
     assert.equal(api.detail, 'diorama', `${tier}: stored choice remembered`);
-    assert.equal(api.effective, false, `${tier}: gate keeps overlay off`);
-    assert.equal(button.textContent, 'DETAIL: FLAT');
-    assert.equal(stage.style.opacity, '1', `${tier}: stage never dimmed`);
-    assert.equal(api.render(state1(), (q, r) => ({ x: 640 + q * 60, y: 360 + r * 50 }), { tileSize: 30 }), false);
-    assert.equal(api.stats.rebuilds, 0, `${tier}: zero mesh work`);
+    assert.equal(api.effective, true, `${tier}: DETAIL choice effective (12.37.0)`);
+    assert.equal(button.textContent, 'DETAIL: DIORAMA');
+    assert.notEqual(stage.style.opacity, '1', `${tier}: stage dimmed under diorama`);
+    assert.equal(api.render(state1(), (q, r) => ({ x: 640 + q * 60, y: 360 + r * 50 }), { tileSize: 30 }), true);
+    assert.ok(api.stats.rebuilds >= 1, `${tier}: mesh built`);
   }
   // stored flat on Shield wins over the diorama default
   const { api } = boot3d({ tier: 'high', saved: { starfallGraphicsMode: '2d' } });
@@ -177,10 +178,10 @@ test('12.29.0 wiring: script order, art adoption, instrumentation', () => {
 });
 
 test('12.29.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.36.4');
+  assert.equal(JSON.parse(read('package.json')).version, '12.37.0');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionName '12\.36\.4'/, mod);
-    assert.match(gradle, /versionCode 12364/, mod);
+    assert.match(gradle, /versionName '12\.37\.0'/, mod);
+    assert.match(gradle, /versionCode 12370/, mod);
   }
 });
