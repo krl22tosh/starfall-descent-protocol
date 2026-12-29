@@ -67,10 +67,10 @@ test('12.31.1 black-hole disc restores the stage transform (no comment-eaten res
 
 test('12.31.1 versions track across server and apps', () => {
   const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
-  assert.equal(JSON.parse(read('package.json')).version, '12.37.1');
+  assert.equal(JSON.parse(read('package.json')).version, '12.38.0');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionCode 12371/, mod);
-    assert.match(gradle, /versionName '12\.37\.1'/, mod);
+    assert.match(gradle, /versionCode 12380/, mod);
+    assert.match(gradle, /versionName '12\.38\.0'/, mod);
   }
 });

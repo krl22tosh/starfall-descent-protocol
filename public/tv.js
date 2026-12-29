@@ -1189,7 +1189,9 @@
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(d.glyph, size * .52, -size * .52);
       if (turret) {
-        const hostile = (S.fleets || []).find(f => f.owner !== 'terran' && f.hp > 0 && SFx.dist({ q, r }, f) <= (id === 'defense' ? 1 : id === 'flakBattery' ? 3 : id === 'antiCapital' ? 4 : 2));
+        const tur = t.cityBuilding.turret; const turRange = tur ? tur.range : (id === 'defense' ? 2 : id === 'flakBattery' ? 3 : id === 'antiCapital' ? 4 : 2);
+        const hostile = tur && !tur.operational ? null : (S.fleets || []).find(f => f.owner !== 'terran' && f.hp > 0 && SFx.dist({ q, r }, f) <= turRange);
+        if (tur && tur.hp < tur.maxHp) { const w = size * .9; ctx.fillStyle = 'rgba(2,7,17,.85)'; ctx.fillRect(-w / 2, -size * .78, w, Math.max(3, size * .09)); ctx.fillStyle = tur.operational ? '#8df5b7' : '#ff647f'; ctx.fillRect(-w / 2, -size * .78, w * Math.max(0, tur.hp / tur.maxHp), Math.max(3, size * .09)); }
         const angle = hostile ? Math.atan2(P(hostile.q, hostile.r).y - p.y, P(hostile.q, hostile.r).x - p.x) : (REDUCED ? 0 : Math.sin(T * 1.5 + q + r) * .35);
         ctx.rotate(angle); ctx.strokeStyle = d.color; ctx.lineWidth = Math.max(2, size * .065);
         ctx.beginPath(); ctx.moveTo(0, -size * .3); ctx.lineTo(size * .4, -size * .3); ctx.stroke(); ctx.rotate(-angle);
