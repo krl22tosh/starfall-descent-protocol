@@ -51,6 +51,14 @@
   const fxToggle = $('fxToggle');
   function paintFxToggle(){ if(!fxToggle)return; fxToggle.classList.toggle('fx-off',!mapFxEnabled); fxToggle.setAttribute('aria-pressed',String(mapFxEnabled)); const label=fxToggle.querySelector('span'); if(label)label.textContent=mapFxEnabled?'FX ON':'FX OFF'; fxToggle.title=mapFxEnabled?'Animated map effects are enabled':'Animated map effects are disabled'; }
   $('unitCommandBtn')?.addEventListener('click',()=>openDrawer('right','unitCommandDock'));
+  /* 12.38.1 (Karl: Leviathan keeps refocusing my map during my turn):
+     camera events NEVER steal the map/selection by default. FOLLOW is
+     opt-in; the one exception is the Leviathan's first awakening. */
+  let followCam=false; try{followCam=localStorage.getItem('sfFollowCam')==='1';}catch(_){}
+  let doomSighted=false; const camToastAt={};
+  const paintFollow=()=>{const b=$('followToggle');if(!b)return;b.setAttribute('aria-pressed',String(followCam));const l=b.querySelector('span');if(l)l.textContent=followCam?'FOLLOW ON':'FOLLOW OFF';};
+  $('followToggle')?.addEventListener('click',()=>{followCam=!followCam;try{localStorage.setItem('sfFollowCam',followCam?'1':'0');}catch(_){}paintFollow();toast(followCam?'Follow camera ON — major events will pan the map.':'Follow camera OFF — events will never steal your map.');});
+  paintFollow();
   $('hudToggle')?.addEventListener('click',()=>{const hidden=document.body.classList.toggle('hud-hidden');const b=$('hudToggle');b.setAttribute('aria-pressed',String(hidden));const lbl=b.querySelector('span');if(lbl)lbl.textContent=hidden?'SHOW HUD':'HIDE HUD';toast(hidden?'Menus hidden — map maximal. Tap SHOW HUD to bring them back.':'Menus shown.');});
   fxToggle?.addEventListener('click',()=>{mapFxEnabled=!mapFxEnabled;localStorage.setItem('sfMapFx',mapFxEnabled?'1':'0');paintFxToggle();}); paintFxToggle();
   // 12.28.1 (Karl): engaging showed on the shared TV but nothing happened in
@@ -578,6 +586,13 @@
       const bannerArt = ART.unitArt(f);
       ART.drawUnitBanner(g, p.x, p.y, lod.r, ART.unitBanner(f, bannerArt), col,
         { effPx: s, deviceScale: 1, alpha: f.cloak ? .5 : 1 });
+      if ((f.type === 'leviathan' || f.owner === 'leviathan') && s >= 20) {
+        const hp = f.maxHp ? ` · ${Math.max(0, Math.ceil(f.hp))}/${f.maxHp} HP` : '';
+        g.font = `900 ${Math.max(11, s * .3)}px sans-serif`; g.textAlign = 'center';
+        const label = `✹ VOID LEVIATHAN${hp}`, tw = g.measureText(label).width + 16;
+        g.fillStyle = 'rgba(20,2,8,.92)'; g.fillRect(p.x - tw / 2, p.y + s * .78, tw, s * .42);
+        g.strokeStyle = '#ff3b5c'; g.lineWidth = 1.5; g.strokeRect(p.x - tw / 2, p.y + s * .78, tw, s * .42);
+        g.fillStyle = '#ffd7de'; g.fillText(label, p.x, p.y + s * 1.08); }
       if (f.owner === 'terran' && s >= 42) { g.fillStyle = '#020711'; g.fillRect(p.x-s*.95,p.y+s*.69,s*1.9,s*.34); g.fillStyle = col; g.font = `900 ${Math.max(9, s * .29)}px sans-serif`; g.textAlign = 'center'; g.fillText(f.name, p.x, p.y + s * 1.0); }
     });
     if (placementMode) { const city = S.colonies.find(c => c.id === placementMode.cityId);
@@ -1285,9 +1300,13 @@
       else if (f.type === 'hazard') { pushCombatFx(f); if (fleet && f.q === fleet.q && f.r === fleet.r) { toast(`${f.name}: ${f.damage} damage. Shields absorbed it first.`, true); navigator.vibrate && navigator.vibrate([35, 35, 60]); sfx('storm'); } }
       if(f.type==='combatReport')showCombatReport(f);
       if(f.type==='cameraEvent'&&Number.isFinite(f.q)&&Number.isFinite(f.r)){
-        if(lastTab!=='map'&&f.priority>=3)activateMainTab('map');
-        view.size=Math.min(58,Math.max(view.size,48));centerOn(f.q,f.r);sel={q:f.q,r:f.r};
-        if(f.title)toast(`${f.title} · ${f.detail||'Strategic event detected.'}`,f.priority>=3);
+        const firstDoom=f.event==='doom'&&!doomSighted; if(f.event==='doom')doomSighted=true;
+        if(followCam||firstDoom){ /* opt-in follow, or first awakening only */
+          if(lastTab!=='map'&&f.priority>=3)activateMainTab('map');
+          view.size=Math.min(58,Math.max(view.size,48));centerOn(f.q,f.r);
+        } /* else: no pan, no zoom, selection untouched — Karl's turn stays his */
+        const nowMs=Date.now(),last=camToastAt[f.event]||0;
+        if(f.title&&nowMs-last>30000){camToastAt[f.event]=nowMs;toast(`${f.title} · ${f.detail||'Strategic event detected.'}`,f.priority>=3);}
       }
     });
     lastFxId = S.fxSeq;
