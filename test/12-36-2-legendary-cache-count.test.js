@@ -1,4 +1,4 @@
-/* 12.36.2 — legendary salvage cache double-counted in telemetry:
+/* 12.36.3 — legendary salvage cache double-counted in telemetry:
    open() increments d.totals[rarity] generically, and the legendary
    branch incremented d.totals.legendary again (5 opened, total 6).
    Same bug as unique, fixed in 12.36.0. Audit: no rarity branch may
@@ -17,10 +17,10 @@ test('rarity totals counted exactly once, generically', () => {
   }
 });
 
-test('version 12.36.2 server + both apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.36.2');
+test('version 12.36.3 server + both apps', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '12.36.3');
   for (const f of ['android/app/build.gradle', 'androidtv/app/build.gradle']) {
-    assert.match(read(f), /versionName '12\.36\.2'/);
-    assert.match(read(f), /versionCode 12362/);
+    assert.match(read(f), /versionName '12\.36\.3'/);
+    assert.match(read(f), /versionCode 12363/);
   }
 });

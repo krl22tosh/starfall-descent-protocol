@@ -93,10 +93,10 @@ test('12.28.0 TV perf: 2D default in TV app, MEDIUM start, quality gates layers'
 });
 
 test('12.28.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.36.2');
+  assert.equal(JSON.parse(read('package.json')).version, '12.36.3');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionName '12\.36\.2'/, mod);
-    assert.match(gradle, /versionCode 12362/, mod);
+    assert.match(gradle, /versionName '12\.36\.3'/, mod);
+    assert.match(gradle, /versionCode 12363/, mod);
   }
 });
