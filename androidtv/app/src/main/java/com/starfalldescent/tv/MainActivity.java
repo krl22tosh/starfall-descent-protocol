@@ -190,7 +190,8 @@ public class MainActivity extends Activity {
         showing = true;
         scene = new FrameLayout(this); scene.setBackgroundColor(Color.BLACK);
         map = new WebView(this); map.setLayerType(View.LAYER_TYPE_HARDWARE, null); map.setBackgroundColor(Color.BLACK);
-        WebSettings ws = map.getSettings(); ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true); ws.setMediaPlaybackRequiresUserGesture(false); ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE); ws.setSupportZoom(false); ws.setUseWideViewPort(true); ws.setLoadWithOverviewMode(false); ws.setTextZoom(100); // 12.36.4: without wide viewport WebView lays out at ~980 CSS px and stretches it over the 1080p/4K panel (grainy, HUD out of place) ws.setOffscreenPreRaster(true); ws.setAllowFileAccess(false); ws.setAllowContentAccess(false); ws.setAllowFileAccessFromFileURLs(false); ws.setAllowUniversalAccessFromFileURLs(false);
+        WebSettings ws = map.getSettings(); ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true); ws.setMediaPlaybackRequiresUserGesture(false); ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE); ws.setSupportZoom(false); ws.setUseWideViewPort(true); ws.setLoadWithOverviewMode(false); ws.setTextZoom(100); // 12.36.4: without wide viewport WebView lays out at ~980 CSS px and stretches it over the 1080p/4K panel (grainy, HUD out of place)
+        ws.setOffscreenPreRaster(true); ws.setAllowFileAccess(false); ws.setAllowContentAccess(false); ws.setAllowFileAccessFromFileURLs(false); ws.setAllowUniversalAccessFromFileURLs(false);
         map.addJavascriptInterface(new Object() {
             // 12.28.2: device identity for the web graphics profile — Shield
             // (Tegra) gets HIGH/GPU defaults, projector-class boxes stay lean.
@@ -328,7 +329,12 @@ public class MainActivity extends Activity {
         int code = event.getKeyCode();
         if (event.getAction() == KeyEvent.ACTION_UP && code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { toggleRadio(); return true; }
         if (mapError && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER)) { if (event.getAction() == KeyEvent.ACTION_UP) retryMap(); return true; }
-        if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_SETTINGS || code == KeyEvent.KEYCODE_GUIDE || code == KeyEvent.KEYCODE_INFO) { // Shield remote has no MENU key on some models if (event.getAction() == KeyEvent.ACTION_UP) { if (barVisible()) hideBarNow(); else revealControls(true); } return true; }
+        // Shield remote has no MENU key on some models: MENU / SETTINGS /
+        // GUIDE / INFO all reveal (or hide) the radio / server bar.
+        if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_SETTINGS || code == KeyEvent.KEYCODE_GUIDE || code == KeyEvent.KEYCODE_INFO) {
+            if (event.getAction() == KeyEvent.ACTION_UP) { if (barVisible()) hideBarNow(); else revealControls(true); }
+            return true;
+        }
         if (barVisible() && controlBar.hasFocus()) {
             if (code == KeyEvent.KEYCODE_DPAD_UP) { if (event.getAction() == KeyEvent.ACTION_DOWN) hideBarNow(); return true; }
             if (event.getAction() == KeyEvent.ACTION_DOWN) revealControls(false);

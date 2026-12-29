@@ -1,6 +1,6 @@
-# STARFALL 12.37.0 — Declutter, fog, multi-select
+# STARFALL 12.37.1 — TV build fix
 
-A server-authoritative, multiplayer 3D galactic strategy game for browser, Android phones and Android TV / NVIDIA Shield, with a read-only spectator renderer that publishes live HLS video for Jellyfin DirectCastTV. See `CHANGELOG-12.37.0.md` for this release (slide-in drawers, black-star fog, join banners removed, DECK/DETAIL fixed, multi-unit group orders; previous `CHANGELOG-12.36.4.md`) (Phases 4–7 relanded onto main after their stacked merges missed it, plus the Christmas playtest fix batch; phase detail in `CHANGELOG-12.32.0.md` … `CHANGELOG-12.35.0.md`), `INSTALL-12.8.0.md` / `UPGRADE-12.9.1.md` for installation, and the **Android APKs** GitHub Actions workflow artifacts for prebuilt Android and Android TV APKs (see `android/README.md` / `androidtv/README.md`).
+A server-authoritative, multiplayer 3D galactic strategy game for browser, Android phones and Android TV / NVIDIA Shield, with a read-only spectator renderer that publishes live HLS video for Jellyfin DirectCastTV. See `CHANGELOG-12.37.1.md` for this release (Android TV build fix: MENU/SETTINGS/GUIDE/INFO reveal the radio/server bar again; previous `CHANGELOG-12.37.0.md` declutter, fog, multi-select) (Phases 4–7 relanded onto main after their stacked merges missed it, plus the Christmas playtest fix batch; phase detail in `CHANGELOG-12.32.0.md` … `CHANGELOG-12.35.0.md`), `INSTALL-12.8.0.md` / `UPGRADE-12.9.1.md` for installation, and the **Android APKs** GitHub Actions workflow artifacts for prebuilt Android and Android TV APKs (see `android/README.md` / `androidtv/README.md`).
 
 The sections below describe the feature history this release builds on.
 

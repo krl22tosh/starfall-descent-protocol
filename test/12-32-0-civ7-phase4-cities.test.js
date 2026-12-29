@@ -187,10 +187,10 @@ test('12.32.0 TV renders 20-city sprawl state, rebuild measured (harness)', () =
 });
 
 test('12.32.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.37.0');
+  assert.equal(JSON.parse(read('package.json')).version, '12.37.1');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionCode 12370/, mod);
-    assert.match(gradle, /versionName '12\.37\.0'/, mod);
+    assert.match(gradle, /versionCode 12371/, mod);
+    assert.match(gradle, /versionName '12\.37\.1'/, mod);
   }
 });
