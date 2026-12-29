@@ -344,7 +344,7 @@
       pipColor: pip => pip.playerId ? PCOL[(S.players.find(x => x.id === pip.playerId) || { color: 0 }).color] : '#63eaff'
     });
     const lbl = $('phoneMinimapLbl');
-    if (lbl) { const t = inUniverseView() ? 'UNIVERSE VIEW · TAP TO JUMP' : 'UNIVERSE · TAP TO JUMP · HOLD = UNIVERSE';
+    if (lbl) { const t = inUniverseView() ? 'UNIVERSE VIEW' : 'UNIVERSE · TAP'; /* 12.38.2: fits the shrunk 104px phone minimap; full hint stays in aria-label */
       if (lbl.textContent !== t) lbl.textContent = t; }
   }
   function universeView() {

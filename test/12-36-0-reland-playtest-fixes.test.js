@@ -199,10 +199,10 @@ test('12.36.0 stale labels: END TURN, no version badges, headline needs colonies
 });
 
 test('12.36.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.38.1');
+  assert.equal(JSON.parse(read('package.json')).version, '12.38.2');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionCode 12381/, mod);
-    assert.match(gradle, /versionName '12\.38\.1'/, mod);
+    assert.match(gradle, /versionCode 12382/, mod);
+    assert.match(gradle, /versionName '12\.38\.2'/, mod);
   }
 });
