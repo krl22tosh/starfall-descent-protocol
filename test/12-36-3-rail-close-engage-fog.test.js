@@ -49,10 +49,10 @@ test('neutral syndicate, cloaked and dormant contacts never prompt ENGAGE', () =
   assert.ok(war && war.action === 'engage', 'at-war helix still prompts');
 });
 
-test('version 12.37.0 server + both apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.37.0');
+test('version 12.37.1 server + both apps', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '12.37.1');
   for (const f of ['android/app/build.gradle', 'androidtv/app/build.gradle']) {
-    assert.match(read(f), /versionName '12\.37\.0'/);
-    assert.match(read(f), /versionCode 12370/);
+    assert.match(read(f), /versionName '12\.37\.1'/);
+    assert.match(read(f), /versionCode 12371/);
   }
 });
