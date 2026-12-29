@@ -274,3 +274,13 @@ html[data-surface] #rightRail .unit-command-dock{position:static;transform:none;
 body.hud-hidden #commandDeck,body.hud-hidden #phoneCluster,body.hud-hidden .maplegend,body.hud-hidden .map-mobile-rails{display:none!important}
 body.hud-hidden .mapbtns button:not(#hudToggle){display:none!important}
 @media(prefers-reduced-motion:reduce){html[data-surface] .command-rail{transition:none}}
+
+/* 12.38.1 (Karl phone): COMMAND/ORDERS taps were eaten by the toast /
+   advisor card layered over the top row, and HIDE HUD hid the buttons.
+   Rail buttons sit above every floating card; toast is click-through;
+   advisor card is capped so it cannot blanket the map top. */
+html[data-surface] .map-mobile-rails{z-index:70}
+html[data-surface] .map-mobile-rails button{min-height:48px;touch-action:manipulation}
+#toast{pointer-events:none}
+html[data-surface] #commandDeck{max-height:34dvh;overflow:auto}
+body.hud-hidden .map-mobile-rails{display:flex!important}

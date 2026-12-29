@@ -1,4 +1,4 @@
-/* 12.38.0 — turret buildings as immobile units + Civ-style combat.
+/* 12.38.1 — turret buildings as immobile units + Civ-style combat.
    Deterministic: pure combat.js math asserted exactly; integration
    tests stub Math.random so dice are fixed (rollN uses Math.random). */
 const test = require('node:test');
@@ -17,7 +17,7 @@ function withDice(value, fn) {
   try { return fn(); } finally { Math.random = orig; }
 }
 function gameWithCity(buildings = ['defense', 'flakBattery'], owner = {}) {
-  const g = E.createGame(1238001, [{ name: 'Turret Captain', class: 'Vanguard' }], {});
+  const g = E.createGame(1238101, [{ name: 'Turret Captain', class: 'Vanguard' }], {});
   const p = g.players[0];
   const flag = g.fleets.find(x => x.id === p.fleetId);
   const colony = {
@@ -39,13 +39,13 @@ function hostile(g, id, q, r, extra = {}) {
   return f;
 }
 
-test('12.38.0 version everywhere', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.38.0');
+test('12.38.1 version everywhere', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '12.38.1');
   for (const gradle of ['android/app/build.gradle', 'androidtv/app/build.gradle']) {
-    assert.match(read(gradle), /versionCode 12380/);
-    assert.match(read(gradle), /versionName '12\.38\.0'/);
+    assert.match(read(gradle), /versionCode 12381/);
+    assert.match(read(gradle), /versionName '12\.38\.1'/);
   }
-  assert.ok(fs.existsSync(path.join(__dirname, '..', 'CHANGELOG-12.38.0.md')));
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'CHANGELOG-12.38.1.md')));
 });
 
 test('turret stats: range/atk/hp per type, level scaling, specialty', () => {

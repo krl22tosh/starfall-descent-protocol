@@ -702,7 +702,7 @@
     raider: ['jagged', .9, .85, '⬟', 'raider', 1],
     corsair: ['jagged', 1.08, .95, '⬟', 'raider', 2],
     patrol: ['ring', 1, .85, '⬢', 'patrol', 1],
-    leviathan: ['monster', 1.9, 1.3, '✹', 'monster', 4],
+    leviathan: ['monster', 1.6, 1.15, '✹', 'monster', 4],
     /* 12.35.0 Phase 7 roster (engine UNITS) */
     concord_tender: ['tendril', 1.05, .95, '♧', 'support', 2],
     spore_corsair: ['pod', .95, .9, '✿', 'raider', 2],
@@ -753,8 +753,12 @@
     g.save();
     if (o.glow) { g.shadowColor = col; g.shadowBlur = r * .35; }
     const hullGrad = g.createLinearGradient(-r, -r * .7, r, r * .7);
+    if (fam === 'monster') { /* menacing dark body, not a white-red wash */
+      hullGrad.addColorStop(0, '#4a0d1c'); hullGrad.addColorStop(.45, shade(col, .55));
+      hullGrad.addColorStop(1, '#12030a');
+    } else {
     hullGrad.addColorStop(0, '#f5fdff'); hullGrad.addColorStop(.25, col);
-    hullGrad.addColorStop(.62, shade(col, .72)); hullGrad.addColorStop(1, '#101e30');
+    hullGrad.addColorStop(.62, shade(col, .72)); hullGrad.addColorStop(1, '#101e30'); }
     g.fillStyle = hullGrad; g.strokeStyle = '#eafaff';
     g.lineWidth = Math.max(1, r * .07); g.lineJoin = 'round';
     g.beginPath();
@@ -904,8 +908,14 @@
         const c = makeCanvas(cell, cell);
         if (!c || !c.getContext) return null;
         const g = c.getContext('2d');
+        /* 12.38.1 (Karl: Leviathan = red square): big-scale art (hull +
+           tentacles ~1.35x) overflowed the atlas cell and clipped into
+           a solid block. Fit the bake inside the cell, transparent bg. */
+        const fit = Math.min(1, 1.45 / Math.max(1, (art.scale || 1) * 1.35));
+        c.sfFit = fit;
+        g.clearRect(0, 0, cell, cell);
         g.save(); g.translate(cell / 2, cell / 2);
-        drawUnitSilhouette(g, art, cell * .32, color,
+        drawUnitSilhouette(g, art, cell * .32 * fit, color,
           { detail: detail !== false, glow: !!o.glow, reduced: true });
         g.restore();
         stats.bakes++;
@@ -974,7 +984,7 @@
     }
     const sprite = o.atlas ? o.atlas.get(art, color, o.detail) : null;
     if (sprite) {
-      const cell = o.atlas.cell || 128, half = lod.r / .32; /* bake r = cell*.32 */
+      const cell = o.atlas.cell || 128, half = lod.r / (.32 * (sprite.sfFit || 1)); /* bake r = cell*.32*fit */
       g.drawImage(sprite, -half, -half, half * 2, half * 2);
       void cell;
     } else {
