@@ -190,7 +190,7 @@ public class MainActivity extends Activity {
         showing = true;
         scene = new FrameLayout(this); scene.setBackgroundColor(Color.BLACK);
         map = new WebView(this); map.setLayerType(View.LAYER_TYPE_HARDWARE, null); map.setBackgroundColor(Color.BLACK);
-        WebSettings ws = map.getSettings(); ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true); ws.setMediaPlaybackRequiresUserGesture(false); ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE); ws.setSupportZoom(false); ws.setOffscreenPreRaster(true); ws.setAllowFileAccess(false); ws.setAllowContentAccess(false); ws.setAllowFileAccessFromFileURLs(false); ws.setAllowUniversalAccessFromFileURLs(false);
+        WebSettings ws = map.getSettings(); ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true); ws.setMediaPlaybackRequiresUserGesture(false); ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE); ws.setSupportZoom(false); ws.setUseWideViewPort(true); ws.setLoadWithOverviewMode(false); ws.setTextZoom(100); // 12.36.4: without wide viewport WebView lays out at ~980 CSS px and stretches it over the 1080p/4K panel (grainy, HUD out of place) ws.setOffscreenPreRaster(true); ws.setAllowFileAccess(false); ws.setAllowContentAccess(false); ws.setAllowFileAccessFromFileURLs(false); ws.setAllowUniversalAccessFromFileURLs(false);
         map.addJavascriptInterface(new Object() {
             // 12.28.2: device identity for the web graphics profile — Shield
             // (Tegra) gets HIGH/GPU defaults, projector-class boxes stay lean.
@@ -248,14 +248,14 @@ public class MainActivity extends Activity {
         map.setOnTouchListener(new View.OnTouchListener() { @Override public boolean onTouch(View v, MotionEvent event) { if (event.getAction() == MotionEvent.ACTION_DOWN) revealControls(false); return false; } });
         setContentView(scene); immersive(); getWindow().setFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         radioButton.post(new Runnable() { @Override public void run() { if (radioButton != null) { revealControls(false); if (map != null) map.requestFocus(); } } });
-        map.loadUrl(serverUrl);
-        radioStatus.setText("SUB/WAVE · CONTROLLED FROM GM SETTINGS   (MENU key: show/hide this bar)");
+        map.loadUrl(serverUrl + "tv"); // 12.36.4: explicit shared-screen route, never the player console
+        radioStatus.setText("D-PAD: menus/settings on screen   ·   MENU/SETTINGS key: show/hide this bar");
     }
 
     private void showMapError(final String text) {
         runOnUiThread(new Runnable() { @Override public void run() { mapError = true; if (mapMessage != null) { mapMessage.setText(text); mapMessage.setVisibility(View.VISIBLE); } } });
     }
-    private void retryMap() { if (map != null) { mapError = false; map.loadUrl(serverUrl); } }
+    private void retryMap() { if (map != null) { mapError = false; map.loadUrl(serverUrl + "tv"); } }
 
     private boolean radioPlaying() { try { return radio != null && radioPrepared && radio.isPlaying(); } catch (IllegalStateException e) { return false; } }
     private void setRadioStatus(String text) { if (radioStatus != null) radioStatus.setText(text); }
@@ -328,7 +328,7 @@ public class MainActivity extends Activity {
         int code = event.getKeyCode();
         if (event.getAction() == KeyEvent.ACTION_UP && code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { toggleRadio(); return true; }
         if (mapError && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER)) { if (event.getAction() == KeyEvent.ACTION_UP) retryMap(); return true; }
-        if (code == KeyEvent.KEYCODE_MENU) { if (event.getAction() == KeyEvent.ACTION_UP) { if (barVisible()) hideBarNow(); else revealControls(true); } return true; }
+        if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_SETTINGS || code == KeyEvent.KEYCODE_GUIDE || code == KeyEvent.KEYCODE_INFO) { // Shield remote has no MENU key on some models if (event.getAction() == KeyEvent.ACTION_UP) { if (barVisible()) hideBarNow(); else revealControls(true); } return true; }
         if (barVisible() && controlBar.hasFocus()) {
             if (code == KeyEvent.KEYCODE_DPAD_UP) { if (event.getAction() == KeyEvent.ACTION_DOWN) hideBarNow(); return true; }
             if (event.getAction() == KeyEvent.ACTION_DOWN) revealControls(false);

@@ -173,10 +173,10 @@ test('12.31.0 TV renders diorama + universe view intact (harness)', () => {
 });
 
 test('12.31.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.36.3');
+  assert.equal(JSON.parse(read('package.json')).version, '12.36.4');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionCode 12363/, mod);
-    assert.match(gradle, /versionName '12\.36\.3'/, mod);
+    assert.match(gradle, /versionCode 12364/, mod);
+    assert.match(gradle, /versionName '12\.36\.4'/, mod);
   }
 });

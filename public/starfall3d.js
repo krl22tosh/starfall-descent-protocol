@@ -49,7 +49,7 @@
   const playerColors = ART ? ART.PCOL_3D : ['#63eaff','#ffd166','#8ef0a0','#ff8fb1','#b28bff','#ffa95c'];
   const vertex = `attribute vec3 aPos; attribute vec3 aColor; attribute vec3 aNormal; uniform float uTilt; uniform float uScale; uniform vec2 uShift; varying vec3 vColor; varying float vLight; void main(){ vec3 p=vec3(aPos.x*uScale+uShift.x,aPos.y*uScale+uShift.y,aPos.z*uScale); float y=p.y*cos(uTilt)+p.z*sin(uTilt); float z=p.y*sin(uTilt)-p.z*cos(uTilt); gl_Position=vec4(p.x,y,z,1.0); vColor=aColor; vec3 n=normalize(vec3(aNormal.x,aNormal.y*cos(uTilt)+aNormal.z*sin(uTilt),aNormal.y*sin(uTilt)-aNormal.z*cos(uTilt))); vLight=.48+.52*max(0.0,dot(n,normalize(vec3(-.35,.55,.76)))); }`;
   const fragment = `precision mediump float; varying vec3 vColor; varying float vLight; void main(){ gl_FragColor=vec4(vColor*(.72+.42*vLight),1.0); }`;
-  let gl, program, buffers, loc, canvas, source, parent, lastW=0,lastH=0,pixelW=0,pixelH=0, tilt=.52, button, attempted=false, d3DprCap=D3_DPR_CAP;
+  let gl, program, buffers, loc, canvas, source, parent, lastW=0,lastH=0,pixelW=0,pixelH=0, tilt=0 /* 12.36.4: screen-space tilt compressed/shifted the whole overlay vs the 2D stage (Karl: things out of place); prisms now align hex-for-hex */, button, attempted=false, d3DprCap=D3_DPR_CAP;
   let meshState=null, meshVerts=0, refOrigin=null, refTile=0, meshDirty=true; // cached mesh: rebuild on state change only
   function compile(type, src) { const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
   function init(canvasId, sourceId, parentId) {

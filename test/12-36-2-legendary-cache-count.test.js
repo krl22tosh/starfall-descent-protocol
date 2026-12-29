@@ -17,10 +17,10 @@ test('rarity totals counted exactly once, generically', () => {
   }
 });
 
-test('version 12.36.3 server + both apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.36.3');
+test('version 12.36.4 server + both apps', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '12.36.4');
   for (const f of ['android/app/build.gradle', 'androidtv/app/build.gradle']) {
-    assert.match(read(f), /versionName '12\.36\.3'/);
-    assert.match(read(f), /versionCode 12363/);
+    assert.match(read(f), /versionName '12\.36\.4'/);
+    assert.match(read(f), /versionCode 12364/);
   }
 });

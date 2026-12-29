@@ -1362,6 +1362,40 @@
       });
     }
     addEventListener('keydown', e => { if (e.target && e.target.matches && e.target.matches('input,textarea,select')) return; const k = String(e.key).toLowerCase(); if (k === 'g') cycleGfx(); else if (k === 'p') cyclePal(); else if (k === 't') cycleText(); else if (k === 'm') cycleView(); });
+    /* 12.36.4 Shield remote: nothing was focused on load, so D-pad/OK did
+       nothing visible and settings were unreachable (Karl). Deterministic
+       focus: rail on load, arrows walk rail -> minimap -> display panel,
+       OK clicks (native button), Escape/Back closes the panel. */
+    const railIds = ['railView', 'railDeck', 'dispBtn', 'railJoin', 'railLegend'];
+    const panelIds = ['dispGfx', 'dispPal', 'dispTxt', 'dispView'];
+    const focusId = id => { const el = document.getElementById(id); if (el && el.focus) { el.focus(); return true; } return false; };
+    const activeId = () => document.activeElement && document.activeElement.id;
+    setTimeout(() => { if (typeof document === 'undefined') return; if (!railIds.includes(activeId()) && activeId() !== 'minimapBtn') focusId('railView'); }, 400);
+    addEventListener('keydown', e => {
+      if (BROADCAST || !e || (e.target && e.target.matches && e.target.matches('input,textarea,select'))) return;
+      const key = e.key, cur = activeId(), panelOpen = dp && dp.classList && dp.classList.contains('open');
+      if (key === 'Escape' || key === 'Backspace' || key === 'GoBack') {
+        if (panelOpen) { e.preventDefault(); dp.classList.remove('open'); focusId('dispBtn'); } else if (cur === 'minimapBtn') { e.preventDefault(); focusId('railView'); }
+        return;
+      }
+      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(key)) return;
+      if (!railIds.includes(cur) && !panelIds.includes(cur) && cur !== 'minimapBtn') {
+        e.preventDefault(); focusId('railView'); return; // first remote press lands on the menu
+      }
+      if (panelOpen && panelIds.includes(cur)) {
+        const i = panelIds.indexOf(cur);
+        if (key === 'ArrowRight' || key === 'ArrowDown') { e.preventDefault(); focusId(panelIds[(i + 1) % panelIds.length]); }
+        else if (key === 'ArrowLeft' || key === 'ArrowUp') { e.preventDefault(); focusId(panelIds[(i + panelIds.length - 1) % panelIds.length]); }
+        return;
+      }
+      if (railIds.includes(cur)) {
+        const i = railIds.indexOf(cur);
+        if (key === 'ArrowDown') { e.preventDefault(); focusId(railIds[(i + 1) % railIds.length]); }
+        else if (key === 'ArrowUp') { e.preventDefault(); focusId(railIds[(i + railIds.length - 1) % railIds.length]); }
+        else if (key === 'ArrowRight') { e.preventDefault(); focusId('minimapBtn'); }
+        else if (key === 'Enter' && cur === 'dispBtn' && !panelOpen) { setTimeout(() => focusId('dispGfx'), 50); }
+      } else if (cur === 'minimapBtn' && key === 'ArrowLeft' && !mmCursor) { e.preventDefault(); focusId('railView'); }
+    }, true);
     applyPrefs(); }
   socket.on('cursor', c => { cursors[c.pid] = { ...c, t: Date.now() }; });
   addEventListener('resize', () => { if (S) layout(); });

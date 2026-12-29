@@ -33,10 +33,10 @@ html,body{width:100%;height:100%;overflow:hidden}
 @media(max-width:900px){#bottom{right:calc(min(34vw,340px) + 24px)}#joinPanel,#appPanel,#council{max-width:calc(100vw - min(34vw,340px) - 48px)}}
 @media(max-width:650px){#joinPanel,#appPanel{display:none!important}#council{left:10px;right:calc(34vw + 16px);top:72px;width:auto;max-height:22vh}#bottom{left:8px;right:calc(34vw + 16px);bottom:8px;max-height:105px}#subtitle{bottom:125px;width:calc(100vw - 36px)}#subtitle p{font-size:clamp(17px,3.4vw,24px);padding:10px 14px}}
 #dispBtn{position:fixed;left:.6rem;bottom:.6rem;z-index:55;width:2.4rem;height:2.4rem;border-radius:50%;border:1px solid #2a5272;background:rgba(6,16,28,.8);color:#8fd6ff;font-size:1.2rem;cursor:pointer;opacity:.55}
-#dispBtn:hover,#dispBtn:focus-visible{opacity:1;outline:2px solid #63eaff}
+#dispBtn:hover,#dispBtn:focus-visible,#dispBtn:focus{opacity:1;outline:3px solid #ffd166;outline-offset:2px}
 #dispPanel{position:fixed;left:.6rem;bottom:3.4rem;z-index:55;display:none;gap:.5rem;padding:.7rem;border:1px solid #2a5272;border-radius:.7rem;background:rgba(6,16,28,.94);max-width:min(30rem,70vw)}
 #dispPanel.open{display:grid}#dispPanel small{font-size:.66rem;letter-spacing:.08em;opacity:.85}#dispPanel div{display:flex;gap:.4rem;flex-wrap:wrap}
-#dispPanel button{padding:.45rem .7rem;border-radius:.45rem;border:1px solid #2a5272;background:#0c2236;color:#dff3ff;cursor:pointer;font-size:.74rem}#dispPanel button:focus-visible,#dispPanel button:hover{outline:2px solid #63eaff}
+#dispPanel button{padding:.45rem .7rem;border-radius:.45rem;border:1px solid #2a5272;background:#0c2236;color:#dff3ff;cursor:pointer;font-size:.74rem}#dispPanel button:focus-visible,#dispPanel button:focus,#dispPanel button:hover{outline:3px solid #ffd166;outline-offset:2px;background:#16405f}
 body.cine::before,body.cine::after{content:"";position:fixed;left:0;right:0;height:9vh;background:#000;z-index:58;pointer-events:none;animation:cineIn .6s ease-out both}
 body.cine::before{top:0}body.cine::after{bottom:0;animation-name:cineInB}
 @keyframes cineIn{from{transform:translateY(-100%)}}@keyframes cineInB{from{transform:translateY(100%)}}
@@ -93,15 +93,15 @@ body.narr-live #ticker{opacity:.35;transition:opacity .6s}
 /* edge rail: icons only, labels on focus/hover (D-pad friendly) */
 #edgeRail{position:fixed;left:10px;top:50%;transform:translateY(-50%);z-index:30;display:flex;flex-direction:column;gap:8px}
 #edgeRail button{position:relative;width:44px;height:44px;border-radius:12px;border:1px solid #2a527288;background:rgba(6,16,28,.78);color:#8fd6ff;font-size:1.15rem;cursor:pointer;opacity:.72;display:grid;place-items:center}
-#edgeRail button:hover,#edgeRail button:focus-visible{opacity:1;outline:2px solid #ffd166;outline-offset:2px;background:rgba(10,32,54,.95)}
+#edgeRail button:hover,#edgeRail button:focus-visible,#edgeRail button:focus{opacity:1;outline:3px solid #ffd166;outline-offset:2px;background:rgba(10,32,54,.95);transform:scale(1.12)}
 #edgeRail .rail-lbl{position:absolute;left:52px;top:50%;transform:translateY(-50%);padding:.3rem .6rem;border:1px solid #2a5272;border-radius:.45rem;background:rgba(6,16,28,.94);color:#dff3ff;font-size:.66rem;font-weight:800;letter-spacing:.14em;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .18s}
-#edgeRail button:hover .rail-lbl,#edgeRail button:focus-visible .rail-lbl{opacity:1}
+#edgeRail button:hover .rail-lbl,#edgeRail button:focus-visible .rail-lbl,#edgeRail button:focus .rail-lbl{opacity:1}
 #dispBtn{position:static;width:44px;height:44px;border-radius:12px;opacity:.72}
 #dispPanel{left:64px;bottom:auto;top:50%;transform:translateY(-50%)}
 /* bottom-right cluster: minimap above ready/END TURN state */
 #brCluster{position:fixed;right:clamp(12px,1.4vw,28px);bottom:clamp(10px,1.6vh,20px);z-index:29;display:flex;flex-direction:column;gap:6px;align-items:stretch;width:clamp(190px,17vw,280px)}
 #minimapBtn{position:relative;padding:0;border:1px solid #2b5b78;border-radius:12px;background:#02050d;cursor:pointer;overflow:hidden;box-shadow:0 8px 24px #0007}
-#minimapBtn:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+#minimapBtn:focus-visible,#minimapBtn:focus{outline:4px solid #ffd166;outline-offset:2px}
 #minimap{display:block;width:100%;height:auto;aspect-ratio:5/3}
 #minimapLbl{position:absolute;left:8px;top:6px;font-size:.56rem;font-weight:800;letter-spacing:.22em;color:#9fd8ef;text-shadow:0 1px 4px #000;pointer-events:none}
 #turnState{padding:.5rem .7rem;border:1px solid #2b5b78;border-radius:10px;background:rgba(6,16,28,.86);color:#eaf7ff;font-size:clamp(10px,.78vw,14px);font-weight:800;letter-spacing:.08em;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
