@@ -58,3 +58,17 @@ html[data-surface="mobile"] #resStrip{display:flex;overflow-x:auto;scrollbar-wid
 @media(min-width:900px){#commandDeck{max-width:860px;margin:0 auto;width:100%}}
 /* 12.36.3: same drawer-exit fix for the mobile surface (tablet widths). */
 html[data-surface="mobile"] .rail-heading .rail-close{display:flex;align-items:center;justify-content:center;min-width:44px;width:44px;height:44px;min-height:44px;padding:0;font-size:18px;flex:none}
+
+/* 12.38.2: this sheet loads last, so its older mobile-surface rules
+   (map buttons at top:62px/48px wide, rail row spread to right:76px)
+   would undo the phone-portrait lanes in play-ui.css on /mobile.
+   Re-assert the same 412px geometry here for that surface. */
+@media(max-width:650px){
+ html[data-surface="mobile"] .map-mobile-rails{top:8px;left:8px;right:auto;justify-content:flex-start;gap:6px;z-index:70}
+ html[data-surface="mobile"] .map-mobile-rails button{min-height:46px;padding:7px 10px;font-size:11px}
+ html[data-surface="mobile"] .mapbtns{top:8px!important;right:8px!important;width:66px;gap:5px;max-height:calc(100% - 92px);overflow-y:auto;overflow-x:hidden}
+ html[data-surface="mobile"] .mapbtns button{width:66px;min-width:66px;max-width:66px;height:46px;min-height:46px}
+ html[data-surface="mobile"] #commandDeck{top:62px;left:8px;right:82px;width:auto;max-width:none;max-height:26dvh}
+ html[data-surface="mobile"] #phoneCluster{width:104px;right:8px;bottom:8px}
+ html[data-surface="mobile"] .maplegend{display:flex!important;left:8px;bottom:8px;max-width:calc(100% - 128px)}
+}

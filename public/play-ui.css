@@ -284,3 +284,48 @@ html[data-surface] .map-mobile-rails button{min-height:48px;touch-action:manipul
 #toast{pointer-events:none}
 html[data-surface] #commandDeck{max-height:34dvh;overflow:auto}
 body.hud-hidden .map-mobile-rails{display:flex!important}
+
+/* 12.38.2 (Karl phone, 412x915): COMMAND/ORDERS *still* showed nothing.
+   Root cause was NOT tap interception: the tap landed, .mobile-open was
+   added, visibility flipped visible and inert cleared — but the drawer
+   stayed off-canvas. The closed-state rules above are ID selectors
+   (html[data-surface] #leftRail{transform:translateX(-110%)}), which
+   outrank the class-level open rule
+   (.command-rail.mobile-open{transform:translateX(0)}), so the open
+   transform never won. Verified live headless at 412x915: after a real
+   tap the left drawer sat at x=-399 and the right at x=+448.
+   The open state must be stated at ID specificity too. */
+html[data-surface] #leftRail.mobile-open,html[data-surface] #rightRail.mobile-open{transform:translateX(0);visibility:visible;pointer-events:auto}
+
+/* 12.38.2 phone portrait layout (412x915 class): every floating control
+   gets its own lane so nothing overlays anything else.
+   - COMMAND/ORDERS: top-left row, above all cards.
+   - Right rail (FULL/ZOOM/GUIDE/UNIT CMD/DETAIL/FOLLOW/HIDE HUD): one
+     66px column pinned right; labels wrap inside it instead of being
+     clipped by the old 78px min-width, and the column scrolls within
+     the space above the minimap instead of running underneath it.
+   - ADVISOR card: below the COMMAND row, right edge stops 8px short
+     of the right rail (it used to cover ZOOM IN/OUT + MY FLEET).
+   - Minimap: shrunk 148px -> 104px bottom-right; the legend's width
+     reserves that corner so MOVE/TARGET/PLANET never slide under it.
+   - The floating FULL SCREEN pill hid the header LV bar on phones;
+     the rail's FULL button covers it in-game (pill stays on join). */
+@media(max-width:650px){
+ html[data-surface] .app-fullscreen{display:none}
+ html[data-surface] body:has(#ctl.hidden) .app-fullscreen{display:flex}
+ html[data-surface] .map-mobile-rails{top:8px;left:8px;right:auto;gap:6px;z-index:70}
+ html[data-surface] .map-mobile-rails button{min-height:46px;padding:7px 10px;font-size:11px}
+ html[data-surface] .mapbtns{top:8px!important;right:8px!important;width:66px;gap:5px;z-index:30;max-height:calc(100% - 92px);overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+ html[data-surface] .mapbtns::-webkit-scrollbar{display:none}
+ html[data-surface] .mapbtns button{width:66px;min-width:66px;max-width:66px;height:46px;min-height:46px;padding:3px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:16px;line-height:1}
+ html[data-surface] .mapbtns button span{font-size:9px;font-weight:800;line-height:1.1;letter-spacing:.02em;white-space:normal;text-align:center}
+ html[data-surface] #detailToggle{font-size:9px;line-height:1.2;padding:3px 2px}
+ html[data-surface] #detailToggle:disabled{opacity:.85}
+ html[data-surface] #commandDeck{top:62px;left:8px;right:82px;width:auto;max-width:none;max-height:26dvh;z-index:24}
+ html[data-surface] #commandDeck.advisor-hidden{left:auto;right:82px;top:62px}
+ html[data-surface] #phoneCluster{width:104px;right:8px;bottom:8px;z-index:9}
+ html[data-surface] #phoneMinimapLbl{left:5px;top:4px;font-size:8px;letter-spacing:.06em}
+ html[data-surface] .maplegend{left:8px!important;bottom:8px!important;max-width:calc(100% - 128px);padding:5px 6px;gap:4px;z-index:6}
+ html[data-surface] .maplegend .lg{font-size:10px;padding:3px 6px}
+ html[data-surface] .command-rail{width:min(90vw,380px)}
+}
