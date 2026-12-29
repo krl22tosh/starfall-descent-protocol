@@ -378,11 +378,11 @@ test('12.35.0 old saves unaffected: single-galaxy inert, multi upgrade seeds dor
 });
 
 test('12.35.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.36.3');
+  assert.equal(JSON.parse(read('package.json')).version, '12.36.4');
   for (const mod of ['android/app/build.gradle', 'androidtv/app/build.gradle']) {
     const gradle = read(mod);
-    assert.match(gradle, /versionCode 12363/, mod);
-    assert.match(gradle, /versionName ['\"]12\.36\.3['\"]/, mod);
+    assert.match(gradle, /versionCode 12364/, mod);
+    assert.match(gradle, /versionName ['\"]12\.36\.4['\"]/, mod);
   }
   assert.ok(fs.existsSync(path.join(root, 'CHANGELOG-12.35.0.md')), 'changelog present');
   assert.ok(fs.existsSync(path.join(root, 'new-world.js')), 'module present');
