@@ -1,7 +1,9 @@
 /* STARFALL 12.29.0 — Civ VII Phase 1: 3D overlay reconciled with the
-   visual plan (§5 fallback). Karl asked to use the Shield GPU, so the
-   overlay survives ONLY as DETAIL: DIORAMA on Shield-class hardware at
-   HIGH quality. Everywhere else DETAIL: FLAT (crisp 2D) is the renderer.
+   visual plan (§5 fallback). 12.37.0 (Karl): DETAIL actually switches
+   diorama/flat on phone, tablet and TV — device tier and adaptive
+   quality only set the DEFAULT and the performance caps, they no
+   longer veto an explicit tap. Shield still defaults to diorama;
+   lean/browser/phone default to flat.
    The mesh rebuilds on state change only — never per frame (plan §4
    budget: zero per-frame JS geometry rebuild). Camera drift/zoom is a
    shader uniform (uScale/uShift) over the cached mesh. The duplicate
@@ -23,9 +25,9 @@
       : (TIER === 'high' ? 'diorama' : 'flat'));
   let quality = PROFILE ? PROFILE.defaults.q : (TIER === 'lean' ? 1 : 2);
   let tier = TIER;
-  /* The gate: diorama preference AND HIGH quality AND Shield-class tier.
-     Adaptive quality stepping down sheds the overlay first. */
-  const effective = () => detail === 'diorama' && quality === 2 && tier === 'high';
+  /* 12.37.0: the player's DETAIL choice is the gate. Tier/quality keep
+     governing DPR caps and mesh LOD, not whether the button works. */
+  const effective = () => detail === 'diorama';
   const api = { available: false, enabled: detail === 'diorama', effective: false,
     mode: detail === 'diorama' ? 'DIORAMA' : 'FLAT', detail,
     stats: { rebuilds: 0, draws: 0 }, render: () => false };
@@ -71,15 +73,18 @@
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;display:none';
       source.style.transition='opacity .2s';
-      button=document.createElement('button'); button.type='button'; button.className='sf3d-toggle';
+      /* Adopt the page's own DETAIL button when present (play.html puts
+         it in the map button column under UNIT CMD); else float one. */
+      button=document.getElementById('detailToggle');
+      if(!button){button=document.createElement('button');button.type='button';parent.appendChild(button);}
+      if(button.classList)button.classList.add('sf3d-toggle');
       button.addEventListener('click',()=>setDetail(detail==='diorama'?'flat':'diorama'));
-      parent.appendChild(button);
       api.available=true;
       const ro=typeof ResizeObserver!=='undefined'?new ResizeObserver(()=>resize()):null; if(ro)ro.observe(parent); else addEventListener('resize',resize,{passive:true}); resize();
-      canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();api.available=false;api.effective=false;canvas.style.display='none';source.style.opacity='1';button.textContent='DETAIL: FLAT';button.disabled=true;});
+      canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();api.available=false;api.effective=false;canvas.style.display='none';source.style.opacity='1';button.textContent='DETAIL: FLAT';button.setAttribute('aria-pressed','false');button.disabled=true;});
       applyVisibility();
       return true;
-    } catch(err) { console.warn('STARFALL 3D renderer unavailable; using 2D fallback.',err); if(canvas)canvas.style.display='none'; if(source)source.style.opacity='1'; return false; }
+    } catch(err) { console.warn('STARFALL 3D renderer unavailable; using 2D fallback.',err); if(canvas)canvas.style.display='none'; if(source)source.style.opacity='1'; const b=document.getElementById('detailToggle'); if(b){b.textContent='DETAIL: FLAT';b.disabled=true;b.title='Diorama unavailable on this device (no WebGL) — flat 2D';} return false; }
   }
   function resize(){ if(!canvas||!parent)return; const r=parent.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,d3DprCap); const w=Math.max(1,Math.round(r.width)),h=Math.max(1,Math.round(r.height)),pw=Math.max(1,Math.round(w*dpr)),ph=Math.max(1,Math.round(h*dpr)); if(w===lastW&&h===lastH&&pw===pixelW&&ph===pixelH)return;lastW=w;lastH=h;pixelW=pw;pixelH=ph;canvas.width=pw;canvas.height=ph;meshDirty=true;if(gl)gl.viewport(0,0,pw,ph); }
   function makeMesh(){return {p:[],c:[],n:[]};}
@@ -118,11 +123,11 @@
       if(tile?.t==='asteroid'){for(let i=0;i<(lod===2?4:lod===1?2:0);i++){const a=i*1.57+q*.31+r*.19,rr=radius*(.22+(i%2)*.22);sphere(mesh,xy[0]+Math.cos(a)*radius*.48,xy[1]+Math.sin(a)*ry*.48,.08,rr,'#8193a3',6,3);}}
     };
     Object.entries(tiles).forEach(([k,tile])=>{let q,r;if(typeof tile.q==='number'&&typeof tile.r==='number'){q=tile.q;r=tile.r;}else{const parts=k.split(/[,:]/).map(Number);q=parts[0];r=parts[1];}if(Number.isFinite(q)&&Number.isFinite(r))addHex(q,r,tile);});
-    (state.tradeRoutes||[]).filter(r=>r&&r.a&&r.b).forEach(r=>{const a=project(r.a.q,r.a.r),b=project(r.b.q,r.b.r);if(!a||!b)return;const A=screen(a.x,a.y,w,h),B=screen(b.x,b.y,w,h);const owner=(state.players||[]).find(x=>x.id===r.ownerPid);const cc=r.active===false?'#73869a':(playerColors[(owner?.color||0)%6]);ribbon(mesh,A,B,.0015,cc,.052);});
-    (state.colonies||[]).forEach(c=>{const p=project(c.q,c.r);if(!p)return;const xy=screen(p.x,p.y,w,h),col=c.ownerPid?((state.players||[]).find(x=>x.id===c.ownerPid)?.color??0):0,cc=playerColors[col%playerColors.length];ring(mesh,xy[0],xy[1],.11,(Number(opts.tileSize)||24)*.78/w*2,cc);const base=clamp((Number(opts.tileSize)||24)*.24/w*2,.009,.05);for(let i=0;i<4+(c.buildings||[]).length&&i<9;i++){const bx=xy[0]+(i-2)*base*.75,by=xy[1];const ht=base*(1.2+(i%3)*.55);quad(mesh,[bx-base*.2,by,.12],[bx+base*.2,by,.12],[bx+base*.2,by-ht,.12],[bx-base*.2,by-ht,.12],i%2?cc:'#b7d9e9',[0,0,1]);}}
+    (state.tradeRoutes||[]).filter(r=>r&&r.a&&r.b&&seen.has(r.a.q+','+r.a.r)&&seen.has(r.b.q+','+r.b.r)).forEach(r=>{const a=project(r.a.q,r.a.r),b=project(r.b.q,r.b.r);if(!a||!b)return;const A=screen(a.x,a.y,w,h),B=screen(b.x,b.y,w,h);const owner=(state.players||[]).find(x=>x.id===r.ownerPid);const cc=r.active===false?'#73869a':(playerColors[(owner?.color||0)%6]);ribbon(mesh,A,B,.0015,cc,.052);});
+    (state.colonies||[]).filter(c=>seen.has(c.q+','+c.r)).forEach(c=>{const p=project(c.q,c.r);if(!p)return;const xy=screen(p.x,p.y,w,h),col=c.ownerPid?((state.players||[]).find(x=>x.id===c.ownerPid)?.color??0):0,cc=playerColors[col%playerColors.length];ring(mesh,xy[0],xy[1],.11,(Number(opts.tileSize)||24)*.78/w*2,cc);const base=clamp((Number(opts.tileSize)||24)*.24/w*2,.009,.05);for(let i=0;i<4+(c.buildings||[]).length&&i<9;i++){const bx=xy[0]+(i-2)*base*.75,by=xy[1];const ht=base*(1.2+(i%3)*.55);quad(mesh,[bx-base*.2,by,.12],[bx+base*.2,by,.12],[bx+base*.2,by-ht,.12],[bx-base*.2,by-ht,.12],i%2?cc:'#b7d9e9',[0,0,1]);}}
     );
-    (state.strongholds||[]).forEach(s=>{const p=project(s.q,s.r);if(!p)return;const xy=screen(p.x,p.y,w,h),rr=(Number(opts.tileSize)||24)*.3/w*2;hexPrism(mesh,xy[0],xy[1],rr,rr*.8,'#9b526d',.12);});
-    (state.fleets||[]).filter(f=>f&&Number.isFinite(f.q)&&Number.isFinite(f.r)).forEach(f=>{const p=project(f.q,f.r);if(!p)return;const xy=screen(p.x,p.y,w,h),owner=(state.players||[]).find(x=>x.id===f.playerId),col=f.owner==='terran'?playerColors[(owner?.color||0)%6]:(f.owner==='syndicate'?'#ff9a3d':f.owner==='choir'?'#d36bff':f.owner==='helix'?'#6cf0bc':'#ff647f');ship(mesh,xy[0],xy[1],clamp((Number(opts.tileSize)||24)*.27/w*2,.008,.05),col,f.unitDesign);});
+    (state.strongholds||[]).filter(s=>s.seen!==false&&seen.has(s.q+','+s.r)).forEach(s=>{const p=project(s.q,s.r);if(!p)return;const xy=screen(p.x,p.y,w,h),rr=(Number(opts.tileSize)||24)*.3/w*2;hexPrism(mesh,xy[0],xy[1],rr,rr*.8,'#9b526d',.12);});
+    (state.fleets||[]).filter(f=>f&&Number.isFinite(f.q)&&Number.isFinite(f.r)&&(f.owner==='terran'||f.type==='leviathan'||seen.has(f.q+','+f.r))).forEach(f=>{const p=project(f.q,f.r);if(!p)return;const xy=screen(p.x,p.y,w,h),owner=(state.players||[]).find(x=>x.id===f.playerId),col=f.owner==='terran'?playerColors[(owner?.color||0)%6]:(f.owner==='syndicate'?'#ff9a3d':f.owner==='choir'?'#d36bff':f.owner==='helix'?'#6cf0bc':'#ff647f');ship(mesh,xy[0],xy[1],clamp((Number(opts.tileSize)||24)*.27/w*2,.008,.05),col,f.unitDesign);});
     const upload=(name,data,size)=>{gl.bindBuffer(gl.ARRAY_BUFFER,buffers[name]);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(loc[name]);gl.vertexAttribPointer(loc[name],size,gl.FLOAT,false,0,0);};
     upload('p',mesh.p,3);upload('c',mesh.c,3);upload('n',mesh.n,3);
     meshState=state;refOrigin=origin;refTile=tile;meshVerts=mesh.p.length/3;meshDirty=false;api.stats.rebuilds++;
@@ -142,9 +147,7 @@
     if(source)source.style.opacity=api.effective?STAGE_OPACITY_3D:'1';
     if(button){button.textContent='DETAIL: '+(api.effective?'DIORAMA':'FLAT');
       button.setAttribute('aria-pressed',String(api.effective));
-      button.title=api.effective?'Diorama detail on (Shield GPU overlay) — tap for flat 2D'
-        :detail==='diorama'?'Diorama needs Shield-class hardware at HIGH quality — showing flat 2D'
-        :'Flat 2D detail — tap for diorama (Shield-class + HIGH only)';}
+      button.title=api.effective?'Diorama detail on — tap for flat 2D':'Flat 2D detail — tap for diorama';}
   }
   function setDetail(v){
     detail=v==='diorama'?'diorama':'flat';

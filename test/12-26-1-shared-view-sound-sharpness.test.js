@@ -112,11 +112,11 @@ test('12.26.1 DPR budgets: HIGH is native DPR 2 at 1080p CSS, floor 1.0 at every
 
 test('12.26.1 explored tiles are not fogged (vis assignment no longer swallowed by a comment)', () => {
   const state = baseState(122616);
-  state.vis = Object.keys(state.tiles);
+  state.vis = E.SF.allTiles().map(t => E.SF.key(t.q, t.r)); /* every hex visible: zero fog */
   const h = createTvHarness(state, {});
   h.sendState(state);
   h.frames(30);
-  const fog = h.log.fills.filter(f => f === 'rgba(2,6,14,.4)');
+  const fog = h.log.fills.filter(f => f === '#000308'); /* 12.37.0 black-space fog */
   assert.equal(fog.length, 0, 'no fog overlay when every tile is visible');
 
   const dark = baseState(122616);
@@ -124,5 +124,5 @@ test('12.26.1 explored tiles are not fogged (vis assignment no longer swallowed 
   const h2 = createTvHarness(dark, {});
   h2.sendState(dark);
   h2.frames(30);
-  assert.ok(h2.log.fills.some(f => f === 'rgba(2,6,14,.4)'), 'unseen tiles still get fog (sanity)');
+  assert.ok(h2.log.fills.some(f => f === '#000308'), 'unseen tiles still get black-star fog (sanity)');
 });

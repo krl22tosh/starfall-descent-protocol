@@ -1219,6 +1219,125 @@ function act(g, p, type, a = {}, opts = {}) { // opts is server-internal only: s
       const hostileAtTarget=g.fleets.some(x=>x.hp>0&&!x.noncombatant&&x.owner!=='terran'&&isHostile(g,x.owner)&&dist(x,target)<=1);
       u.orders.engage=order==='engage'||!!a.engage||hostileAtTarget;
       u.orders.targetId=foe?foe.id:(a.targetId||null);}else if(order==='patrol'){const route=Array.isArray(a.route)?a.route.filter(t=>Number.isInteger(t.q)&&Number.isInteger(t.r)&&SF.inMap(t.q,t.r)).slice(0,8):[]; if(route.length<2||route.some(t=>g.tiles[key(t.q,t.r)]?.t==='hole'))throw Error('Patrol needs a valid route with two or more reachable waypoints.');u.orders.route=route;}else{u.orders.route=[];delete u.orders.target;delete u.orders.targetId;u.orders.engage=false;} if(order==='fortify'){u.orders.fortifyProgress=0;u.orders.fortified=false;} log(g,`${u.name} order set: ${order.replace('_',' ')}.`,'sys'); return; }
+  if (type === 'groupMove') {
+    /* 12.37.0 multi-unit select: plot/move a whole group to one hex.
+       Server-validated end to end — every id must be an operational unit
+       the captain owns, the destination must be traversable, and each
+       unit is assigned a DISTINCT formation hex around the target (the
+       one-unit-per-hex stacking rule still holds, so the group converges
+       on the hex instead of stacking on it). Nothing is applied unless
+       every unit validates and has a route. mode 'plot' sets standing
+       path orders; mode 'move' spends current movement points on the
+       first leg toward each assigned hex. */
+    const mode = String(a.mode || 'move');
+    if (!['move', 'plot'].includes(mode)) throw Error('Group order must be move or plot.');
+    const ids = [...new Set((Array.isArray(a.ids) ? a.ids : []).map(x => String(x)))];
+    if (ids.length < 2) throw Error('Select at least two of your units for a group order.');
+    if (ids.length > 12) throw Error('A group order holds at most twelve units.');
+    const units = ids.map(id => g.fleets.find(x => x.id === id && x.owner === 'terran' && x.playerId === p.id && x.hp > 0 && !x.embarkedOn));
+    if (units.some(u => !u)) throw Error('Every unit in a group order must be an operational unit you own.');
+    if (units.some(u => u.convoy)) throw Error('Supply convoys follow their assigned relief route and cannot join a group order.');
+    const target = { q: Number(a.q), r: Number(a.r) };
+    const targetTile = g.tiles[key(target.q, target.r)];
+    if (!Number.isInteger(target.q) || !Number.isInteger(target.r) || !SF.inMap(target.q, target.r) || !targetTile || targetTile.t === 'hole') throw Error('Choose a traversable destination hex for the group.');
+    const groupIds = new Set(ids);
+    const reserved = new Set();
+    const blockedFinal = (q, r, self) => {
+      const t = g.tiles[key(q, r)];
+      if (!t || t.t === 'hole' || reserved.has(key(q, r))) return true;
+      if (g.strongholds.some(x => x.q === q && x.r === r)) return true;
+      if (g.colonies.some(c => c.q === q && c.r === r && c.ownerPid !== p.id)) return true;
+      /* Another group member's current hex is not a final hex: final
+         occupancy must stay one unit per hex with no swaps. */
+      return g.fleets.some(x => x !== self && x.hp > 0 && !x.embarkedOn && x.q === q && x.r === r && !groupIds.has(x.id))
+        || g.fleets.some(x => x !== self && groupIds.has(x.id) && x.q === q && x.r === r);
+    };
+    const groupCost = u => {
+      const warp = hasTech(g, 'warp', p.id), voidNav = hasTech(g, 'void_navigation', p.id);
+      return (q, r) => {
+        const k = key(q, r), t = g.tiles[k];
+        if (!t || t.t === 'hole' || reserved.has(k)) return Infinity;
+        if (g.strongholds.some(x => x.q === q && x.r === r)) return Infinity;
+        if (g.fleets.some(x => x !== u && x.hp > 0 && !x.embarkedOn && x.q === q && x.r === r && !groupIds.has(x.id))) return Infinity;
+        const gate = NewWorld.tileGate(g, u, t, voidNav);
+        if (gate != null) return gate;
+        let c = SF.COST[t.t]; if (warp && (t.t === 'nebula' || t.t === 'asteroid')) c = 1; return c;
+      };
+    };
+    const candidates = SF.ring(target.q, target.r, 5)
+      .sort((x, y) => dist(x, target) - dist(y, target) || x.q - y.q || x.r - y.r);
+    const ordered = units.slice().sort((x, y) => dist(x, target) - dist(y, target) || (y.mp || 0) - (x.mp || 0));
+    const assignments = [];
+    for (const u of ordered) {
+      const cost = groupCost(u);
+      const route = SF.dijkstra(u, cost, 9999);
+      let best = null;
+      for (const cand of candidates) {
+        if (blockedFinal(cand.q, cand.r, u)) continue;
+        const ck = key(cand.q, cand.r);
+        const routeCost = cand.q === u.q && cand.r === u.r ? 0 : route.cost.get(ck);
+        if (routeCost == null || !Number.isFinite(routeCost)) continue;
+        const score = dist(cand, target) * 100 + routeCost;
+        if (!best || score < best.score) best = { cand, routeCost, score };
+        if (dist(cand, target) === 0) break; /* the target hex itself, claimed */
+      }
+      if (!best) throw Error(`${u.name} has no clear route to a formation hex around ${target.q},${target.r}. Group order cancelled — nothing moved.`);
+      const path = best.routeCost === 0 ? [] : SF.pathTo(route, u, best.cand);
+      if (best.routeCost > 0 && !path) throw Error(`${u.name} has no clear route to ${target.q},${target.r}. Group order cancelled — nothing moved.`);
+      let endpoint = { q: u.q, r: u.r }, spent = 0, traversed = [];
+      if (mode === 'move') {
+        for (const step of path) {
+          const stepCostTotal = route.cost.get(key(step.q, step.r));
+          if (stepCostTotal > (u.mp || 0)) break;
+          if (blockedFinal(step.q, step.r, u)) continue;
+          endpoint = step; spent = stepCostTotal;
+          traversed = path.slice(0, path.indexOf(step) + 1);
+        }
+        reserved.add(key(endpoint.q, endpoint.r));
+      } else {
+        endpoint = best.cand; traversed = path;
+        reserved.add(key(endpoint.q, endpoint.r));
+      }
+      assignments.push({ unit: u, from: { q: u.q, r: u.r }, destination: best.cand, endpoint, spent, traversed,
+        arrived: mode === 'plot' ? (u.q === best.cand.q && u.r === best.cand.r) : (endpoint.q === best.cand.q && endpoint.r === best.cand.r) });
+    }
+    p.ready = false;
+    const report = [];
+    for (const asg of assignments) {
+      const u = asg.unit;
+      if (mode === 'plot') {
+        u.orders = asg.arrived ? { mode: 'none', route: [] }
+          : { mode: 'path', target: { ...asg.destination }, route: [], engage: false, targetId: null, issuedTurn: g.turn, groupTarget: { ...target } };
+      } else if (asg.traversed.length) {
+        u.mp = Math.max(0, (u.mp || 0) - asg.spent);
+        u.q = asg.endpoint.q; u.r = asg.endpoint.r;
+        g.fleets.filter(x => x.embarkedOn === u.id).forEach(x => { x.q = u.q; x.r = u.r; });
+        asg.traversed.forEach(s => explore(g, s.q, s.r, u.vision, p.id));
+        for (const step of asg.traversed) {
+          const crossed = g.tiles[key(step.q, step.r)];
+          if (crossed && crossed.special && !crossed.special.discovered && crossed.special.kind) { triggerSpecialTile(g, p, u, crossed); if (u._wormholeTransit) { delete u._wormholeTransit; u.mp = 0; break; } }
+          const hazardTile = g.tiles[key(step.q, step.r)];
+          if (!hazardTile || !hazardTile.hazard || u.hp <= 0) continue;
+          const damage = { ion: 5, debris: 4, radiation: 6, shear: 7 }[hazardTile.hazard] || 4;
+          applyDamage(u, damage);
+          log(g, `${u.name} crosses ${hazardTile.hazard.toUpperCase()} on the group move; ${damage} damage absorbed by shields and hull.`, 'combat');
+          fx(g, 'hazard', { q: step.q, r: step.r, hazard: hazardTile.hazard, damage, name: hazardTile.hazard.toUpperCase() });
+          if (u.hp <= 0) { downFleet(g, u); break; }
+        }
+        g.fleets.filter(x => x.embarkedOn === u.id).forEach(x => { x.q = u.q; x.r = u.r; });
+        fx(g, 'move', { id: u.id, path: [asg.from, ...asg.traversed], owner: 'terran', color: p.color });
+        if (u.commander) gainCommanderXp(g, u, Math.max(1, asg.traversed.length * 2));
+        NewWorld.onFleetMoved(g, NW_HELPERS(), p, u, asg.from);
+        if (asg.arrived && u.orders?.mode === 'path') u.orders = { mode: 'none', route: [] };
+      }
+      report.push({ id: u.id, name: u.name, from: asg.from, to: mode === 'plot' ? asg.destination : asg.endpoint,
+        destination: asg.destination, spent: asg.spent, arrived: asg.arrived });
+    }
+    p.activeFleetId = ordered[0].id;
+    computeVisible(g);
+    log(g, `${p.name} ${mode === 'plot' ? 'plots a group course for' : 'moves'} ${units.length} units ${mode === 'plot' ? 'to' : 'toward'} ${target.q},${target.r} in formation.`, 'sys');
+    return { group: { mode, target, assignments: report } };
+  }
   if (type === 'loadUnit') { const unit=g.fleets.find(x=>x.id===a.unitId&&x.owner==='terran'&&x.playerId===p.id&&x.domain==='ground'&&x.hp>0&&!x.embarkedOn); const carrier=g.fleets.find(x=>x.id===a.carrierId&&x.owner==='terran'&&x.playerId===p.id&&x.hp>0&&(x.cargoCapacity||0)>0); if(!unit||!carrier)throw Error('Select a ground unit and a transport you own.'); if(dist(unit,carrier)>1)throw Error('Move the ground unit adjacent to the transport before embarking.'); carrier.cargo=carrier.cargo||[]; if(carrier.cargo.length>=carrier.cargoCapacity)throw Error('Transport cargo is full.'); if(unit.ap<1)throw Error('The ground unit needs one action point to embark.'); unit.ap--;unit.embarkedOn=carrier.id;unit.orders={mode:'none',route:[]};carrier.cargo.push(unit.id);unit.q=carrier.q;unit.r=carrier.r;p.activeFleetId=carrier.id;log(g,`${unit.name} embarks aboard ${carrier.name}.`,'sys');return; }
   if (type === 'deployUnit') { const carrier=g.fleets.find(x=>x.id===a.carrierId&&x.owner==='terran'&&x.playerId===p.id&&x.hp>0&&(x.cargoCapacity||0)>0); const unit=g.fleets.find(x=>x.id===a.unitId&&x.owner==='terran'&&x.playerId===p.id&&x.embarkedOn===carrier?.id&&carrier.cargo?.includes(x.id)); const q=Number(a.q),r=Number(a.r),tile=g.tiles[key(q,r)]; if(!carrier||!unit)throw Error('Choose cargo aboard your selected transport.'); if(!Number.isInteger(q)||!Number.isInteger(r)||!SF.inMap(q,r)||dist(carrier,{q,r})!==1||!tile||tile.t==='hole')throw Error('Choose an adjacent, traversable deployment hex.'); if(g.fleets.some(x=>x!==carrier&&x!==unit&&x.hp>0&&!x.embarkedOn&&x.q===q&&x.r===r))throw Error('That deployment hex is occupied.'); if(carrier.ap<1)throw Error('The transport needs one action point to deploy cargo.');carrier.ap--;carrier.cargo=carrier.cargo.filter(id=>id!==unit.id);unit.embarkedOn=null;unit.q=q;unit.r=r;unit.mp=0;unit.ap=0;unit.orders={mode:'none',route:[]};p.activeFleetId=unit.id;explore(g,q,r,unit.vision||2);fx(g,'spawn',{q,r,owner:'terran',color:p.color,unit:true});log(g,`${unit.name} deploys from ${carrier.name} at ${q},${r}.`,'sys');return; }
   if (type === 'research') {

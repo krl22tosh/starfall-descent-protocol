@@ -218,3 +218,59 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
    width, but the close X only displayed <=650px — tablets lost the exit.
    Show a 44px touch target whenever the rail is a drawer. */
 html[data-surface="app"] .rail-heading .rail-close{display:flex;align-items:center;justify-content:center;min-width:44px;width:44px;height:44px;min-height:44px;padding:0;font-size:18px;flex:none}
+
+/* 12.37.0 declutter (Karl): map is the hero on phone/tablet/browser.
+   Both sidebars are slide-in drawers, collapsed by default at EVERY
+   width; every menu hides via its button/X so the map stays maximal. */
+html[data-surface] #tabs{padding:0!important}
+html[data-surface] #tab-map{display:block!important;position:relative;width:100%;height:100%;padding:0;overflow:hidden}
+html[data-surface] #tab-map>.mapwrap{position:absolute;inset:0;width:100%;height:100%!important;min-height:0!important;margin:0;border:0;border-radius:0}
+html[data-surface] .command-rail{display:flex;position:fixed;z-index:60;top:calc(58px + env(safe-area-inset-top));bottom:calc(72px + env(safe-area-inset-bottom));width:min(88vw,400px);max-height:none;padding:12px;background:linear-gradient(160deg,#0b1d32f7,#050d1bf7);border:1px solid #4b7897;box-shadow:0 18px 50px #000d;backdrop-filter:blur(16px);visibility:hidden;pointer-events:none;transition:transform .28s ease,visibility 0s linear .28s}
+html[data-surface] #leftRail{left:0;border-radius:0 18px 18px 0;transform:translateX(-110%)}
+html[data-surface] #rightRail{right:0;border-radius:18px 0 0 18px;transform:translateX(110%)}
+html[data-surface] .command-rail.mobile-open{transform:translateX(0);visibility:visible;pointer-events:auto;transition:transform .28s ease}
+html[data-surface] .rail-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+html[data-surface] .rail-heading .rail-close{display:flex;align-items:center;justify-content:center;min-width:44px;width:44px;height:44px;min-height:44px;padding:0;font-size:18px;flex:none}
+html[data-surface] .map-mobile-rails{display:flex;position:absolute;z-index:25;top:calc(8px + env(safe-area-inset-top));left:8px;right:auto;justify-content:flex-start;gap:7px;pointer-events:none}
+html[data-surface] .map-mobile-rails button{pointer-events:auto;min-height:44px;padding:7px 10px;border-radius:12px;background:#0a2035f5;border:1px solid #57809c;box-shadow:0 6px 18px #0008;font-size:11px;font-weight:900;letter-spacing:.05em}
+html[data-surface] .mapbtns{top:calc(8px + env(safe-area-inset-top))!important;right:8px!important;gap:6px}
+html[data-surface] .mapbtns button{width:58px;min-height:48px}
+html[data-surface] #unitCommandBtn{border-color:#ffd166;color:#ffe9b0}
+html[data-surface] #detailToggle{font-size:10px;font-weight:900;letter-spacing:.04em;line-height:1.25;padding:4px 2px}
+html[data-surface] .mapbtns .sf3d-toggle{position:static;min-height:48px}
+html[data-surface] .map-help{display:none!important}
+/* Advisor: compact card, top-right, hideable with a reopen chip. */
+html[data-surface] #commandDeck{position:absolute;z-index:24;top:calc(8px + env(safe-area-inset-top));right:74px;width:min(330px,calc(100% - 300px));max-width:330px;margin:0;padding:8px 34px 8px 11px;background:linear-gradient(145deg,#0c2238f2,#081727f2);border:1px solid #456d88;border-radius:14px;box-shadow:0 10px 28px #000a;backdrop-filter:blur(12px)}
+html[data-surface] #commandDeck .deck-main small{font-size:9px}
+html[data-surface] #commandDeck .deck-main b{font-size:14px}
+html[data-surface] #commandDeck .deck-main span{font-size:12px;-webkit-line-clamp:2}
+html[data-surface] #commandDeck .deck-btns button{min-height:40px;padding:6px 10px;font-size:11px}
+.deck-hide{position:absolute;top:5px;right:5px;width:26px;height:26px;min-height:26px;padding:0;border-radius:8px;border:1px solid #456d88;background:#0a1d30;color:#cfeaff;font-size:13px;line-height:1}
+html[data-surface] #commandDeck.advisor-hidden{width:auto;padding:0;background:none;border:0;box-shadow:none;backdrop-filter:none}
+.deck-reopen{min-height:40px;padding:7px 11px;border-radius:12px;border:1px solid #456d88;background:#0a2035f5;color:#cfeaff;font-size:11px;font-weight:900;letter-spacing:.05em;box-shadow:0 6px 18px #0008}
+@media(max-width:820px){
+ html[data-surface] #commandDeck{top:calc(58px + env(safe-area-inset-top));left:8px;right:74px;width:auto;max-width:none}
+ html[data-surface] #commandDeck.advisor-hidden{left:auto}
+}
+/* Selected-unit / city slide-in content lives in the right drawer. */
+html[data-surface] #rightRail .unit-command-dock{position:static;transform:none;width:auto;max-height:none;overflow:visible;padding:11px}
+.city-drawer-panel{display:grid;gap:8px}
+.city-drawer-panel.hidden{display:none!important}
+.city-drawer-panel h3{margin:0;font-size:16px}
+.city-drawer-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.city-drawer-actions button,.city-research-row button{min-height:44px;border-radius:10px;border:1px solid #456d88;background:#12314a;color:#e9f7ff;font-weight:900;font-size:11px;padding:7px}
+.city-research-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center}
+.city-research-row select{min-width:0;min-height:44px;background:#0a1a2a;color:#e6f8ff;border:1px solid #345b73;border-radius:9px;padding:7px}
+/* Multi-unit select */
+.ucd-group{display:grid;gap:7px;padding:9px;border:1px solid #6b5a2e;border-radius:12px;background:#241c0d99}
+.ucd-group>b{font-size:11px;letter-spacing:.1em;color:#ffd166}
+.ucd-group>span{font-size:11px;color:#d8e6f2;line-height:1.4}
+.ucd-group-btns{display:flex;flex-wrap:wrap;gap:6px}
+.ucd-group-btns button{min-height:42px;padding:7px 10px;border-radius:9px;border:1px solid #8a7434;background:#3a2f14;color:#ffeec2;font-size:11px;font-weight:900}
+.ucd-group-btns button.active{border-color:#ffd166;background:#5c4a18;color:#fff}
+.ucd-group-btns button:disabled{opacity:.45}
+.ucd-chip.in-group{border-color:#ffd166!important;box-shadow:0 0 0 1px #ffd16688 inset;background:rgba(255,209,102,.16)}
+/* HIDE HUD: every floating menu gives way to the map; the toggle stays. */
+body.hud-hidden #commandDeck,body.hud-hidden #phoneCluster,body.hud-hidden .maplegend,body.hud-hidden .map-mobile-rails{display:none!important}
+body.hud-hidden .mapbtns button:not(#hudToggle){display:none!important}
+@media(prefers-reduced-motion:reduce){html[data-surface] .command-rail{transition:none}}

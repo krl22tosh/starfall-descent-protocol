@@ -21,7 +21,7 @@ test('12.28.0 broadcast shows galaxy+HUD+narration, hides deck, standby slate', 
   assert.match(read('public/tv.css'), /#tvViewDeck:empty\{display:none!important\}/,
     'empty deck never renders as a bar');
   const tv = read('public/tv.js');
-  assert.match(tv, /if\(BROADCAST\|\|!S\)\{setHTML\('tvViewDeck',''\);return;\}/, /* 12.34.0 diffed write */
+  assert.match(tv, /if\(BROADCAST\|\|!S\|\|!deckOpen\)\{setHTML\('tvViewDeck',''\);return;\}/, /* 12.37.0 deck collapsed by default */
     'deck not populated in broadcast / without state');
 });
 
@@ -93,10 +93,10 @@ test('12.28.0 TV perf: 2D default in TV app, MEDIUM start, quality gates layers'
 });
 
 test('12.28.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.36.4');
+  assert.equal(JSON.parse(read('package.json')).version, '12.37.0');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionName '12\.36\.4'/, mod);
-    assert.match(gradle, /versionCode 12364/, mod);
+    assert.match(gradle, /versionName '12\.37\.0'/, mod);
+    assert.match(gradle, /versionCode 12370/, mod);
   }
 });

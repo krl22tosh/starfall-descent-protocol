@@ -123,7 +123,7 @@ test('12.34.0 slim top bar + edge rails + side column removed', () => {
     for (const id of ['topbar', 'turn', 'captainChips', 'eraName', 'galaxyBox',
       'galaxyName', 'altitudeLbl', 'doom', 'edgeRail', 'railView', 'railDeck',
       'railJoin', 'railLegend', 'dispBtn', 'dispPanel', 'dispState',
-      'brCluster', 'minimapBtn', 'minimap', 'turnState', 'joinPanel',
+      'brCluster', 'minimapBtn', 'minimap', 'turnState', 'lobby', 'railHud', 'tvViewDeck',
       'narration', 'ticker', 'surgeTv', 'subtitle'])
       assert.ok(html.includes(`id="${id}"`), `${page} #${id}`);
   }
@@ -137,8 +137,8 @@ test('12.34.0 slim top bar + edge rails + side column removed', () => {
     'rail labels hidden until focus/hover');
   assert.match(phase6, /#brCluster\{[^}]*right:[^}]*bottom:/,
     'bottom-right minimap+ready cluster');
-  assert.match(phase6, /#joinPanel\.chip img\{width:3\.4rem/,
-    'QR shrinks to corner chip after first captain joins');
+  assert.doesNotMatch(read('public/index.html') + read('public/browsertv.html'), /JOIN THE CREW|PLAYER \+ GM/,
+    '12.37.0: persistent join QR banners removed');
   assert.doesNotMatch(css, /#side/, 'no dead side-column CSS');
   const tv = read('public/tv.js');
   assert.doesNotMatch(tv, /sideVisible|renderLoopCard/, 'no side-column code');
@@ -257,9 +257,9 @@ test('12.34.0 kept accessible: sound pill, surge, QR, DETAIL/fps readout', () =>
   assert.match(tv, /left:4\.6rem;bottom:1\.2rem/,
     'sound pill clear of the minimap cluster');
   assert.match(tv, /renderSurge/, 'surge overlay kept');
-  assert.match(tv, /classList\.toggle\('chip', S\.players\.length >= 1/,
-    'QR chip after first captain joins');
-  assert.match(tv, /join-open/, 'rail JOIN re-opens QR cards');
+  assert.doesNotMatch(tv, /joinPanel|appPanel|join-open/,
+    '12.37.0: no persistent join banners in TV code');
+  assert.match(tv, /joinManual/, 'rail JOIN opens join overlay on demand (click-button join)');
   assert.match(tv, /DETAIL \$\{detail\}/, 'DETAIL readout kept');
   assert.match(tv, /FPS/, 'fps readout kept');
   assert.match(tv, /LAYERS \$\{layerCount\(\)\}/, 'layer count readout kept (≤3 budget)');
@@ -286,10 +286,10 @@ test('12.34.0 TV harness: minimap + HUD live through frames, no throw', () => {
 });
 
 test('12.34.0 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.36.4');
+  assert.equal(JSON.parse(read('package.json')).version, '12.37.0');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionName '12\.36\.4'/, mod);
-    assert.match(gradle, /versionCode 12364/, mod);
+    assert.match(gradle, /versionName '12\.37\.0'/, mod);
+    assert.match(gradle, /versionCode 12370/, mod);
   }
 });

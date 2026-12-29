@@ -33,8 +33,6 @@
   <div id="ticker"></div>
 </footer>
 
-<div id="joinPanel"><img id="qr" alt="Join QR" src="/api/join-qr"><div><small>OPEN /MOBILE ON YOUR PHONE</small><b>JOIN THE CREW</b><span id="joinUrl"></span><em id="slots"></em></div></div>
-<div id="appPanel"><img alt="STARFALL Android app QR" src="/api/app-qr"><div><small>ANDROID APP</small><b>PHONE COMMAND CONSOLE</b><span>One place for player controls and mission control.</span></div></div>
 
 <div id="banner"><div class="b-sub" id="bSub"></div><div class="b-text" id="bText"></div></div>
 <div id="techToast"><small>TECHNOLOGY UNLOCKED</small><b id="ttName"></b><span id="ttDesc"></span></div>
@@ -53,12 +51,13 @@
      Legacy side-column DOM removed (not CSS-hidden): galaxy is hero. -->
 <nav id="edgeRail" aria-label="Shared screen controls">
   <button id="railView" type="button" aria-label="Cycle map view: auto frame, universe, full map" title="Map view (M)"><span class="rail-ico">◉</span><span class="rail-lbl">VIEW</span></button>
-  <button id="railDeck" type="button" aria-label="Cycle information view" title="Information views (arrow keys)"><span class="rail-ico">▦</span><span class="rail-lbl">DECK</span></button>
+  <button id="railDeck" type="button" aria-label="Open or cycle information deck" aria-expanded="false" title="Information deck — press again to cycle, Back/Escape closes"><span class="rail-ico">▦</span><span class="rail-lbl">DECK</span></button>
   <button id="dispBtn" type="button" aria-label="Display settings" title="Display settings (G graphics, P palette, T text, M map view)"><span class="rail-ico">⚙</span><span class="rail-lbl">DISPLAY</span></button>
-  <button id="railJoin" type="button" aria-label="Show or hide join QR codes" title="Join QR codes"><span class="rail-ico">▩</span><span class="rail-lbl">JOIN</span></button>
+  <button id="railJoin" type="button" aria-label="Show or hide join QR codes" aria-pressed="false" title="Join QR codes"><span class="rail-ico">▩</span><span class="rail-lbl">JOIN</span></button>
   <button id="railLegend" type="button" aria-label="Show or hide fleet status legend" title="Fleet legend"><span class="rail-ico">☰</span><span class="rail-lbl">LEGEND</span></button>
+  <button id="railHud" type="button" aria-label="Hide or show all menus" aria-pressed="false" title="Hide menus — map maximal"><span class="rail-ico">▣</span><span class="rail-lbl">HIDE HUD</span></button>
 </nav>
-<div id="dispPanel" role="group" aria-label="Display settings"><small id="dispState"></small><div><button id="dispGfx" type="button">GRAPHICS</button><button id="dispPal" type="button">PALETTE</button><button id="dispTxt" type="button">TEXT SIZE</button><button id="dispView" type="button">VIEW</button></div></div>
+<div id="dispPanel" role="group" aria-label="Display settings"><small id="dispState"></small><div><button id="dispGfx" type="button">GRAPHICS</button><button id="dispPal" type="button">PALETTE</button><button id="dispTxt" type="button">TEXT SIZE</button><button id="dispView" type="button">VIEW</button><button id="dispDetail" type="button">DETAIL: FLAT</button><button id="dispClose" type="button" aria-label="Close display settings">✕ CLOSE</button></div></div>
 <div id="brCluster">
   <button id="minimapBtn" type="button" aria-label="Universe minimap. Focus, then use arrow keys to aim and OK to jump the camera. Tap or click to jump.">
     <canvas id="minimap" width="480" height="288" aria-hidden="true"></canvas>
@@ -66,7 +65,7 @@
   </button>
   <div id="turnState" role="status" aria-label="Turn readiness">AWAITING CAPTAINS</div>
 </div>
-<div id="lobby"><div class="lobbybox"><small>STARFALL · DESCENT PROTOCOL</small><h1>THE REACH AWAITS</h1><p>Browser play: scan the first code. Android app: scan the second.</p><div class="lobbyqrs"><div><img src="/api/join-qr" alt="Join in browser QR"><b>MOBILE BROWSER CONTROL</b></div><div><img src="/api/app-qr" alt="Android app QR"><b>ANDROID · PHONE COMMAND CONSOLE</b></div></div><b id="lobbyUrl"></b></div></div>
+<div id="lobby"><div class="lobbybox"><button id="lobbyClose" type="button" aria-label="Close join codes">✕</button><small>STARFALL · DESCENT PROTOCOL</small><h1>THE REACH AWAITS</h1><p>Browser play: scan the first code. Android app: scan the second.</p><div class="lobbyqrs"><div><img src="/api/join-qr" alt="Join in browser QR"><b>MOBILE BROWSER CONTROL</b></div><div><img src="/api/app-qr" alt="Android app QR"><b>ANDROID · PHONE COMMAND CONSOLE</b></div></div><b id="lobbyUrl"></b><em id="slots"></em></div></div>
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/shared.js"></script>
