@@ -59,9 +59,9 @@
 </nav>
 <div id="dispPanel" role="group" aria-label="Display settings"><small id="dispState"></small><div><button id="dispGfx" type="button">GRAPHICS</button><button id="dispPal" type="button">PALETTE</button><button id="dispTxt" type="button">TEXT SIZE</button><button id="dispView" type="button">VIEW</button><button id="dispDetail" type="button">DETAIL: FLAT</button><button id="dispClose" type="button" aria-label="Close display settings">✕ CLOSE</button></div></div>
 <div id="brCluster">
-  <button id="minimapBtn" type="button" aria-label="Universe minimap. Focus, then use arrow keys to aim and OK to jump the camera. Tap or click to jump.">
+  <button id="minimapBtn" type="button" aria-label="Universe minimap. Arrows move focus away. Press OK to aim, arrows to aim, OK to jump, Back to exit aim. Tap or click to jump." aria-pressed="false">
     <canvas id="minimap" width="480" height="288" aria-hidden="true"></canvas>
-    <span id="minimapLbl">UNIVERSE</span>
+    <span id="minimapLbl">UNIVERSE · OK AIM</span>
   </button>
   <div id="turnState" role="status" aria-label="Turn readiness">AWAITING CAPTAINS</div>
 </div>

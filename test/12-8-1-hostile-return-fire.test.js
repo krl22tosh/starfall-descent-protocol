@@ -39,5 +39,5 @@ test('12.8.2 Android APK routes exist; 12.27.0 they fail honestly instead of red
   assert.ok(fs.existsSync(path.join(root, 'androidtv/app/src/main/AndroidManifest.xml')));
   const tvSrc = fs.readFileSync(path.join(root, 'androidtv/app/src/main/java/com/starfalldescent/tv/MainActivity.java'), 'utf8');
   assert.doesNotMatch(tvSrc, /androidx\.media3/, 'TV app must build without third-party downloads');
-  assert.match(tvSrc, /if \(showing\) showSetup\(\); else super\.onBackPressed\(\)/, 'Back on the setup screen must exit the app');
+  assert.match(tvSrc, /__tvBack/, 'Back escapes in-page focus first (12.39.0 minimap trap)'); assert.match(tvSrc, /else super\.onBackPressed\(\)/, 'Back on the setup screen must exit the app');
 });
