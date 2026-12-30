@@ -84,3 +84,15 @@ test('first-turn guidance strip + compact chronicle ticker', () => {
   const tv = read('public/tv.js');
   assert.match(tv, /tk.children.length > 3/);
 });
+
+test('Shield minimap D-pad trap: arrows leave, OK aims, Back escapes', () => {
+  const tv = read('public/tv.js'), html = read('public/browsertv.html');
+  const java = read('androidtv/app/src/main/java/com/starfalldescent/tv/MainActivity.java');
+  assert.match(tv, /mmAiming = false/);
+  assert.match(tv, /any arrow leaves the minimap/);
+  assert.match(tv, /OK enters aim/);
+  assert.match(tv, /window\.__tvBack/);
+  assert.doesNotMatch(tv, /cur === 'minimapBtn' && key === 'ArrowLeft' && !mmCursor/);
+  assert.match(html, /UNIVERSE · OK AIM/);
+  assert.match(java, /__tvBack/);
+});

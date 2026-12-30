@@ -183,10 +183,17 @@ test('12.34.0 D-pad minimap: focus, aim, jump; tap jump; rails focusable', () =>
   btn.dispatch('focus');
   const before = { ...h.sb.__tv.mmCursor };
   assert.ok(before && before.x >= 0 && before.x <= 1, 'cursor seeded at viewport centre');
+  /* 12.39.0 Karl Shield trap: arrows alone must NOT aim/trap — OK enters aim first */
+  btn.dispatch('keydown', { key: 'ArrowRight', preventDefault() {} });
+  assert.equal(h.sb.__tv.mmCursor.x, before.x, 'arrow without aim does not move cursor (focus can leave)');
+  h.sb.__mmAim(true);
   btn.dispatch('keydown', { key: 'ArrowRight', preventDefault() {} });
   btn.dispatch('keydown', { key: 'ArrowDown', preventDefault() {} });
   const aimed = h.sb.__tv.mmCursor;
-  assert.ok(aimed.x > before.x && aimed.y > before.y, 'arrows aim the minimap cursor');
+  assert.ok(aimed.x > before.x && aimed.y > before.y, 'arrows aim the minimap cursor in aim mode');
+  assert.equal(h.sb.__tvBack(), true, 'Back escapes minimap aim');
+  assert.equal(h.sb.__tv.mmAiming, false, 'aim off after Back');
+  h.sb.__mmAim(true);
   const camBefore = { x: h.sb.__tv.cam.tx, y: h.sb.__tv.cam.ty };
   btn.dispatch('keydown', { key: 'Enter', preventDefault() {} });
   const camAfter = { x: h.sb.__tv.cam.tx, y: h.sb.__tv.cam.ty };

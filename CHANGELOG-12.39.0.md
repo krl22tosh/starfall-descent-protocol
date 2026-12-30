@@ -25,3 +25,8 @@ Karl playtest review (cycles 8–12) + TV videos fix batch.
 - **First-turn guidance**: compact map strip (cycles 1–3 / no city):
   select Settler → SETTLE hex → FOUND SETTLEMENT → END TURN, ✕ to
   dismiss. Map readability via compact overlays above.
+- **Shield minimap cursor trap fixed**: D-pad focus on the minimap no
+  longer swallows arrows. Arrows leave to the rail; OK enters explicit
+  aim mode (red outline, "AIMING — OK JUMP · BACK EXIT"), arrows aim,
+  OK jumps and exits, Back/Escape exits aim. Native Back now escapes
+  in-page focus/overlays before leaving to the setup screen.

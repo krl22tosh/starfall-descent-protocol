@@ -885,7 +885,7 @@
      (plan §4/Phase 6 perf). D-pad: focus the minimap, arrows aim the
      cursor, OK/Enter jumps the camera; tap/click jumps directly.
      Broadcast: same picture, no interactive chrome (CSS + guards). */
-  let mmBake = null, mmSig = '', mmViewKey = '', mmCursor = null, mmFocused = false;
+  let mmBake = null, mmSig = '', mmViewKey = '', mmCursor = null, mmFocused = false, mmAiming = false; /* 12.39.0 Karl: minimap aim is explicit (OK in/out) so D-pad focus can always leave */
   const mmCanvas = () => $('minimap');
   function mmViewport() {
     const x0 = ox - S3 * size * .5, y0 = oy - size * .75;
@@ -1345,8 +1345,9 @@
     const rl = document.getElementById('railLegend'); if (rl) rl.addEventListener('click', () => { const lg = document.getElementById('unitLegend'); if (lg) lg.classList.toggle('rail-hidden'); });
     const mmBtn = document.getElementById('minimapBtn');
     if (mmBtn && mmBtn.addEventListener) {
-      mmBtn.addEventListener('focus', () => { mmFocused = true; if (!mmCursor) { const v = mmViewport(); mmCursor = { x: v.x + v.w / 2, y: v.y + v.h / 2 }; } drawMinimapTv(true); });
-      mmBtn.addEventListener('blur', () => { mmFocused = false; drawMinimapTv(true); });
+      const mmSyncLbl = () => { const l = document.getElementById('minimapLbl'); if (l) l.textContent = mmAiming ? 'UNIVERSE · AIMING — OK JUMP · BACK EXIT' : 'UNIVERSE · OK AIM'; mmBtn.classList.toggle('aiming', mmAiming); mmBtn.setAttribute('aria-pressed', String(mmAiming)); };
+      mmBtn.addEventListener('focus', () => { mmFocused = true; if (!mmCursor) { const v = mmViewport(); mmCursor = { x: v.x + v.w / 2, y: v.y + v.h / 2 }; } mmSyncLbl(); drawMinimapTv(true); });
+      mmBtn.addEventListener('blur', () => { mmFocused = false; mmAiming = false; mmSyncLbl(); drawMinimapTv(true); });
       mmBtn.addEventListener('click', e => {
         if (BROADCAST) return;
         const r = mmBtn.getBoundingClientRect ? mmBtn.getBoundingClientRect() : null;
@@ -1355,16 +1356,18 @@
       });
       mmBtn.addEventListener('keydown', e => {
         if (BROADCAST || !e) return;
+        if (!mmAiming) return; /* not aiming: arrows/OK handled by global D-pad nav (arrows leave, OK enters aim) */
         const step = e.shiftKey ? .12 : .045;
         if (!mmCursor) { const v = mmViewport(); mmCursor = { x: v.x + v.w / 2, y: v.y + v.h / 2 }; }
         if (e.key === 'ArrowLeft') mmCursor.x = Math.max(0, mmCursor.x - step);
         else if (e.key === 'ArrowRight') mmCursor.x = Math.min(1, mmCursor.x + step);
         else if (e.key === 'ArrowUp') mmCursor.y = Math.max(0, mmCursor.y - step);
         else if (e.key === 'ArrowDown') mmCursor.y = Math.min(1, mmCursor.y + step);
-        else if (e.key === 'Enter' || e.key === ' ' || e.key === 'OK') { e.preventDefault && e.preventDefault(); minimapJump(mmCursor.x, mmCursor.y); return; }
+        else if (e.key === 'Enter' || e.key === ' ' || e.key === 'OK') { e.preventDefault && e.preventDefault(); mmAiming = false; mmSyncLbl(); minimapJump(mmCursor.x, mmCursor.y); document.getElementById('railView')?.focus(); return; }
         else return;
         e.preventDefault && e.preventDefault(); drawMinimapTv(true);
       });
+      window.__mmAim = v => { mmAiming = !!v; mmSyncLbl(); drawMinimapTv(true); return mmAiming; };
     }
     addEventListener('keydown', e => { if (e.target && e.target.matches && e.target.matches('input,textarea,select')) return; const k = String(e.key).toLowerCase(); if (k === 'g') cycleGfx(); else if (k === 'p') cyclePal(); else if (k === 't') cycleText(); else if (k === 'm') cycleView(); });
     /* 12.36.4 Shield remote: nothing was focused on load, so D-pad/OK did
@@ -1380,7 +1383,8 @@
       if (BROADCAST || !e || (e.target && e.target.matches && e.target.matches('input,textarea,select'))) return;
       const key = e.key, cur = activeId(), panelOpen = dp && dp.classList && dp.classList.contains('open');
       if (key === 'Escape' || key === 'Backspace' || key === 'GoBack') {
-        if (ovCurrent) { e.preventDefault(); dismissOverlay(); }
+        if (cur === 'minimapBtn' && mmAiming) { e.preventDefault(); window.__mmAim(false); }
+        else if (ovCurrent) { e.preventDefault(); dismissOverlay(); }
         else if (panelOpen) { e.preventDefault(); dp.classList.remove('open'); focusId('dispBtn'); }
         else if (deckOpen) { e.preventDefault(); deckOpen = false; document.getElementById('railDeck')?.setAttribute('aria-expanded', 'false'); renderViewDeck(); focusId('railDeck'); }
         else if (joinManual) { e.preventDefault(); joinManual = false; const lb = $('lobby'); if (lb) { lb.classList.remove('manual'); if (S && S.players.length) lb.classList.remove('on'); } document.getElementById('railJoin')?.setAttribute('aria-pressed', 'false'); focusId('railJoin'); }
@@ -1403,7 +1407,11 @@
         else if (key === 'ArrowUp') { e.preventDefault(); focusId(railIds[(i + railIds.length - 1) % railIds.length]); }
         else if (key === 'ArrowRight') { e.preventDefault(); focusId('minimapBtn'); }
         else if (key === 'Enter' && cur === 'dispBtn' && !panelOpen) { setTimeout(() => focusId('dispGfx'), 50); }
-      } else if (cur === 'minimapBtn' && key === 'ArrowLeft' && !mmCursor) { e.preventDefault(); focusId('railView'); }
+      } else if (cur === 'minimapBtn' && !mmAiming) {
+        e.preventDefault();
+        if (key === 'Enter' || key === ' ') window.__mmAim(true); /* OK enters aim; arrows aim, OK jumps+exits, Back exits */
+        else focusId('railView'); /* any arrow leaves the minimap — never trapped (Karl Shield) */
+      }
     }, true);
     applyPrefs(); }
   socket.on('cursor', c => { cursors[c.pid] = { ...c, t: Date.now() }; });
@@ -1565,5 +1573,13 @@
   layout();
   $('lobby')?.classList.add('on');
   requestAnimationFrame(frame);
-  window.__tv = { get state() { return S; }, anims, fxQueue, minimapJump, drawMinimapTv, get mmCursor() { return mmCursor; }, get cam() { return cam; }, bannerQ, pumpBanner, dismissOverlay, showTech, get ovCurrent() { return ovCurrent; } };
+  window.__tvBack = () => { const cur = document.activeElement && document.activeElement.id;
+      if (mmAiming) { window.__mmAim(false); return true; }
+      if (cur === 'minimapBtn') { document.getElementById('railView')?.focus(); return true; }
+      if (ovCurrent) { dismissOverlay(); return true; }
+      const dp2 = document.getElementById('dispPanel'); if (dp2 && dp2.classList.contains('open')) { dp2.classList.remove('open'); document.getElementById('dispBtn')?.focus(); return true; }
+      if (deckOpen) { deckOpen = false; document.getElementById('railDeck')?.setAttribute('aria-expanded', 'false'); renderViewDeck(); document.getElementById('railDeck')?.focus(); return true; }
+      if (joinManual) { joinManual = false; const lb = $('lobby'); if (lb) { lb.classList.remove('manual'); if (S && S.players.length) lb.classList.remove('on'); } document.getElementById('railJoin')?.focus(); return true; }
+      return false; };
+    window.__tv = { get state() { return S; }, anims, fxQueue, minimapJump, drawMinimapTv, get mmCursor() { return mmCursor; }, get mmAiming() { return mmAiming; }, get cam() { return cam; }, bannerQ, pumpBanner, dismissOverlay, showTech, get ovCurrent() { return ovCurrent; } };
 })();

@@ -347,8 +347,13 @@ public class MainActivity extends Activity {
         else if (radioPlaying()) { radio.pause(); radioManuallyPaused = true; setRadioStatus("SUB/WAVE · PAUSED"); setRadioButton("RADIO PLAY"); }
         else if (radioPrepared) { radio.start(); radioManuallyPaused = false; setRadioStatus("SUB/WAVE · ON AIR"); setRadioButton("RADIO PAUSE"); }
     }
-    /** Back leaves the live map for the setup screen; Back on the setup screen exits the app. */
-    @Override public void onBackPressed() { if (showing) showSetup(); else super.onBackPressed(); }
+    /** Back first escapes in-page focus (minimap aim, overlays, panels — Karl
+        Shield minimap trap); only unhandled Back leaves for the setup screen. */
+    @Override public void onBackPressed() {
+        if (showing && map != null) {
+            map.evaluateJavascript("window.__tvBack&&window.__tvBack()?'1':'0'", r -> { if (!"\"1\"".equals(r)) showSetup(); });
+        } else super.onBackPressed();
+    }
     @Override protected void onResume() { super.onResume(); if (map != null) map.onResume(); }
     @Override protected void onPause() { if (map != null) map.onPause(); super.onPause(); }
     @Override protected void onDestroy() {
