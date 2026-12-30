@@ -39,11 +39,11 @@ function hostile(g, id, q, r, extra = {}) {
   return f;
 }
 
-test('12.38.2 version everywhere', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.38.2');
+test('12.39.0 version everywhere', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '12.39.0');
   for (const gradle of ['android/app/build.gradle', 'androidtv/app/build.gradle']) {
-    assert.match(read(gradle), /versionCode 12382/);
-    assert.match(read(gradle), /versionName '12\.38\.2'/);
+    assert.match(read(gradle), /versionCode 12390/);
+    assert.match(read(gradle), /versionName '12\.39\.0'/);
   }
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'CHANGELOG-12.38.1.md')));
 });

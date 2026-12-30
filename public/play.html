@@ -43,7 +43,7 @@
   </header>
   <div id="resStrip"></div>
   <div id="secretBar" class="hidden"></div>
-  <div id="tutorial" class="hidden"><div class="tutbox"><button id="tutClose" class="ghost">SKIP / CLOSE</button><small>OPTIONAL FLIGHT SCHOOL</small><h2 id="tutTitle"></h2><p id="tutText"></p><div><button id="tutPrev" class="ghost">BACK</button><button id="tutNext" class="primary">NEXT</button></div></div></div>
+  <div id="tutorial" class="hidden"><div class="tutbox"><button id="tutClose" class="panel-x" type="button" aria-label="Close tutorial">✕</button><small>OPTIONAL FLIGHT SCHOOL</small><h2 id="tutTitle"></h2><p id="tutText"></p><div><button id="tutPrev" class="ghost">BACK</button><button id="tutNext" class="primary">NEXT</button></div></div></div>
   <div id="narr" class="hidden"><div class="narr-head"><small>NARRATOR</small><button id="narrClose" type="button" aria-label="Dismiss narrator message" title="Dismiss">×</button></div><span id="narrText"></span></div>
 
   <main id="tabs">
@@ -116,11 +116,11 @@
   </nav>
 </section>
 
-<div id="sheet" class="hidden"><div class="sheetbox"><div class="ph" id="sheetTitle"></div><div id="sheetBody"></div><button id="sheetClose" class="ghost">CLOSE</button></div></div>
-<div id="surge" class="hidden"><div class="sgwrap"><small id="sgKind"></small><h2 id="sgTitle"></h2><p id="sgDesc"></p><div id="sgCount"></div><div class="sgmeter"><i id="sgFill"></i></div><div id="sgStatus"></div><div id="sgArena"></div><div id="sgResult"></div></div></div>
+<div id="sheet" class="hidden"><div class="sheetbox"><button id="sheetClose" class="panel-x" type="button" aria-label="Close menu">✕</button><div class="ph" id="sheetTitle"></div><div id="sheetBody"></div></div></div>
+<div id="surge" class="hidden"><div class="sgwrap"><button id="surgeHide" class="panel-x" type="button" aria-label="Hide emergency card (it keeps running)">✕</button><small id="sgKind"></small><h2 id="sgTitle"></h2><p id="sgDesc"></p><div id="sgCount"></div><div class="sgmeter"><i id="sgFill"></i></div><div id="sgStatus"></div><div id="sgArena"></div><div id="sgResult"></div></div></div>
 <div id="over" class="hidden"><div><small id="overSmall"></small><h1 id="overTitle"></h1><p id="overText"></p></div></div>
 <div id="toast"></div>
-<div id="battlePanel" class="battle-panel hidden" aria-live="polite"></div>
+<div id="battlePanel" class="battle-panel hidden" aria-live="polite"></div><div id="firstTurnGuide" class="hidden" role="status"></div>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/shared.js"></script>
 <script src="/sfx.js"></script>

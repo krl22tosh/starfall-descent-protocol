@@ -22,6 +22,8 @@
   let statNeb = null, statBorder = null, statOldNeb = null, statOldBorder = null;
   const anims = {}, ghosts = {}, cursors = {}, fxQueue = [], bannerQ = [], parts = [], floats = [], rings = [], beams = [];
   let curFx = null, bannerBusy = false, shake = 0, flash = 0;
+  /* 12.39.0 one overlay card at a time: banner/tech/achievement/recap share bannerQ; council/surge/victory pause the queue. */
+  let ovCurrent = null, ovTimer = 0, ovShownAt = 0, councilHiddenKey = '', surgeHiddenId = null;
   const hash = ART.hash;
   const rem = () => innerWidth / 120;
   const cam = { z: 1.08, x: 0, y: 0, tz: 1.08, tx: 0, ty: 0, hold: 0, ready: false };
@@ -817,17 +819,20 @@
   const lmBegin = () => { LM.items.length = 0; };
   function label(text, x, y, o) { if (size * cam.z < (o.minEff || 0)) return; LM.items.push({ text, x, y, px: o.px || 11, off: o.off || 0, pri: o.pri || 1, color: o.color || '#fff', weight: o.weight || 700 }); }
   function lmFlush() {
-    const items = LM.items.sort((a, b) => b.pri - a.pri), placed = [], cap = QLV[qLevel].labelCap || 34; let n = 0;
+    const items = LM.items.sort((a, b) => b.pri - a.pri), placed = [], cap = Math.min(QLV[qLevel].labelCap || 34, W < 900 ? 16 : W < 1400 ? 24 : 34); let n = 0; /* 12.39.0 narrow screens: fewer labels */
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.shadowColor = '#000';
     for (const it of items) {
       if (n >= cap && it.pri < 9) break;
       const sx = lmMc.x + (it.x - cam.x) * cam.z, sy = lmMc.y + (it.y - cam.y) * cam.z + it.off;
       if (sx < -80 || sx > W + 80 || sy < -20 || sy > H + 20) continue;
       ctx.font = `${it.weight} ${it.px}px "Segoe UI",sans-serif`; const w = ctx.measureText(it.text).width + 8;
-      const rc = { l: sx - w / 2, r: sx + w / 2, t: sy - it.px - 1, b: sy + 4 };
-      if (placed.some(p => rc.l < p.r && rc.r > p.l && rc.t < p.b && rc.b > p.t)) continue;
+      /* 12.39.0 stagger before dropping: try rows above/below so fleet labels separate instead of vanishing/overlapping */
+      let rc = null, dy = 0;
+      for (const cand of [0, -15, 15, -30, 30]) { const r2 = { l: sx - w / 2, r: sx + w / 2, t: sy + cand - it.px - 1, b: sy + cand + 4 };
+        if (!placed.some(p => r2.l < p.r && r2.r > p.l && r2.t < p.b && r2.b > p.t)) { rc = r2; dy = cand; break; } }
+      if (!rc) continue;
       placed.push(rc); n++;
-      ctx.font = `${it.weight} ${it.px / cam.z}px "Segoe UI",sans-serif`; ctx.fillStyle = it.color; ctx.shadowBlur = 4; ctx.fillText(it.text, it.x, it.y + it.off / cam.z);
+      ctx.font = `${it.weight} ${it.px / cam.z}px "Segoe UI",sans-serif`; ctx.fillStyle = it.color; ctx.shadowBlur = 4; ctx.fillText(it.text, it.x, it.y + (it.off + dy) / cam.z);
     }
     ctx.restore(); LM.items.length = 0;
   }
@@ -1010,7 +1015,7 @@
     else if (k === 'raceEnd') { snd('achieve'); bannerQ.push({ text: fx.winner ? `${String(fx.winner).toUpperCase()} WINS` : 'RACE UNCLAIMED', sub: fx.title, color: colFor(fx, '#ffd166'), small: true }); }
     else if (k === 'directive') { if (fx.kind === 'fullSpectrum') { snd('achieve'); bannerQ.push({ text: 'FULL SPECTRUM', sub: `${fx.name || 'A captain'} cleared every directive`, color: colFor(fx, '#ffd166'), small: true }); } }
     else if (k === 'training') { if (fx.graduated) { snd('tech'); bannerQ.push({ text: 'TRAINING COMPLETE', sub: `${fx.name || 'A captain'} is ready for the Reach`, color: colFor(fx, '#63eaff'), small: true }); } }
-    else if (k === 'wonder') { const p = P(fx.q, fx.r); snd('wonder'); focus(p.x, p.y, 1.7, 3.4); ringFx(p.x, p.y, size * 4, '#ffd166', 1.8, 5); ringFx(p.x, p.y, size * 2.6, '#fff', 1.2, 2); burst(p.x, p.y, '#ffd166', 70, 200, 1.6, 3); bannerQ.push({ text: 'WONDER COMPLETED', sub: fx.name + ' — ' + fx.desc, color: '#ffd166' }); }    else if (k === 'achievement') { snd('achieve'); $('atName').textContent = fx.title; $('atDesc').textContent = (fx.by ? fx.by + ' · ' : '') + fx.desc; const el = $('achToast'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
+    else if (k === 'wonder') { const p = P(fx.q, fx.r); snd('wonder'); focus(p.x, p.y, 1.7, 3.4); ringFx(p.x, p.y, size * 4, '#ffd166', 1.8, 5); ringFx(p.x, p.y, size * 2.6, '#fff', 1.2, 2); burst(p.x, p.y, '#ffd166', 70, 200, 1.6, 3); bannerQ.push({ text: 'WONDER COMPLETED', sub: fx.name + ' — ' + fx.desc, color: '#ffd166' }); }    else if (k === 'achievement') { snd('achieve'); bannerQ.push({ kind: 'ach', title: fx.title, desc: (fx.by ? fx.by + ' · ' : '') + fx.desc }); }
     return fx;
   }
   const BLOCK = { move: 1, attack: 1, spawn: 1, destroy: 1, roar: 1, doom: 1 };
@@ -1375,7 +1380,8 @@
       if (BROADCAST || !e || (e.target && e.target.matches && e.target.matches('input,textarea,select'))) return;
       const key = e.key, cur = activeId(), panelOpen = dp && dp.classList && dp.classList.contains('open');
       if (key === 'Escape' || key === 'Backspace' || key === 'GoBack') {
-        if (panelOpen) { e.preventDefault(); dp.classList.remove('open'); focusId('dispBtn'); }
+        if (ovCurrent) { e.preventDefault(); dismissOverlay(); }
+        else if (panelOpen) { e.preventDefault(); dp.classList.remove('open'); focusId('dispBtn'); }
         else if (deckOpen) { e.preventDefault(); deckOpen = false; document.getElementById('railDeck')?.setAttribute('aria-expanded', 'false'); renderViewDeck(); focusId('railDeck'); }
         else if (joinManual) { e.preventDefault(); joinManual = false; const lb = $('lobby'); if (lb) { lb.classList.remove('manual'); if (S && S.players.length) lb.classList.remove('on'); } document.getElementById('railJoin')?.setAttribute('aria-pressed', 'false'); focusId('railJoin'); }
         else if (cur === 'minimapBtn') { e.preventDefault(); focusId('railView'); }
@@ -1403,18 +1409,59 @@
   socket.on('cursor', c => { cursors[c.pid] = { ...c, t: Date.now() }; });
   addEventListener('resize', () => { if (S) layout(); });
 
-  /* ───────── banners / toasts ───────── */
-  function pumpBanner() {
-    if (bannerBusy || !bannerQ.length) return; const b = bannerQ.shift(), el = $('banner'); bannerBusy = true;
-    if (!b.small) snd('banner'); el.style.setProperty('--c', b.color || '#63eaff'); $('bText').textContent = b.text; $('bSub').textContent = b.sub || ''; el.classList.toggle('small', !!b.small); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
-    if (b.doom) { document.body.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(-8px,3px)' }, { transform: 'translate(8px,-3px)' }, { transform: 'translate(0,0)' }], { duration: 500, iterations: 3 }); }
-    setTimeout(() => { bannerBusy = false; }, b.small ? 1900 : 2900);
+  /* ───────── banners / toasts: ONE overlay card at a time (12.39.0) ─────────
+     Karl videos: WARP LANES banner + tech unlock + Galactic Chronicle stacked
+     over the map. banner/tech/achievement/recap now share one queue; each
+     auto-dismisses, X / Back / Escape / click dismisses early, and the queue
+     pauses while council/surge/victory (state overlays) own the screen. */
+  const OV_EL = { banner: 'banner', tech: 'techToast', ach: 'achToast', recap: 'recap' };
+  function ovBlocked() {
+    return !!((S && (S.council && councilHiddenKey !== (S.council.title + '|' + S.turn))) ||
+      (S && S.surge && surgeHiddenId !== S.surge.id) ||
+      (S && (S.phase === 'victory' || S.phase === 'defeat')));
   }
-  function showTech(fx) { $('ttName').textContent = fx.name.toUpperCase(); $('ttDesc').textContent = fx.desc; const el = $('techToast'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
+  function ovPaintQueue() { const q = $('ovQueue'); if (q) q.textContent = bannerQ.length ? `+${bannerQ.length} MORE` : ''; }
+  function dismissOverlay() {
+    if (!ovCurrent) return false;
+    if (Date.now() - ovShownAt < 400) return false; /* same tap must not dismiss the next queued card */
+    clearTimeout(ovTimer); const el = $(OV_EL[ovCurrent.kind || 'banner']);
+    if (el) el.classList.remove('show');
+    ovCurrent = null; bannerBusy = false; ovPaintQueue(); pumpBanner(); return true;
+  }
+  function pumpBanner() {
+    ovPaintQueue();
+    if (bannerBusy || ovCurrent || !bannerQ.length || ovBlocked()) return;
+    const b = bannerQ.shift(), kind = b.kind || 'banner', el = $(OV_EL[kind]);
+    if (!el) return;
+    ovCurrent = b; bannerBusy = true; ovShownAt = Date.now(); ovPaintQueue();
+    if (kind === 'banner') {
+      if (!b.small) snd('banner'); el.style.setProperty('--c', b.color || '#63eaff');
+      $('bText').textContent = b.text; $('bSub').textContent = b.sub || ''; el.classList.toggle('small', !!b.small);
+      if (b.doom && document.body.animate) document.body.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(-8px,3px)' }, { transform: 'translate(8px,-3px)' }, { transform: 'translate(0,0)' }], { duration: 500, iterations: 3 });
+    } else if (kind === 'tech') { $('ttName').textContent = String(b.name || '').toUpperCase(); $('ttDesc').textContent = b.desc || ''; }
+    else if (kind === 'ach') { $('atName').textContent = b.title || ''; $('atDesc').textContent = b.desc || ''; }
+    else if (kind === 'recap') {
+      const r = b.recap, inc = r.income || {};
+      setText('rcTitle', `CYCLE ${r.turn} COMPLETE`);
+      setHTML('rcMvp', r.mvp ? `⭐ <b>MVP: ${esc(r.mvp.name)}</b> — ${esc(r.mvp.why)}` : '⭐ A quiet cycle. No heroes — yet.');
+      setHTML('rcLines', (r.lines || []).slice(0, 4).map(l => `<li>${esc(l)}</li>`).join(''));
+      setHTML('rcInc', `<span>₡ <b>${inc.credits >= 0 ? '+' : ''}${inc.credits || 0}</b></span><span>ALLOYS <b>+${inc.alloys || 0}</b></span><span>FOOD <b>${inc.food >= 0 ? '+' : ''}${inc.food || 0}</b></span><span>RESEARCH <b>+${inc.research || 0}</b></span><span>THREATS NEAR <b style="color:${r.threats ? '#ff647f' : '#6cf0bc'}">${r.threats}</b></span>`);
+      snd('ok');
+    }
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    const dur = kind === 'recap' ? 5200 : kind === 'banner' ? (b.small ? 1700 : 2500) : 3300;
+    ovTimer = setTimeout(dismissOverlay, dur);
+  }
+  function showTech(fx) { bannerQ.push({ kind: 'tech', name: fx.name, desc: fx.desc }); pumpBanner(); }
+  /* X / click dismiss + council/surge local hide (state overlays) */
+  document.querySelectorAll('[data-ov-close]').forEach(btn => btn.addEventListener('click', e => { e.stopPropagation(); dismissOverlay(); }));
+  ['banner', 'techToast', 'achToast', 'recap'].forEach(id => { const el = $(id); if (el) el.addEventListener('click', dismissOverlay); });
+  { const cc = $('councilClose'); if (cc) cc.addEventListener('click', () => { if (S && S.council) councilHiddenKey = S.council.title + '|' + S.turn; $('council').classList.remove('on'); pumpBanner(); }); }
+  { const sc = $('surgeClose'); if (sc) sc.addEventListener('click', () => { if (S && S.surge) surgeHiddenId = S.surge.id; $('surgeTv').classList.remove('on'); pumpBanner(); }); }
 
   /* ───────── surge minigame overlay ───────── */
   function renderSurge() {
-    const el = $('surgeTv'), sg = S && S.surge; if (!sg) { el.classList.remove('on'); sgPhase = ''; sgLive = null; return; }
+    const el = $('surgeTv'), sg = S && S.surge; if (!sg || surgeHiddenId === sg.id) { el.classList.remove('on'); if (!sg) { sgPhase = ''; sgLive = null; surgeHiddenId = null; } return; }
     el.classList.add('on'); if (sgLive && sgLive.id !== sg.id) sgLive = null;
     const now = Date.now() + skew, prog = sgLive ? sgLive.progress : sg.progress, per = sgLive ? sgLive.per : sg.per, holders = sgLive ? sgLive.holders : sg.holders;
     const done = sg.status === 'done', phase = done ? 'done' : now < sg.startAt ? 'count' : 'live';
@@ -1433,13 +1480,9 @@
   setInterval(() => { if (S && S.surge) renderSurge(); }, 150);
   /* ───────── cycle recap card ───────── */
   function maybeRecap() {
-    if (!S || !S.recap || S.recap.id === lastRecapId || S.surge || fxQueue.length > 1 || curFx || bannerBusy || bannerQ.length) return;
-    const r = S.recap; lastRecapId = r.id; const inc = r.income || {};
-    setText('rcTitle', `CYCLE ${r.turn} COMPLETE`);
-    setHTML('rcMvp', r.mvp ? `⭐ <b>MVP: ${esc(r.mvp.name)}</b> — ${esc(r.mvp.why)}` : '⭐ A quiet cycle. No heroes — yet.');
-    setHTML('rcLines', (r.lines || []).map(l => `<li>${esc(l)}</li>`).join(''));
-    setHTML('rcInc', `<span>₡ <b>${inc.credits >= 0 ? '+' : ''}${inc.credits || 0}</b></span><span>ALLOYS <b>+${inc.alloys || 0}</b></span><span>FOOD <b>${inc.food >= 0 ? '+' : ''}${inc.food || 0}</b></span><span>RESEARCH <b>+${inc.research || 0}</b></span><span>THREATS NEAR <b style="color:${r.threats ? '#ff647f' : '#6cf0bc'}">${r.threats}</b></span>`);
-    const el = $('recap'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); snd('ok');
+    if (!S || !S.recap || S.recap.id === lastRecapId || S.surge || fxQueue.length > 1 || curFx) return;
+    lastRecapId = S.recap.id;
+    bannerQ.push({ kind: 'recap', recap: S.recap }); pumpBanner();
   }
   setInterval(maybeRecap, 700);
   /* ───────── HUD ─────────
@@ -1487,8 +1530,8 @@
     if (S.story !== typed) { typed = S.story; clearInterval(typeTimer); const el = $('story'); let i = 0; document.body.classList.add('narr-live'); typeTimer = setInterval(() => { i += 3; el.textContent = typed.slice(0, i); if (i >= typed.length) { clearInterval(typeTimer); document.body.classList.remove('narr-live'); } }, 22); }
     // ticker
     const tk = $('ticker'), fresh = S.log.filter(l => l.kind !== 'join' && l.kind !== 'gm').slice(0, 5).reverse();
-    fresh.forEach(l => { const id = l.t + l.text; if (shownLog.has(id)) return; shownLog.add(id); const d = document.createElement('div'); d.className = 'tk ' + l.kind; d.textContent = l.text; tk.appendChild(d); setTimeout(() => d.classList.add('tk-old'), 11000); setTimeout(() => d.remove(), 14000); });
-    while (tk.children.length > 5) tk.removeChild(tk.firstChild); if (shownLog.size > 200) shownLog = new Set([...shownLog].slice(-50));
+    fresh.forEach(l => { const id = l.t + l.text; if (shownLog.has(id)) return; shownLog.add(id); const d = document.createElement('div'); d.className = 'tk ' + l.kind; d.textContent = l.text; tk.appendChild(d); setTimeout(() => d.classList.add('tk-old'), 6500); setTimeout(() => d.remove(), 8500); /* 12.39.0 chronicle ticker compact */ });
+    for (let i = 0; i < 6 && tk.children.length > 3; i++) tk.removeChild(tk.firstChild); /* bounded: harness removeChild stub */ if (shownLog.size > 200) shownLog = new Set([...shownLog].slice(-50));
     // overlays
     const lobby = !S.players.length;
     /* 12.37.0: join QR banners removed. The join overlay shows only
@@ -1503,7 +1546,7 @@
     setTag('haTag', S.ha && S.ha.enabled, S.ha && S.ha.ok === false ? '💡 LIGHTS: ERROR' : '💡 LIGHT SHOW', S.ha && S.ha.ok === false);
     renderSurge();
     const cEl = $('council');
-    if (S.council) { cEl.classList.add('on'); setText('cTitle', S.council.title); setText('cText', S.council.text); const mx = Math.max(0, ...S.council.options.map(o => o.voters.length)); setHTML('cOpts', S.council.options.map(o => `<div class="copt ${mx && o.voters.length === mx ? 'lead' : ''}"><b>${esc(o.label)}</b><span>${esc(o.desc)}</span><div class="vd">${o.voters.map(pid => { const pl = S.players.find(x => x.id === pid); return `<i style="color:${PCOL[pl ? pl.color : 0]}"></i>`; }).join('')}</div></div>`).join('')); } else cEl.classList.remove('on');
+    if (S.council && councilHiddenKey !== (S.council.title + '|' + S.turn)) { cEl.classList.add('on'); setText('cTitle', S.council.title); setText('cText', S.council.text); const mx = Math.max(0, ...S.council.options.map(o => o.voters.length)); setHTML('cOpts', S.council.options.map(o => `<div class="copt ${mx && o.voters.length === mx ? 'lead' : ''}"><b>${esc(o.label)}</b><span>${esc(o.desc)}</span><div class="vd">${o.voters.map(pid => { const pl = S.players.find(x => x.id === pid); return `<i style="color:${PCOL[pl ? pl.color : 0]}"></i>`; }).join('')}</div></div>`).join('')); } else cEl.classList.remove('on');
     $('paused').classList.toggle('on', !!S.paused); $('thinking').classList.toggle('on', !!(S.aiStatus && S.aiStatus.thinking));
     const v = $('victory'), done = S.phase === 'victory' || S.phase === 'defeat'; v.classList.toggle('on', done);
     if (done && lastPhase === 'play' && window.SFX) { SFX.play(S.phase === 'defeat' ? 'defeat' : 'victory'); if (window.SFX) SFX.setMood(S.phase === 'defeat' ? 'tense' : 'calm'); }
@@ -1522,5 +1565,5 @@
   layout();
   $('lobby')?.classList.add('on');
   requestAnimationFrame(frame);
-  window.__tv = { get state() { return S; }, anims, fxQueue, minimapJump, drawMinimapTv, get mmCursor() { return mmCursor; }, get cam() { return cam; } };
+  window.__tv = { get state() { return S; }, anims, fxQueue, minimapJump, drawMinimapTv, get mmCursor() { return mmCursor; }, get cam() { return cam; }, bannerQ, pumpBanner, dismissOverlay, showTech, get ovCurrent() { return ovCurrent; } };
 })();

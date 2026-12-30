@@ -5,7 +5,7 @@ const http = require('http');
 const { createMcp, sanitize } = require('../mcp/starfall-mcp');
 
 const fakeState = {
-  ok: true, version: '12.38.2',
+  ok: true, version: '12.39.0',
   state: {
     turn: 12, phase: 'play', paused: false, name: 'Test Galaxy', objective: 'Survive',
     players: [{ id: 'p1', name: 'Karl', class: 'Builder', level: 3, ready: true, token: 'SECRET-TOKEN', privateToken: 'SECRET2' }],
@@ -19,7 +19,7 @@ const fakeState = {
 };
 
 function fakeFetch(url) {
-  const body = url.endsWith('/healthz') ? { ok: true, version: '12.38.2' }
+  const body = url.endsWith('/healthz') ? { ok: true, version: '12.39.0' }
     : url.endsWith('/api/telemetry') ? { cycles: 3 }
     : url.endsWith('/api/admin/galaxy/options') ? { maps: [{ id: 'expanse' }], forces: [], victories: [], events: [] }
     : fakeState;
@@ -123,7 +123,7 @@ test('http transport end-to-end against a test game server', async () => {
   // fake game server
   const game = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(req.url === '/healthz' ? { ok: true, version: '12.38.2' } : fakeState));
+    res.end(JSON.stringify(req.url === '/healthz' ? { ok: true, version: '12.39.0' } : fakeState));
   });
   await new Promise(r => game.listen(0, '127.0.0.1', r));
   const gamePort = game.address().port;
@@ -153,7 +153,7 @@ test('http transport end-to-end against a test game server', async () => {
     const ok = await rpc({ Authorization: 'Bearer test-bearer' }, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_server_status', arguments: {} } });
     assert.equal(ok.status, 200);
     const body = await ok.json();
-    assert.equal(body.result.structuredContent.version, '12.38.2');
+    assert.equal(body.result.structuredContent.version, '12.39.0');
     assert.equal(body.result.structuredContent.writesEnabled, false);
   } finally {
     proc2.kill();

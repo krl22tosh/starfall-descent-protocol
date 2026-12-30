@@ -1,8 +1,8 @@
 {
   "name": "starfall-descent-protocol",
-  "version": "12.38.2",
+  "version": "12.39.0",
   "private": true,
-  "description": "STARFALL 12.38.2 — phone COMMAND/ORDERS drawers actually slide on-screen (ID-specificity transform root cause), 412px portrait layout lanes: advisor clear of ZOOM, 66px right rail (UNIT CMD/DETAIL/FOLLOW unclipped), minimap shrunk clear of legend/FOLLOW. Server-authoritative.",
+  "description": "STARFALL 12.39.0 — one TV overlay card at a time (queued banner/tech/achievement/recap, X/Back dismiss, compact), X on every menu/panel, fleet-label declutter, single reactor instruction, GM live version + auto roster, first-turn guidance. Server-authoritative.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

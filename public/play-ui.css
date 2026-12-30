@@ -329,3 +329,12 @@ html[data-surface] #leftRail.mobile-open,html[data-surface] #rightRail.mobile-op
  html[data-surface] .maplegend .lg{font-size:10px;padding:3px 6px}
  html[data-surface] .command-rail{width:min(90vw,380px)}
 }
+
+/* 12.39.0 X on every menu/panel + compact surge + first-turn strip */
+.panel-x{position:absolute;top:6px;right:6px;z-index:5;width:38px;height:38px;border-radius:50%;border:1px solid #63eaff88;background:#04101ee6;color:#dff7ff;font-size:16px;cursor:pointer}
+.sheetbox,.tutbox,.sgwrap,.battle-panel,.diplomacy-alert,.cache-card{position:relative}
+#sheet .sheetbox{padding-top:52px} #tutorial .tutbox{padding-top:52px}
+#surge .sgwrap{padding-top:48px} #surge #sgDesc{margin:2px 0 6px;font-size:.86rem}
+#surge .sg-prompt{font-size:.92rem;padding:6px 10px}
+#firstTurnGuide{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(64px + env(safe-area-inset-bottom));z-index:60;width:min(560px,94vw);display:flex;gap:10px;align-items:center;padding:9px 52px 9px 12px;background:#071a2ee8;border:1px solid #ffd16688;border-radius:12px;color:#eaf6ff;font-size:.82rem}
+#firstTurnGuide.hidden{display:none} #firstTurnGuide b{color:#ffd166;white-space:nowrap}
