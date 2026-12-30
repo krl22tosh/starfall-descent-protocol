@@ -9,7 +9,9 @@
     "test": "node --test test/*.test.js",
     "playtest": "node scripts/playtest.js 3 40 2",
     "fuzz": "node scripts/fuzz.js . 6 40",
-    "release": "bash scripts/release.sh"
+    "release": "bash scripts/release.sh",
+    "mcp": "node mcp/server.js",
+    "mcp:http": "node mcp/server.js --http"
   },
   "dependencies": {
     "express": "^4.21.2",
