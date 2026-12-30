@@ -134,3 +134,13 @@ body.join-open #joinPanel.min,body.join-open #appPanel.min{opacity:1;transform:n
 body.hud-hidden #topbar,body.hud-hidden #bottom,body.hud-hidden #brCluster,body.hud-hidden #unitLegend,body.hud-hidden #badges,body.hud-hidden #dispPanel,body.hud-hidden #tvViewDeck{display:none!important}
 #council{top:5.4rem}
 #lobby:not(.manual) #lobbyClose{display:none}
+
+/* 12.39.0 compact single overlay card + X everywhere (Karl videos) */
+.ov-x{position:absolute;top:6px;right:6px;z-index:3;width:34px;height:34px;border-radius:50%;border:1px solid #63eaff88;background:#04101ed9;color:#dff7ff;font-size:15px;cursor:pointer}
+#banner{top:15%;left:50%;right:auto;transform:translateX(-50%);width:min(680px,92vw);padding:14px 48px 12px;background:linear-gradient(160deg,#0b2038e8,#07121fd9);border:1px solid var(--c,#63eaff);border-radius:14px;pointer-events:auto}
+#banner .b-text{font-size:clamp(1.4rem,3.4vw,2.6rem)} #banner.small .b-text{font-size:clamp(1.1rem,2.4vw,1.8rem)}
+#techToast{max-width:min(520px,92vw);padding-right:48px} #achToast{max-width:min(480px,92vw);padding-right:48px}
+#recap{width:min(34rem,92vw);top:12%;pointer-events:auto;padding-right:52px}
+#council,#surgeTv .sg-box{position:relative} #council{padding-right:52px}
+#ovQueue{position:fixed;top:calc(15% + 118px);left:50%;transform:translateX(-50%);z-index:9;color:#9fd8ff;font-size:11px;letter-spacing:.22em;pointer-events:none}
+@media(max-width:900px){#ticker{display:none}#banner{top:11%}}

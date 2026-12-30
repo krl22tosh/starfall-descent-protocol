@@ -123,10 +123,10 @@ test('12.28.1 phone personal view renders engage/combat fx', () => {
 });
 
 test('12.28.2 versions track across server and apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.38.2');
+  assert.equal(JSON.parse(read('package.json')).version, '12.39.0');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionName '12\.38\.2'/, mod);
-    assert.match(gradle, /versionCode 12382/, mod);
+    assert.match(gradle, /versionName '12\.39\.0'/, mod);
+    assert.match(gradle, /versionCode 12390/, mod);
   }
 });

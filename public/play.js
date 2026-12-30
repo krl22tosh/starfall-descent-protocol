@@ -268,7 +268,10 @@
     const rd=me.readiness; if(rd&&rd.total>0&&Date.now()>endArmedUntil){endArmedUntil=Date.now()+5000;$('endBtn').classList.add('armed');$('endBtn').textContent=`TAP AGAIN · ${rd.total} IDLE`;toast(`Before you end the turn: ${readinessLines(rd)}.`);setTimeout(()=>{if(Date.now()>=endArmedUntil&&me&&!me.ready){$('endBtn').classList.remove('armed');renderEndButton&&renderEndButton();}},5100);return;}
     endArmedUntil=0;$('endBtn').classList.remove('armed');socket.emit('endTurn',{},r=>{if(!r||!r.ok){toast(r?.error||'Could not submit turn.',true);return;}toast(r.waiting?.length?`Turn submitted. Waiting for ${r.waiting.join(', ')}.`:'Turn submitted. Resolving the galaxy…');});});
   $('sheetClose').onclick = () => $('sheet').classList.add('hidden');
-  const openSheet = (title, html) => { $('sheetTitle').textContent = title; $('sheetBody').innerHTML = html; $('sheet').classList.remove('hidden'); };
+  $('surgeHide').onclick = () => { if (S && S.surge) { sgHiddenId = S.surge.id; $('surge').classList.add('hidden'); toast('Emergency card hidden — it keeps running. New emergency will reopen it.'); } };
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('sheet').classList.contains('hidden')) $('sheet').classList.add('hidden'); else if (!$('tutorial').classList.contains('hidden')) $('tutorial').classList.add('hidden'); else if (menu) { menu = null; renderRadial(); } });
+  const openSheet = (title, html) => { $('sheetTitle').textContent = title; $('sheetBody').innerHTML = html; $('sheet').classList.remove('hidden'); $('sheetClose')?.focus?.(); }; /* 12.39.0 X top-right, visible */
+  $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('sheet').classList.add('hidden'); });
 
   /* ───────── helpers over state ───────── */
   const tileAt = (q, r) => S.tiles[key(q, r)];
@@ -574,6 +577,7 @@
     // Owned colonies receive a restrained orbital halo so industrial and trade hubs read at a glance.
     S.colonies.filter(c=>c.ownerPid===me?.id).forEach(c=>{const p=P(c.q,c.r);if(p.x < -s*2||p.y < -s*2||p.x>CW+s*2||p.y>CH+s*2)return;g.save();g.strokeStyle='#63eaff66';g.lineWidth=Math.max(1,s*.035);g.setLineDash([s*.12,s*.1]);g.beginPath();g.arc(p.x,p.y,s*(.78+(mapFxEnabled ? .035*Math.sin(T*2+c.q) : 0)),0,Math.PI*2);g.stroke();g.restore();});
     if (fleet && fleet.hp > 0) S.fleets.concat(S.strongholds.filter(z => z.seen).map(z => ({ ...z, owner: z.faction, hp: z.hp || 1 }))).forEach(f => { if (f.owner === 'terran' || f.noncombatant || (f.hp != null && f.hp <= 0) || !hostileId(f.owner)) return; if (dist(fleet, f) <= fleet.range) { const p = P(f.q, f.r); g.strokeStyle = '#ff647f'; g.lineWidth = 2.5; g.globalAlpha = mapFxEnabled ? .6 + .4 * Math.sin(T * 6) : .8; hexPath(g, p.x, p.y, s * .95); g.stroke(); g.globalAlpha = 1; } });
+    const fleetLabels = []; /* 12.39.0 deferred fleet labels: stagger/hide instead of overlap */
     S.fleets.slice().sort((a, b) => (a.owner === 'terran') - (b.owner === 'terran')).forEach(f => {
       const p = P(f.q, f.r), mine = f.id === (me && me.fleetId), col = f.owner === 'terran' ? PCOL[(S.players.find(x => x.id === f.playerId) || { color: 0 }).color] : (FC[f.owner] || '#ff647f'), r = s * (f.type === 'leviathan' ? 1.1 : .62);
       if (f.hp != null && Number.isFinite(Number(f.hp)) && f.hp <= 0) { g.save(); g.strokeStyle = '#9aabba'; g.fillStyle = '#182838'; g.lineWidth = Math.max(2,s*.07); g.beginPath(); g.arc(p.x,p.y,s*.38,0,Math.PI*2); g.fill(); g.stroke(); g.beginPath(); g.moveTo(p.x-s*.24,p.y-s*.24); g.lineTo(p.x+s*.24,p.y+s*.24); g.moveTo(p.x+s*.24,p.y-s*.24); g.lineTo(p.x-s*.24,p.y+s*.24); g.stroke(); g.restore(); return; }
@@ -593,8 +597,21 @@
         g.fillStyle = 'rgba(20,2,8,.92)'; g.fillRect(p.x - tw / 2, p.y + s * .78, tw, s * .42);
         g.strokeStyle = '#ff3b5c'; g.lineWidth = 1.5; g.strokeRect(p.x - tw / 2, p.y + s * .78, tw, s * .42);
         g.fillStyle = '#ffd7de'; g.fillText(label, p.x, p.y + s * 1.08); }
-      if (f.owner === 'terran' && s >= 42) { g.fillStyle = '#020711'; g.fillRect(p.x-s*.95,p.y+s*.69,s*1.9,s*.34); g.fillStyle = col; g.font = `900 ${Math.max(9, s * .29)}px sans-serif`; g.textAlign = 'center'; g.fillText(f.name, p.x, p.y + s * 1.0); }
+      if (f.owner === 'terran' && s >= 42) fleetLabels.push({ text: CW < 520 ? String(f.name).slice(0, 14) : f.name, x: p.x, y: p.y + s * .69, w: s * 1.9, h: s * .34, col, pri: mine ? 3 : f.id === me?.fleetId ? 2 : 1 });
     });
+    { const placed = [], cap = CW < 520 ? 8 : 16;
+      for (const lb of fleetLabels.sort((a, b) => b.pri - a.pri)) {
+        if (placed.length >= cap && lb.pri < 3) break;
+        let box = null;
+        for (const dy of [0, lb.h + 3, -(lb.h + 3), 2 * (lb.h + 3)]) {
+          const r2 = { l: lb.x - lb.w / 2, r: lb.x + lb.w / 2, t: lb.y + dy, b: lb.y + dy + lb.h };
+          if (!placed.some(p2 => r2.l < p2.r && r2.r > p2.l && r2.t < p2.b && r2.b > p2.t)) { box = r2; break; }
+        }
+        if (!box) continue; placed.push(box);
+        g.fillStyle = 'rgba(2,7,17,.92)'; g.fillRect(box.l, box.t, lb.w, lb.h);
+        g.fillStyle = lb.col; g.font = `900 ${Math.max(9, s * .29)}px sans-serif`; g.textAlign = 'center';
+        g.fillText(lb.text, lb.x, box.t + lb.h * .82);
+      } }
     if (placementMode) { const city = S.colonies.find(c => c.id === placementMode.cityId);
       if (city) Object.entries(S.tiles).forEach(([tk, t]) => { const pos = SFx.parse(tk);
         if (validBuildingHex(city, placementMode, pos, t)) { const pp = P(pos.q, pos.r);
@@ -1219,10 +1236,11 @@
     el.innerHTML = `<div class="ph">CYCLE ${r.turn} REPORT <span>₡${i.credits >= 0 ? '+' : ''}${i.credits || 0} · FOOD ${i.food >= 0 ? '+' : ''}${i.food || 0} · THREATS ${r.threats}</span></div><div class="mvp">${r.mvp ? '⭐ MVP ' + esc(r.mvp.name) + ' — ' + esc(r.mvp.why) : '⭐ A quiet cycle'}</div><ul>${(r.lines || []).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
   }
   /* surge minigame */
-  let sgId = null, sgLive = null, sgLocal = 0, sgUsed = new Set(), sgCountLast = null, sgPhase = '', sgGame = null;
+  let sgId = null, sgHiddenId = null, sgLive = null, sgLocal = 0, sgUsed = new Set(), sgCountLast = null, sgPhase = '', sgGame = null;
   socket.on('surgeTick', t => { sgLive = t; updateSurge(); });
   const sgBtn = () => $('sgArena').querySelector('.sgbtn');
   function buildSurge(sg) {
+    if (sgHiddenId !== sg.id) sgHiddenId = null;
     sgId=sg.id;sgLocal=0;sgUsed=new Set();sgCountLast=null;sgPhase='';const a=$('sgArena');
     if(sgGame){sgGame.destroy();sgGame=null;}
     if(sg.challenge&&sg.variant!=='strategy'&&window.SFMinigames&&SFMinigames.MECHANICS[sg.variant]){
@@ -1244,10 +1262,10 @@
     navigator.vibrate&&navigator.vibrate([60,40,60]);sfx('alarm');
   }
   function updateSurge() {
-    const el = $('surge'), sg = S && S.surge; if (!sg || !me) { if (!el.classList.contains('hidden')) { el.classList.add('hidden'); const b = sgBtn(); if (b && b.classList.contains('down')) socket.emit('mg', { t: 'release' }); } if(sgGame){sgGame.destroy();sgGame=null;} sgId = null; return; }
+    const el = $('surge'), sg = S && S.surge; if (!sg || !me || sgHiddenId === sg.id) { if (sg && sgHiddenId === sg.id) { el.classList.add('hidden'); return; } if (!el.classList.contains('hidden')) { el.classList.add('hidden'); const b = sgBtn(); if (b && b.classList.contains('down')) socket.emit('mg', { t: 'release' }); } if(sgGame){sgGame.destroy();sgGame=null;} sgId = null; return; }
     if (sg.id !== sgId) buildSurge(sg); el.classList.remove('hidden'); if (sgLive && sgLive.id !== sg.id) sgLive = null;
     const now = Date.now() + skew, prog = sgLive ? sgLive.progress : sg.progress, holders = sgLive ? sgLive.holders : sg.holders, done = sg.status === 'done', phase = done ? 'done' : now < sg.startAt ? 'count' : 'live';
-    $('sgKind').textContent = sg.kind === 'lance' ? 'LEVIATHAN ENCOUNTER' : 'EMERGENCY'; $('sgTitle').textContent = sg.title; $('sgDesc').textContent = sg.desc; $('sgFill').style.width = Math.min(100, prog / sg.need * 100) + '%';
+    $('sgKind').textContent = sg.kind === 'lance' ? 'LEVIATHAN ENCOUNTER' : 'EMERGENCY'; $('sgTitle').textContent = sg.title; $('sgDesc').textContent = sgGame ? '' : sg.desc; $('sgDesc').style.display = sgGame ? 'none' : ''; /* 12.39.0 one instruction only: canvas howto, no duplicated desc crowding timer */ $('sgFill').style.width = Math.min(100, prog / sg.need * 100) + '%';
     const b = sgBtn(); if (b) b.disabled = phase !== 'live';
     if (phase === 'count') { const n = Math.ceil((sg.startAt - now) / 1000); $('sgCount').textContent = n > 0 ? n : 'GO!'; if (n !== sgCountLast) { sgCountLast = n; sfx('vote'); } }
     else if (phase === 'live') { $('sgCount').textContent = sg.variant === 'sync' ? '' : Math.max(0, Math.ceil((sg.endAt - now) / 1000)); }
@@ -1311,20 +1329,24 @@
     });
     lastFxId = S.fxSeq;
   }
+  let councilHiddenKey='';
   function renderCouncil() {
-    const el = $('councilBox'), c = S.council; el.classList.toggle('hidden', !c); if (!c) return;
+    const el = $('councilBox'), c = S.council; el.classList.toggle('hidden', !c || councilHiddenKey===(c.title+'|'+S.turn)); if (!c) { councilHiddenKey=''; return; } if (councilHiddenKey===(c.title+'|'+S.turn)) return;
     const mine = (c.options.find(o => o.voters.includes(me.id)) || {}).id;
-    el.innerHTML = `<div class="ph">COUNCIL DECISION <span>VOTE BEFORE THE CYCLE ENDS</span></div><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p>` + c.options.map(o => `<button class="copt ${mine === o.id ? 'mine' : ''}" data-o="${o.id}">${esc(o.label)}<span class="n">${o.voters.length ? '● ' + o.voters.length : ''}</span><small>${esc(o.desc)}</small></button>`).join('');
+    el.innerHTML = `<button class="panel-x" id="councilHide" type="button" aria-label="Hide council decision">✕</button><div class="ph">COUNCIL DECISION <span>VOTE BEFORE THE CYCLE ENDS</span></div><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p>` + c.options.map(o => `<button class="copt ${mine === o.id ? 'mine' : ''}" data-o="${o.id}">${esc(o.label)}<span class="n">${o.voters.length ? '● ' + o.voters.length : ''}</span><small>${esc(o.desc)}</small></button>`).join('');
+    el.querySelector('#councilHide')?.addEventListener('click',()=>{councilHiddenKey=c.title+'|'+S.turn;el.classList.add('hidden');});
     el.querySelectorAll('[data-o]').forEach(b => b.onclick = () => send('vote', { option: b.dataset.o }));
   }
+  let battleHiddenKey='';
   function renderBattlePanel() {
     const el = $('battlePanel'); if (!el) return;
     const b=S&&S.battle;
-    if(!b||b.status!=='active'){el.classList.add('hidden');el.innerHTML='';return;}
+    if(!b||b.status!=='active'||battleHiddenKey===(b.id+'|'+b.round)){el.classList.add('hidden');if(!b||b.status!=='active'){el.innerHTML='';battleHiddenKey='';}return;}
     el.classList.remove('hidden');
     const own=(b.units||[]).find(u=>u.ownerPid===me?.id&&u.side==='crew'&&u.hp>0);
     const foes=(b.units||[]).filter(u=>u.side==='hostile'&&u.hp>0);
-    el.innerHTML=`<h3>⚔ TACTICAL FLEET ENGAGEMENT · ROUND ${b.round}</h3><p>Command your flagship while the TV displays the animated tactical field. Hostile ships maneuver and return fire during resolution.</p><div class="battle-units">${(b.units||[]).map(u=>`<span class="battle-unit">${u.side==='crew'?'◆':'✦'} ${esc(u.name)} · ${Math.max(0,Math.ceil(u.hp))}/${u.maxHp} HP</span>`).join('')}</div>${own?`<div class="battle-actions"><button class="primary" id="battleBrace">▣ BRACE SHIELDS</button><select id="battleTarget">${foes.map(u=>`<option value="${esc(u.id)}">TARGET · ${esc(u.name)} (${Math.ceil(u.hp)} HP)</option>`).join('')}</select><button class="danger" id="battleAttack" ${foes.length?'':'disabled'}>✹ FIRE WEAPONS</button><button id="battleRetreat">↗ TACTICAL RETREAT</button></div>`:'<p>No surviving friendly ships remain in the tactical field.</p>'}<div class="battle-log">${(b.log||[]).slice(0,5).map(x=>`<div>${esc(x)}</div>`).join('')}</div>`;
+    el.innerHTML=`<button class="panel-x" id="battleHide" type="button" aria-label="Hide tactical panel this round">✕</button><h3>⚔ TACTICAL FLEET ENGAGEMENT · ROUND ${b.round}</h3><p>Command your flagship while the TV displays the animated tactical field. Hostile ships maneuver and return fire during resolution.</p><div class="battle-units">${(b.units||[]).map(u=>`<span class="battle-unit">${u.side==='crew'?'◆':'✦'} ${esc(u.name)} · ${Math.max(0,Math.ceil(u.hp))}/${u.maxHp} HP</span>`).join('')}</div>${own?`<div class="battle-actions"><button class="primary" id="battleBrace">▣ BRACE SHIELDS</button><select id="battleTarget">${foes.map(u=>`<option value="${esc(u.id)}">TARGET · ${esc(u.name)} (${Math.ceil(u.hp)} HP)</option>`).join('')}</select><button class="danger" id="battleAttack" ${foes.length?'':'disabled'}>✹ FIRE WEAPONS</button><button id="battleRetreat">↗ TACTICAL RETREAT</button></div>`:'<p>No surviving friendly ships remain in the tactical field.</p>'}<div class="battle-log">${(b.log||[]).slice(0,5).map(x=>`<div>${esc(x)}</div>`).join('')}</div>`;
+    el.querySelector('#battleHide')?.addEventListener('click',()=>{battleHiddenKey=b.id+'|'+b.round;el.classList.add('hidden');});
     el.querySelector('#battleBrace')?.addEventListener('click',()=>sendBattle({type:'brace'}));
     el.querySelector('#battleAttack')?.addEventListener('click',()=>sendBattle({type:'attack',targetId:el.querySelector('#battleTarget').value}));
     el.querySelector('#battleRetreat')?.addEventListener('click',()=>socket.emit('battle:retreat',{},r=>{if(!r||!r.ok)toast(r&&r.error||'Retreat failed.',true);}));
@@ -1350,7 +1372,7 @@
     const [label, color] = RARITY_STYLE[loot.rarity] || RARITY_STYLE.common;
     const lines = (loot.items || []).map(i => i.type === 'resources' ? `<li>${resChips(i.res)}</li>` : i.type === 'research' ? `<li><i>+${i.amount} research</i></li>` : i.type === 'production' ? `<li><i>Production surge · ${esc(i.cities.join(', '))}</i></li>` : i.type === 'intel' ? `<li><i>Deep scan revealed ${i.hexes} hexes</i></li>` : i.type === 'skillPoint' ? `<li><i>+1 SKILL POINT</i></li>` : i.type === 'restoration' ? `<li><i>Fleet fully restored</i></li>` : i.type === 'uniqueUnit' ? `<li><i>✦ UNIQUE UNIT RECRUITED · ${esc(i.name)} (${esc(i.domain)})</i></li>` : '').join('');
     const ov = document.createElement('div'); ov.className = 'cache-reveal'; ov.style.setProperty('--rc', color);
-    ov.innerHTML = `<div class="cache-card r-${esc(loot.rarity)}"><small>SALVAGE CACHE</small><b>${label}</b><ul>${lines}</ul><button type="button" class="primary">CLAIM</button></div>`;
+    ov.innerHTML = `<div class="cache-card r-${esc(loot.rarity)}"><button class="panel-x" type="button" aria-label="Close salvage cache">✕</button><small>SALVAGE CACHE</small><b>${label}</b><ul>${lines}</ul><button type="button" class="primary">CLAIM</button></div>`;
     ov.addEventListener('click', e => { if (e.target === ov || e.target.tagName === 'BUTTON') ov.remove(); }); document.body.appendChild(ov);
     try { sfx(loot.rarity === 'unique' || loot.rarity === 'legendary' || loot.rarity === 'epic' ? 'ok' : 'ok'); navigator.vibrate && navigator.vibrate(loot.rarity === 'common' ? 25 : [40, 40, 80]); } catch (_) {}
   }
@@ -1523,6 +1545,15 @@
     $('cycLbl').textContent = 'TURN';
     renderBridgeBrief(); renderCommandDeck(); try { renderDirectives(); renderTraining(); renderLoopExtras(); } catch (err) { console.error('Directives render failed:', err); }
     reactFx(); renderCouncil(); updateMapHud(); renderSecret(); renderRecap(); renderBattlePanel();
+    /* 12.39.0 clearer first-turn guidance: one compact strip on the map */
+    { const ft = $('firstTurnGuide'), cities = me?.civ?.cities || 0;
+      if (ft) { const show = S.turn <= 3 || !cities;
+        ft.classList.toggle('hidden', !show);
+        if (show) ft.innerHTML = !cities
+          ? `<b>FIRST TURN</b><span>1 Select Settler Convoy (UNIT CMD) · 2 Move to a ★ SETTLE hex · 3 FOUND SETTLEMENT · 4 END TURN</span><button class="panel-x" id="ftClose" type="button" aria-label="Dismiss first-turn guide">✕</button>`
+          : `<b>FIRST TURN</b><span>Queue research + production in your city, move idle units, then END TURN. Advisor (top-right) always names the next action.</span><button class="panel-x" id="ftClose" type="button" aria-label="Dismiss first-turn guide">✕</button>`;
+        const fc = $('ftClose'); if (fc) fc.onclick = () => ft.classList.add('hidden');
+      } }
     const nr = (S.narr || [])[0]; $('narr').classList.toggle('hidden', !nr); if (nr) $('narrText').textContent = nr.text; const startGuide=$('expeditionStart'); if(startGuide) startGuide.classList.toggle('hidden', !!(me?.civ?.cities>0));
     pruneGroup(); computeReach(); renderInspector(); renderActions(); renderRadial(); renderUnitCommandDock(); renderCityDrawer();
     // Heavy command screens are rendered only while visible. Rebuilding the full
@@ -1545,7 +1576,7 @@
     if (over && S.victory) { $('overSmall').textContent = S.phase === 'defeat' ? 'CAMPAIGN OVER' : 'VICTORY'; $('overTitle').textContent = S.victory.title; $('overText').textContent = S.victory.text; }
   }
   let knownDiplomaticContacts=new Set();
-  function showDiplomacyNotice(names){let box=document.getElementById('diplomacyAlert');if(!box){box=document.createElement('aside');box.id='diplomacyAlert';box.className='diplomacy-alert';document.body.appendChild(box);}box.innerHTML=`<div class="da-kicker">✦ GALACTIC DIPLOMATIC CHANNEL</div><b>NEW CONTACT ESTABLISHED</b><p>${names.map(esc).join(' · ')} are now available for communications, negotiation and trade.</p><div><button id="openDiplomacyNow">OPEN DIPLOMACY & TRADE</button><button id="dismissDiplomacyNow" aria-label="Dismiss diplomatic notification">DISMISS</button></div>`;box.classList.add('visible');document.getElementById('openDiplomacyNow').onclick=()=>{box.classList.remove('visible');activateMainTab('empire');navigateEmpireSection('diplomacy');};document.getElementById('dismissDiplomacyNow').onclick=()=>box.classList.remove('visible');}
+  function showDiplomacyNotice(names){let box=document.getElementById('diplomacyAlert');if(!box){box=document.createElement('aside');box.id='diplomacyAlert';box.className='diplomacy-alert';document.body.appendChild(box);}box.innerHTML=`<div class="da-kicker">✦ GALACTIC DIPLOMATIC CHANNEL</div><b>NEW CONTACT ESTABLISHED</b><p>${names.map(esc).join(' · ')} are now available for communications, negotiation and trade.</p><div><button id="openDiplomacyNow">OPEN DIPLOMACY & TRADE</button><button id="dismissDiplomacyNow" class="panel-x" aria-label="Dismiss diplomatic notification">✕</button></div>`;box.classList.add('visible');document.getElementById('openDiplomacyNow').onclick=()=>{box.classList.remove('visible');activateMainTab('empire');navigateEmpireSection('diplomacy');};document.getElementById('dismissDiplomacyNow').onclick=()=>box.classList.remove('visible');}
   socket.on('state', s => { const met=(s.factions||[]).filter(f=>f.met).map(f=>f.id); const fresh=met.filter(id=>!knownDiplomaticContacts.has(id)); knownDiplomaticContacts=new Set(met); S = s; skew = (s.serverTime || Date.now()) - Date.now(); render(); if(fresh.length&&me){const names=fresh.map(id=>(S.factions||[]).find(f=>f.id===id)?.name||id);showDiplomacyNotice(names);} updateSurge(); if (me && lastTurn !== null && S.turn > lastTurn) { navigator.vibrate && navigator.vibrate([40, 40, 40]); } lastTurn = S.turn; });
   requestAnimationFrame(draw);
   window.__play = { get state() { return S; }, view };

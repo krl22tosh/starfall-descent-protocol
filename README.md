@@ -1,36 +1,6 @@
-# STARFALL 12.38.2 — Phone drawers on-screen + portrait layout lanes
+# STARFALL 12.39.0 — One overlay at a time + X everywhere
 
 A server-authoritative, multiplayer 3D galactic strategy game for browser, Android phones and Android TV / NVIDIA Shield, with a read-only spectator renderer that publishes live HLS video for Jellyfin DirectCastTV. See `CHANGELOG-12.38.2.md` for this release (COMMAND/ORDERS drawers actually slide on-screen — the closed-state ID transform outranked the open class; 412px portrait lanes so advisor/minimap/legend/right-rail no longer overlap; previous `CHANGELOG-12.38.1.md` Leviathan camera FOLLOW opt-in + sprite, previous `CHANGELOG-12.38.0.md` turret buildings as immobile units with range/HP/targeting/XP, Civ-style strength preview, melee/ranged/siege, terrain, flanking/support, fortify, city defense, unit promotions; previous `CHANGELOG-12.37.1.md` TV build fix, `CHANGELOG-12.37.0.md` declutter/fog/multi-select) (Phases 4–7 relanded onto main after their stacked merges missed it, plus the Christmas playtest fix batch; phase detail in `CHANGELOG-12.32.0.md` … `CHANGELOG-12.35.0.md`), `INSTALL-12.8.0.md` / `UPGRADE-12.9.1.md` for installation, and the **Android APKs** GitHub Actions workflow artifacts for prebuilt Android and Android TV APKs (see `android/README.md` / `androidtv/README.md`).
-
-## Screenshots
-
-Real gameplay from an isolated 12.38.2 test campaign (three captains, colonies founded, advanced to cycle 25):
-
-![STARFALL galaxy map on the TV view, with colony territories and fleets](docs/screenshots/screenshot-01-galaxy-map.svg)
-
-![A colony city panel with buildings, research, and unit orders](docs/screenshots/screenshot-03-city.svg)
-
-![The Void Leviathan roaming the galaxy on the TV view](docs/screenshots/screenshot-05-leviathan-tv.svg)
-
-![Captain console with advisor and diplomacy contact](docs/screenshots/screenshot-02-captain-console.svg)
-
-![STARFALL captain view on a phone](docs/screenshots/screenshot-06-phone-view.svg)
-
-## Play it — itch.io early access (launching)
-
-STARFALL: Descent Protocol is coming to itch.io as pay-what-you-want early access ($0 minimum, $5 suggested): **https://krl22tosh.itch.io/starfall-descent-protocol**
-
-> Note: the itch.io page is in draft until launch publish, so that link may not resolve for visitors yet. It goes live when the page is published.
-
-The itch.io download is a self-hosted server zip (Node.js 18+, `npm ci && npm start`, then captains join from phone/browser on your LAN and the shared TV view goes on the big screen). It was clean-install tested from the packaged zip: server started, captains joined, colonies were founded, and the campaign advanced to turn 25. Current packaged version: **12.38.2**. A 12.39.0 fix batch (TV overlay stacking, fleet labels, reactor duplicate, GM roster/version, close buttons on all menus) is in progress and not shipped yet.
-
-STARFALL is AI-assisted development directed, playtested, and shipped by Karl — design decisions, testing on real phone/TV hardware, and release calls are his; AI writes most of the code. Early access means balance and UI are still being tuned in public.
-
-## Links
-
-- **itch.io (early access, launching):** https://krl22tosh.itch.io/starfall-descent-protocol — pay-what-you-want, $0 minimum / $5 suggested, self-hosted server zip. Page is in draft until publish, so the link may not resolve for visitors yet.
-- **GitHub:** https://github.com/krl22tosh/starfall-descent-protocol — source, issues, and releases. More projects: https://github.com/krl22tosh
-- **WordPress devlog (11 Binary 00):** https://11binary00.wordpress.com/ — human-led, AI-assisted project journal where STARFALL is built in public.
 
 The sections below describe the feature history this release builds on.
 

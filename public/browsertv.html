@@ -17,7 +17,7 @@
 <button id="browserTvFullscreen" class="browser-tv-fullscreen" type="button" aria-label="Enter full screen" title="Enter full screen" aria-pressed="false">⛶ <span>FULL SCREEN</span></button>
 <canvas id="spacefx" aria-hidden="true"></canvas>
 <canvas id="stage"></canvas><canvas id="stage3d" aria-hidden="true"></canvas>
-<div id="shake"></div><div id="unitLegend" aria-label="Fleet status legend"><span><i class="hull"></i> HULL / HEALTH</span><span><i class="shield"></i> SHIELDS</span><span><i class="unknown"></i> UNIDENTIFIED</span></div><section id="tvViewDeck" aria-live="polite"></section>
+<div id="shake"></div><div id="unitLegend" aria-label="Fleet status legend"><span><i class="hull"></i> HULL / HEALTH</span><span><i class="shield"></i> SHIELDS</span><span><i class="unknown"></i> UNIDENTIFIED</span></div><section id="tvViewDeck" aria-live="polite"></section><div id="ovQueue" aria-live="polite"></div>
 <audio id="subwaveAudio" preload="none" playsinline></audio>
 
 <header id="topbar">
@@ -34,14 +34,14 @@
 </footer>
 
 
-<div id="banner"><div class="b-sub" id="bSub"></div><div class="b-text" id="bText"></div></div>
-<div id="techToast"><small>TECHNOLOGY UNLOCKED</small><b id="ttName"></b><span id="ttDesc"></span></div>
+<div id="banner"><button class="ov-x" data-ov-close type="button" aria-label="Dismiss announcement">✕</button><div class="b-sub" id="bSub"></div><div class="b-text" id="bText"></div></div>
+<div id="techToast"><button class="ov-x" data-ov-close type="button" aria-label="Dismiss technology card">✕</button><small>TECHNOLOGY UNLOCKED</small><b id="ttName"></b><span id="ttDesc"></span></div>
 <div id="subtitle"><small id="subWho">NARRATOR</small><p id="subText"></p></div>
-<div id="council"><small>COUNCIL DECISION · VOTE ON YOUR PHONES</small><h4 id="cTitle"></h4><p id="cText"></p><div id="cOpts"></div></div>
-<div id="achToast"><span class="trophy">🏆</span><div><small>ACHIEVEMENT</small><b id="atName"></b><span id="atDesc"></span></div></div>
+<div id="council"><button class="ov-x" id="councilClose" type="button" aria-label="Hide council card (vote on your phone)">✕</button><small>COUNCIL DECISION · VOTE ON YOUR PHONES</small><h4 id="cTitle"></h4><p id="cText"></p><div id="cOpts"></div></div>
+<div id="achToast"><button class="ov-x" data-ov-close type="button" aria-label="Dismiss achievement card">✕</button><span class="trophy">🏆</span><div><small>ACHIEVEMENT</small><b id="atName"></b><span id="atDesc"></span></div></div>
 <div id="sweep"></div>
-<div id="surgeTv"><div class="sg-box"><small id="sgKind"></small><h2 id="sgTitle"></h2><p id="sgDesc"></p><div id="sgCount"></div><div class="sgmeter"><i id="sgFill"></i><span id="sgPct"></span></div><div id="sgBeats"></div><div id="sgPlayers"></div><div id="sgResult"></div></div></div>
-<div id="recap"><small>CYCLE REPORT</small><h3 id="rcTitle"></h3><div id="rcMvp"></div><ul id="rcLines"></ul><div id="rcInc"></div></div>
+<div id="surgeTv"><div class="sg-box"><button class="ov-x" id="surgeClose" type="button" aria-label="Hide surge card on this screen">✕</button><small id="sgKind"></small><h2 id="sgTitle"></h2><p id="sgDesc"></p><div id="sgCount"></div><div class="sgmeter"><i id="sgFill"></i><span id="sgPct"></span></div><div id="sgBeats"></div><div id="sgPlayers"></div><div id="sgResult"></div></div></div>
+<div id="recap"><button class="ov-x" data-ov-close type="button" aria-label="Dismiss cycle report">✕</button><small>CYCLE REPORT</small><h3 id="rcTitle"></h3><div id="rcMvp"></div><ul id="rcLines"></ul><div id="rcInc"></div></div>
 <div id="badges"><span id="quickTag"></span><span id="traitorTag"></span><span id="haTag"></span></div>
 <div id="thinking"><div class="scan"></div><b>THE AI DIRECTOR IS PLOTTING</b><span>The galaxy takes its turn…</span></div>
 <div id="victory"><div><small id="vSmall"></small><h1 id="vTitle"></h1><p id="vText"></p><div id="vStats"></div><div id="vReveal"></div><span id="vHint">The host can restart from the GM console.</span></div></div>

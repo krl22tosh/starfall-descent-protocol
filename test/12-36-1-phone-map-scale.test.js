@@ -52,11 +52,11 @@ test('expedition intro lives under INTEL, not above the map', () => {
   assert.match(html, /YOUR EXPEDITION · NO CITY YET/);
 });
 
-test('version 12.38.2 server + both apps', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '12.38.2');
+test('version 12.39.0 server + both apps', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '12.39.0');
   for (const mod of ['android', 'androidtv']) {
     const gradle = read(`${mod}/app/build.gradle`);
-    assert.match(gradle, /versionCode 12382/, mod);
-    assert.match(gradle, /versionName '12\.38\.2'/, mod);
+    assert.match(gradle, /versionCode 12390/, mod);
+    assert.match(gradle, /versionName '12\.39\.0'/, mod);
   }
 });
